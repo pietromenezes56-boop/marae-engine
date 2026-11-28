@@ -928,7 +928,7 @@ void PixelArtEditorPanel::DrawToolSidebar()
     ImGui::Dummy(ImVec2(0, 4));
 
     // ---- COR ATIVA ----
-    ImGui::TextColored(ImVec4(0.7f, 0.7f, 0.7f, 1.0f), "COR");
+    ImGui::TextColored(ImVec4(0.7f, 0.7f, 0.7f, 1.0f), "COLOR");
     ImGui::Separator();
 
     ImVec4 col = ToImVec4(s_Color);
@@ -1060,7 +1060,7 @@ void PixelArtEditorPanel::DrawCanvasRegion()
 {
     if (!s_Canvas)
     {
-        ImGui::TextDisabled("(Nenhum canvas ativo - clique em '+ Novo Canvas' no topo)");
+        ImGui::TextDisabled("(No active canvas - click '+ New Canvas' at the top)");
         return;
     }
 

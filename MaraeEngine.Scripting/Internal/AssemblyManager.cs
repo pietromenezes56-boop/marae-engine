@@ -149,6 +149,14 @@ namespace MaraeEngine.Internal
                     .ToArray();
                 if (files.Length == 0)
                 {
+                    // A successful empty build must replace the previous build too.
+                    // Keeping the old assembly here made removed scripts continue
+                    // resolving and running in later Play sessions.
+                    UnloadCurrent();
+                    errors = Marshal.StringToHGlobalUni(
+                        "Nenhum script C# encontrado; assembly anterior descarregado.");
+                    NativeDelegates.Log?.Invoke(1,
+                        "[AssemblyManager] Nenhum script C# encontrado; assembly anterior descarregado.");
                     return 0;
                 }
 
@@ -344,6 +352,9 @@ namespace MaraeEngine.Internal
         {
             try
             {
+                // ConstructorInfo holds its declaring Type (and therefore the
+                // collectible AssemblyLoadContext) alive unless the cache is cleared.
+                ScriptInvoker.ClearTypeCache();
                 s_scriptsAssembly = null;
                 s_scriptTypesByPath.Clear();
                 if (s_currentAlc != null)

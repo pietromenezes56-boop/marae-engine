@@ -230,6 +230,26 @@ persistência de trigger, além de --physics-tests, --prefab-tests e
 --script-api-tests em 2D/3D. Layers, filtros, raycasts, contatos e inspeção
 interativa ainda faltam; o marco continua aberto.
 
+[2026-11-26] [M-008] Extração do solver de física para `Engine/Physics/`.
+Motivo: o solver 2D/3D (~2.500 linhas: integração, broadphase, GJK/EPA,
+contatos, impulsos e eventos) vivia dentro de `Core/Application.cpp`,
+violando a regra de módulos e dificultando testes e manutenção.
+Autorizado por: escolha do usuário entre os itens pendentes do roadmap.
+Impacto: novo `Engine/Physics/PhysicsWorld.h/.cpp` detém o estado do solver
+(acumulador de timestep fixo, pares de contato, microsteps adaptativos/CCD) e
+as etapas Step/Step2D. `Application` ficou com wrappers finos
+(`SimulatePhysics*`), o despacho por frame e o wiring: eventos de colisão e
+`OnFixedUpdate` são injetados via handlers, mantendo Physics independente do
+ScriptingRuntime. O bloco `#if 0` com a física ingênua antiga foi removido.
+`Application.cpp` encolheu ~2.500 linhas. Verificado: diff do bloco movido
+contra o HEAD é byte-idêntico (extração fiel); build Debug x64 passou;
+`--physics-tests` roda a suíte completa com 1 falha PRÉ-EXISTENTE
+("objeto com mais atrito desacelera mais rapido") — reproduzida antes e depois
+da extração, ou seja, não é regressão do refactor; o bug de atrito tangencial
+fica registrado como pendência real de M-008.
+Limitação: layers/filtros, raycasts e debug de contatos continuam pendentes;
+o handler de eventos usa std::function (custo desprezível por evento).
+
 M-009 (FEITO) Debugger de scripting C#
 Verificação: breakpoints, variáveis, call stack e exceções no editor.
 Notas: painel Debug integrado ao dock existente com breakpoints por tipo/método
@@ -258,7 +278,7 @@ retomada: medição opt-in de OnUpdate e OnFixedUpdate por script, com ranking n
 Profiler; quando desativada não consulta o relógio por callback. A regressão da
 API verifica uma amostra finita por script.
 
-[2026-12-12] Segunda expansão do profiler: `Core/Diagnostics/GpuMemoryTracker`
+[2026-11-13] Segunda expansão do profiler: `Core/Diagnostics/GpuMemoryTracker`
 (registry atômico de bytes GPU) passa a somar/subtrair VRAM estimada no upload e
 delete de `Texture` e `Mesh` — com `m_RegisteredGpuBytes` por objeto para não
 contar em dobro em reload/move. `PerformanceMonitor` ganhou seções de subsistema
@@ -458,6 +478,12 @@ Notas: penumbra derivada do vão oclusor-receptor, ângulo aparente da fonte
 direcional e raio das luzes locais; mantém CSM e cubemaps atuais, sem Gaussian
 Blur ou sistema redundante. Alcance de casters direcionais expande conforme altura
 real e elevação da fonte, limitado por ShadowDistance.
+Revisão [2026-11-24]: o alcance de casters deslocava a projeção ao longo do raio
+solar, mas o cálculo da área XY usava distância euclidiana 3D; isso ampliava a
+área do mapa e reduzia desnecessariamente a densidade de texels. O footprint agora
+é medido em coordenadas XY da luz, mantendo o recorte da cascata próximo estável
+quando aumenta o alcance. A cascata distante ainda cobre uma área maior; nesse
+caso resolução fixa implica menor densidade de texels.
 Revisão [2026-11-24, 2]: o viewport confirmou que a qualidade ainda mudava
 com o alcance. A causa adicional eram quatro cascatas comprimidas em 10 m e
 cortes fixos que deixavam a faixa 90–490 m numa única cascata. A contagem agora
@@ -482,6 +508,52 @@ Notas: no preset Ultra, o PCF manual interpola quatro comparações de profundid
 por amostra, sem interpolar profundidades entre caster e fundo; a opacidade do
 mapa de transparência usa filtragem linear. Preserva cascatas e amostras Poisson.
 Os demais níveis mantêm uma comparação por amostra para preservar o custo anterior.
+
+M-049 (TESTANDO) Materiais PBR, transmissão de vidro e reflexo planar.
+Verificação: Debug x64 compila; GLSL e aparência final ainda precisam ser
+validados em GPU compatível, sem abrir o renderer neste notebook.
+Notas: presets de madeira ganham veios procedurais quando não há textura de
+albedo; ambiente especular de metal passa a depender da direção refletida e da
+rugosidade; vidro deixa contribuição parcial nos mapas de sombra; espelho usa
+coordenadas projetivas da câmera refletida, recorte do lado visível e menos
+amostras de blur. Presets e parâmetros de espelho sobrevivem a save/load e
+duplicação de Material. Reflexo de objetos em metal continua limitado à
+aproximação de céu/ambiente do renderer atual, e vidro não faz refração de tela.
+
+Revisão [2026-11-26]: a captura planar refletia somente meshes, sem o céu que o
+Renderer desenha em outro passe; além disso, o alvo RGB8 cortava HDR e o shader
+misturava 65% da cor base no reflexo frontal, lavando as cores. O FBO agora usa
+RGB16F e também renderiza o céu/nuvens pela câmera refletida. O espelho usa
+composição neutra com reflexão de 92–100%; outros espelhos não reutilizam a
+captura de uma entidade diferente. Candidatos fora do frustum não disparam o
+pré-passe. Apenas um espelho visível recebe captura planar por frame; os demais
+usam a aproximação de ambiente. Build Debug x64 isolado compilou; shader/driver
+e bloqueio de paredes ainda precisam de conferência visual.
+Revisão [2026-11-26, 2]: o passe refletido ainda aplicava back-face culling aos
+meshes opacos. Paredes de face única podiam ser descartadas quando vistas do
+lado oposto pela câmera refletida, deixando geometria distante visível através
+delas. Culling fica desligado somente no passe de reflexo e as normais de
+backfaces são viradas para iluminação two-sided. Build Debug x64 isolado passou;
+validação visual pendente.
+
+M-050 (TESTANDO) Servidor MCP local para projetos Marae.
+Escopo: servidor stdio em processo separado, compatibilidade com revisões MCP
+moderna e handshake, ferramentas para consultar/editar cenas e scripts, recursos
+e prompts MCP. Sem acesso a terminal, rede ou arquivos fora do projeto.
+Verificação: build Debug x64 isolado concluído com sucesso e executável gerado.
+Comunicação com um cliente MCP real ainda não foi exercitada; manter TESTANDO
+até validação de interoperabilidade em uma sessão MCP.
+
+M-051 (EM_ANDAMENTO) Backend Vulkan funcional e migração do renderer.
+Escopo: manter OpenGL selecionável, apresentar viewport/cena no swapchain Vulkan,
+substituir gradualmente passes OpenGL por Vulkan e manter fallback seguro.
+Verificação: build Debug x64; execução visual não é segura neste notebook com
+histórico de falha de driver gráfico e não foi feita.
+Notas: a apresentação híbrida agora transfere o framebuffer OpenGL para imagens
+Vulkan por buffers de staging persistentes sincronizados por frame; UI e viewport
+aparecem no mesmo swapchain. Geometria, materiais, luzes e sombras ainda são
+renderizados pelo OpenGL auxiliar. Vulkan-only permanece indisponível até esses
+passes serem migrados; não declarar paridade nem desempenho antes de validação.
 
 ================================================================================
 8. O QUE NÃO DEVE SER PRIORIDADE AGORA
@@ -524,6 +596,64 @@ Não apagar decisões anteriores. Se uma decisão for substituída, manter a dec
 antiga e registrar a nova com o motivo e a autorização correspondente.
 
 REGISTRO DE DECISÕES:
+
+[2026-11-26] [M-051] Apresentação híbrida Vulkan/OpenGL sem apagar o caminho OpenGL.
+Motivo: a seleção Vulkan apresentava somente a UI e deixava a viewport vazia; o
+renderer de cena, materiais, iluminação e sombras não tinha pipeline Vulkan.
+Autorizado por: pedido direto do usuário para concluir a implementação do Vulkan,
+com controle de implementação delegado ao agente.
+Impacto: o swapchain Vulkan agora recebe a imagem do viewport por imagens
+amostradas e staging buffers persistentes, com slots/fences por frame; o mesmo
+backend apresenta a UI e a cena composta. O OpenGL continua selecionável e é
+mantido como renderer auxiliar para gerar o quadro da cena. A cópia é um caminho
+híbrido compatível, não um renderer Vulkan nativo.
+Verificação: MSBuild Debug x64 passou após a integração. Não foi iniciado o
+renderer: o notebook tem histórico de falhas graves de driver gráfico e não é
+seguro alegar validação visual nesta máquina.
+Limitação/próxima etapa: geometria, materiais, iluminação, sombras e pós ainda
+precisam de passes Vulkan próprios. Vulkan-only continua indisponível; não
+prometer paridade até implementar e validar esses passes em hardware compatível.
+
+[2026-11-26] [M-050] Servidor MCP local para projetos Marae.
+Motivo: permitir que clientes MCP compatíveis consultem e façam alterações
+controladas em cenas e scripts de um projeto local Marae.
+Autorizado por: solicitação direta do usuário para criar um sistema MCP completo,
+com escopo confirmado como servidor local para IA controlar projetos Marae.
+Impacto: modo `--mcp-server <projeto>` inicia processo sem janela/renderizador;
+JSON-RPC stdio atende MCP moderno 2026-07-28 e handshake 2025-11-25 e anteriores,
+com tools/resources/prompts, descoberta, leitura de projeto/assets/cenas, edição
+de transformações/entidades e criação/atualização de scripts. Escritas de cenas
+e scripts preservam `.mcp.bak`, usam arquivo temporário e validam contenção da
+raiz do projeto. Setup e limites documentados em Docs/MCP.md.
+Verificação: build Debug x64 isolado concluído em 2026-11-26; conexão a cliente
+MCP compatível pendente. Não executar protocolo/integração sem solicitação
+explícita de teste.
+Limitação: alterações são feitas no disco e não atualizam uma cena já aberta na
+memória do editor. O servidor não oferece cliente MCP para serviços externos.
+
+[2026-11-25] [M-049] Correção e melhoria dos materiais PBR existentes.
+Motivo: os presets eram principalmente valores de metalness/rugosidade; o
+espelho usava uma coordenada de tela horizontalmente invertida, o preset Mirror
+não sobrevivia ao carregamento de .mat e os parâmetros não eram copiados; o
+vidro transparente ainda escrevia sombra opaca quando PBR customizado estava
+desativado.
+Autorizado por: solicitação direta do usuário para melhorar vidro, espelho,
+madeira e metal.
+Impacto: o espelho usa a matriz de projeção refletida, inclui céu/nuvens, recorta
+geometria do lado de trás do plano, renderiza paredes pelos dois lados e substitui 16 taps de blur por 5. O alvo
+RGB16F preserva tons HDR e a composição do espelho não aplica matiz prateada
+nem reduz reflexão frontal a 35%. O deslocamento do plano
+de cubos é aplicado à matriz realmente renderizada; qualidade herdada mapeia
+explicitamente o perfil gráfico e conserva as escalas descritas no enum.
+Materiais persistem parâmetros do espelho, tipo Mirror e todos os campos de UV
+na cópia. Madeira sem albedo recebe veios procedurais de baixo custo; materiais
+com textura explícita preservam a textura. A contribuição de sombra do vidro
+segue sua opacidade.
+Verificação: build Debug x64 em saída isolada passou. O renderer não foi
+iniciado; GLSL não foi compilado em driver nesta etapa.
+Limitação: metal ainda usa uma aproximação ambiente sem cubemap/probes de cena;
+vidro mistura a cena e permite passagem parcial de luz/sombra, sem refração
+screen-space ou caustics. M-049 permanece TESTANDO até validação visual.
 
 [2026-11-21] [M-040] Limites seguros de renderização no perfil Ultra Performance.
 Motivo: projetos podiam restaurar efeitos pesados da cena e manter o compositor

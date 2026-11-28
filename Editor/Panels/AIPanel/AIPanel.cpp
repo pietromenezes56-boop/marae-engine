@@ -1,7 +1,6 @@
 #include "../../../Engine/Localization/Localization.h"
 #include "AIPanel.h"
 #include "AIHttp.h"
-#include "NexoLocal.h"
 #include "../../../Core/Application.h"
 #include "../../../Scene/Scene/Scene.h"
 #include "../../../Scene/Entity/Entity.h"
@@ -31,19 +30,6 @@
 #include <string>
 #include <thread>
 #include <vector>
-
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#define GUID Windows_SDK_GUID
-#include <windows.h>
-#undef GUID
-#include <shellapi.h>
-#endif
 
 using json = nlohmann::json;
 namespace fs = std::filesystem;
@@ -104,10 +90,6 @@ namespace
     struct PanelState
     {
         int ProviderIndex = (int)APIProvider::Gemini;
-        bool UseLocalNexo = true;
-        bool OpenSearchInBrowser = false;
-        int VisualPass = 0;
-        std::string VisualStatus = "Nenhuma referência visual analisada ainda.";
         char ApiKey[512] = {};
         char Model[128] = "gemini-3.6-flash";
         char Endpoint[512] = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent";
@@ -118,40 +100,6 @@ namespace
         std::mutex ResultMutex;
         PendingResult Result;
     };
-
-    std::string UrlEncode(const std::string& value)
-    {
-        static const char hex[] = "0123456789ABCDEF";
-        std::string out;
-        for (unsigned char c : value)
-        {
-            if (std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~')
-                out += static_cast<char>(c);
-            else if (c == ' ')
-                out += '+';
-            else
-            {
-                out += '%';
-                out += hex[(c >> 4) & 0x0F];
-                out += hex[c & 0x0F];
-            }
-        }
-        return out;
-    }
-
-    void OpenNexoSearch(const std::string& query)
-    {
-        if (query.empty())
-            return;
-#ifdef _WIN32
-        // Mantém a referência visual no navegador: o Nexo pesquisa somente o
-        // termo essencial e abre diretamente a aba Imagens.
-        const std::string url = "https://www.google.com/search?tbm=isch&q=" + UrlEncode(query);
-        ShellExecuteA(nullptr, "open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-#else
-        (void)query;
-#endif
-    }
 
     PanelState& State()
     {
@@ -201,8 +149,6 @@ namespace
             copy(s.Model, sizeof(s.Model), j.value("model", std::string(GEMINI_DEFAULT_MODEL)));
             copy(s.Endpoint, sizeof(s.Endpoint), j.value("endpoint", std::string(GEMINI_DEFAULT_ENDPOINT)));
             s.ProviderIndex = j.value("provider", (int)APIProvider::Gemini);
-            s.UseLocalNexo = j.value("useLocalNexo", true);
-            s.OpenSearchInBrowser = j.value("openSearchInBrowser", false);
 
             // Migra configurações antigas salvas pela engine. Esses modelos
             // podem retornar 404 ou não estar disponíveis para novas contas.
@@ -230,8 +176,6 @@ namespace
         j["model"] = s.Model;
         j["endpoint"] = s.Endpoint;
         j["provider"] = s.ProviderIndex;
-        j["useLocalNexo"] = s.UseLocalNexo;
-        j["openSearchInBrowser"] = s.OpenSearchInBrowser;
 
         std::ofstream out(SettingsPath(), std::ios::trunc);
         if (out.is_open())
@@ -440,11 +384,11 @@ namespace
         std::ostringstream out;
         const ProjectConfig& project = app.GetProjectConfig();
 
-        out << "Voce e a assistente da Marae Engine (editor ImGui + runtime C++ + scripts C# .NET 8).\n";
-        out << "Responda em portugues. O estado abaixo e o projeto ABERTO agora, nao um dump antigo da engine.\n";
-        out << "SEMPRE responda com um JSON unico: {\"reply\":\"...\",\"actions\":[...]}\n";
-        out << "Quando o usuario pedir script/gameplay, GERAR o arquivo com write_script usando a API C# atual e anexar com attach.\n\n";
-        out << "REGRA DE FERRAMENTAS: use primeiro as acoes novas e especificas abaixo; nao responda apenas com texto quando uma acao puder executar o pedido. Cada item de actions deve ter op e os parametros necessarios. Nunca use op fora desta lista.\n";
+        out << "You are the Marae Engine assistant (ImGui editor + C++ runtime + .NET 8 C# scripts).\n";
+        out << "Always answer in English. The state below describes the project currently open in the editor.\n";
+        out << "Always return one JSON object: {\"reply\":\"...\",\"actions\":[...]}.\n";
+        out << "When asked for a gameplay script, create a complete file with write_script using the current Marae C# API and attach it to the requested entity.\n\n";
+        out << "TOOL RULES: Prefer the specific actions listed below whenever the request can be executed. Each action must include its op and required parameters. Never invent an op that is not listed.\n";
         out << "ACOES DE CENA:\n";
         out << "create_cube/sphere/cylinder/cone/plane/quad/triangle/wedge/torus/capsule/empty/camera (name,x,y,z,sx,sy,sz,r,g,b)\n";
         out << "set_camera (name, enabled, preview, fov, nearClip, farClip, orthographic, orthographicSize)\n";
@@ -461,7 +405,7 @@ namespace
         out << "set_global_light (enabled, exposure, brightness, contrast, saturation, temperature, tint, bloom, vignette, grain, chromatic, fogDensity, r,g,b)\n";
         out << "add_pp_volume (name, global, priority, blendWeight), set_post_processing (name, exposure, contrast, saturation, temperature, tint, toneMapping=none|reinhard|aces|filmic, bloom, vignette, chromatic, grain, lut)\n";
         out << "add_audio (name, path, volume, pitch, loop, spatialBlend, minDistance, maxDistance, doppler, mixerGroup), play_audio, stop_audio\n";
-        out << "add_keyframe, import_model (path), play, pause, edit\n";
+        out << "create_animation (name=target entity, clipName, duration, loop, playOnStart); set_animation (name=target entity, enabled, playOnStart, speed, weight, duration, loop, command=play|pause|stop); add_keyframe, import_model (path), play, pause, edit\n";
         out << "MODELADOR (atua no mesh da entidade name ou no objeto selecionado): use model_mode (enabled), model_select (name, selectionMode=0 vertices|1 edges|2 faces, selection=[indices]) antes de editar quando necessario; model_clear_selection.\n";
         out << "use selectionMode=0 vertices, 1 edges, 2 faces; selection=[indices] opcional nas operacoes.\n";
         out << "model_transform (name, selectionMode, selection, tx,ty,tz,sx,sy,sz,rx,ry,rz,proportional,radius), model_extrude (distance), model_inset (amount), model_bevel (amount), model_subdivide, model_delete_faces, model_inflate (distance)\n";
@@ -1052,12 +996,6 @@ namespace
                 return nullptr;
             };
 
-            if (op == "open_web_search")
-            {
-                OpenNexoSearch(action.value("query", std::string()));
-                continue;
-            }
-
             if (op == "create_folder") app.CreateFolderEntity();
             else if (op == "create_model") app.CreateModelEntity();
             else if (op == "create_cube") app.CreateCubeEntity();
@@ -1135,6 +1073,42 @@ namespace
                 Entity& selected = app.GetSelectedEntity();
                 if (!selected.IsEditorOnly())
                     target = &selected;
+            }
+
+            if ((op == "create_animation" || op == "set_animation") && target)
+            {
+                AnimationComponent& animation = target->GetAnimationComponent();
+                if (op == "create_animation")
+                {
+                    const Transform& transform = target->GetTransform();
+                    animation.SetClip(AnimationClip::CreateDefault(
+                        action.value("clipName", target->GetName() + " Animation"),
+                        std::clamp(action.value("duration", 2.0f), 0.05f, 3600.0f),
+                        glm::vec3(transform.Position.X, transform.Position.Y, transform.Position.Z),
+                        transform.Rotation,
+                        glm::vec3(transform.Scale.X, transform.Scale.Y, transform.Scale.Z)));
+                    animation.Enabled = true;
+                    animation.PlayOnStart = action.value("playOnStart", true);
+                    animation.Clip->Loop = action.value("loop", true);
+                }
+                else
+                {
+                    if (action.contains("enabled")) animation.Enabled = action.value("enabled", animation.Enabled);
+                    if (action.contains("playOnStart")) animation.PlayOnStart = action.value("playOnStart", animation.PlayOnStart);
+                    if (action.contains("speed")) animation.Speed = std::clamp(action.value("speed", animation.Speed), -20.0f, 20.0f);
+                    if (action.contains("weight")) animation.Weight = std::clamp(action.value("weight", animation.Weight), 0.0f, 1.0f);
+                    if (animation.Clip)
+                    {
+                        if (action.contains("duration")) animation.Clip->Duration = std::clamp(action.value("duration", animation.Clip->Duration), 0.05f, 3600.0f);
+                        if (action.contains("loop")) animation.Clip->Loop = action.value("loop", animation.Clip->Loop);
+                    }
+                    const std::string command = ToLower(action.value("command", std::string()));
+                    if (command == "play") animation.Play();
+                    else if (command == "pause") animation.Pause();
+                    else if (command == "stop") animation.Stop();
+                }
+                app.MarkDirty();
+                continue;
             }
 
             if (op == "model_mode")
@@ -1470,31 +1444,6 @@ namespace
         app.MarkDirty();
     }
 
-    void NexoVisualRefine(Application& app)
-    {
-        PanelState& s = State();
-        if (app.GetSelectedEntityIndex() < 0)
-        {
-            s.VisualStatus = "Passe visual aguardando um objeto selecionado na cena.";
-            return;
-        }
-
-        Entity& selected = app.GetSelectedEntity();
-        const std::string name = selected.GetName();
-        json actions = json::array({
-            {{"op", "model_mode"}, {"enabled", true}, {"name", name}},
-            {{"op", "model_bevel"}, {"name", name}, {"amount", 0.025f}},
-            {{"op", "model_smooth_shading"}, {"name", name}},
-            {{"op", "model_recalculate_normals"}, {"name", name}},
-            {{"op", "model_optimize"}, {"name", name}}
-        });
-        ApplyActions(app, actions);
-        ++s.VisualPass;
-        s.VisualStatus = "Passe " + std::to_string(s.VisualPass) +
-            " aplicado em " + name + ": bevel econômico, suavização, normais e otimização. "
-            "A comparação semântica com os pixels da referência ainda requer uma captura de imagem.";
-    }
-
     void StartRequest(Application& app)
     {
         PanelState& s = State();
@@ -1507,31 +1456,9 @@ namespace
         if (prompt.empty())
             return;
 
-        if (s.UseLocalNexo)
-        {
-            std::string localReply;
-            std::string localActionsText;
-            std::string searchQuery;
-            if (NexoLocalPlan(prompt, localReply, localActionsText, searchQuery))
-            {
-                s.Messages.push_back({ true, prompt });
-                s.Prompt[0] = '\0';
-                s.Messages.push_back({ false, localReply });
-
-                json localActions = json::parse(localActionsText.empty() ? "[]" : localActionsText, nullptr, false);
-                if (localActions.is_discarded() || !localActions.is_array())
-                    localActions = json::array();
-                if (s.OpenSearchInBrowser && !searchQuery.empty())
-                    localActions.insert(localActions.begin(),
-                        {{"op", "open_web_search"}, {"query", searchQuery}});
-                ApplyActions(app, localActions);
-                return;
-            }
-        }
-
         if (s.ApiKey[0] == '\0')
         {
-            s.Messages.push_back({ false, "Coloque uma chave de API OpenAI-compativel acima para conversar." });
+            s.Messages.push_back({ false, "Add an API key in API Settings to send a request." });
             return;
         }
 
@@ -1761,54 +1688,79 @@ void AIPanel::Draw(Application& app)
     {
         State().Messages.push_back({
             false,
-            "Oi. Eu sou o Nexo local. Vejo a cena e a estrutura da Marae e tento construir o que você pedir. "
-            "Posso pesquisar uma referência visual em Imagens e começar por uma receita segura; por exemplo: \"cria uma lanterna 3D com Spot Light\"."
+            "Hi. I can inspect the open Marae scene and project, then create or edit objects through the configured AI API. "
+            "Try: create a 3D lantern with a Spot Light, or write and attach a WASD movement script."
         });
     }
 
     ImGui::TextUnformatted(L("ai.assistant"));
     ImGui::TextDisabled("%s", L("ai.description"));
-    bool localModeChanged = ImGui::Checkbox(UI("Nexo local (limitado, sem modelo/API)"), &State().UseLocalNexo);
-    ImGui::SameLine();
-    bool searchModeChanged = ImGui::Checkbox(UI("Manter referência visual aberta (Imagens)"), &State().OpenSearchInBrowser);
-    if (localModeChanged || searchModeChanged)
-        SaveSettings();
-    if (State().UseLocalNexo)
-        ImGui::TextDisabled("Nexo: IA imatura e especializada; constrói receitas seguras e não responde qualquer pergunta.");
-    else
-        ImGui::TextDisabled("Modo IA externa: usa a chave configurada e pode planejar ações estruturadas.");
-    ImGui::Text(UI("Ciclo visual: %s"), State().VisualPass == 0 ? "referência/construção" : "refinamento local");
-    if (ImGui::Button(UI("Refinar passe visual"), ImVec2(170.0f, 0.0f)))
-        NexoVisualRefine(app);
-    ImGui::SameLine();
-    ImGui::TextDisabled("Passe %d", State().VisualPass);
-    ImGui::TextWrapped(UI("%s"), State().VisualStatus.c_str());
-    ImGui::Separator();
+    const char* providerNames[] = { "OpenAI", "Gemini", "Anthropic", "Custom" };
+    const int providerIndex = std::clamp(State().ProviderIndex, 0, 3);
+    ImGui::TextDisabled("Connected provider: %s  |  Model: %s  |  API key: %s",
+        providerNames[providerIndex], State().Model,
+        State().ApiKey[0] != '\0' ? "configured" : "missing");
 
-    const bool missingKey = !State().UseLocalNexo && State().ApiKey[0] == '\0';
-    if (ImGui::CollapsingHeader(L("ai.api"), missingKey ? ImGuiTreeNodeFlags_DefaultOpen : 0))
+    const bool missingKey = State().ApiKey[0] == '\0';
+    if (ImGui::CollapsingHeader("API Settings", missingKey ? ImGuiTreeNodeFlags_DefaultOpen : 0))
     {
         bool settingsChanged = false;
 
-        // Provider selection
-        const char* providers[] = {"OpenAI", "Gemini", "Anthropic", "Custom"};
         int currentProvider = State().ProviderIndex;
-        if (ImGui::Combo(L("common.provider"), &currentProvider, providers, 4))
+        if (ImGui::Combo("Provider", &currentProvider, providerNames, 4))
         {
             State().ProviderIndex = currentProvider;
             ApplyProviderConfig(currentProvider);
             settingsChanged = true;
         }
 
-        if (ImGui::InputText(L("common.api_key"), State().ApiKey, sizeof(State().ApiKey), ImGuiInputTextFlags_Password))
+        if (ImGui::InputText("API key", State().ApiKey, sizeof(State().ApiKey), ImGuiInputTextFlags_Password))
             settingsChanged = true;
-        if (ImGui::InputText(L("common.model"), State().Model, sizeof(State().Model)))
+        if (ImGui::InputText("Model", State().Model, sizeof(State().Model)))
             settingsChanged = true;
-        if (ImGui::InputText(L("common.endpoint"), State().Endpoint, sizeof(State().Endpoint)))
+        if (ImGui::InputText("Endpoint", State().Endpoint, sizeof(State().Endpoint)))
             settingsChanged = true;
         if (settingsChanged)
             SaveSettings();
-        ImGui::TextDisabled("%s", L("ai.configure_hint"));
+        ImGui::TextDisabled("Requests use the configured provider and API key.");
+    }
+
+    if (ImGui::CollapsingHeader("API Tools"))
+    {
+        ImGui::TextWrapped("These actions are implemented by the Marae editor API. Choose one to prepare a prompt; review it before sending.");
+        const std::string selectedName = app.GetSelectedEntityIndex() >= 0
+            ? app.GetSelectedEntity().GetName()
+            : "the scene";
+        auto promptTool = [&](const char* label, const std::string& request)
+        {
+            if (ImGui::SmallButton(label))
+                strncpy_s(State().Prompt, sizeof(State().Prompt), request.c_str(), _TRUNCATE);
+        };
+
+        promptTool("Scene & Objects", "Use the Marae action API to create and organize a small scene with named objects, correct parent-child relationships, and sensible transforms.");
+        ImGui::SameLine();
+        promptTool("Transform", std::string("Use the Marae action API to edit the selected entity '") + selectedName + "': adjust its position, rotation, scale, color, and material as requested.");
+        ImGui::SameLine();
+        promptTool("Lighting", "Use the Marae action API to configure local lights, Global Lighting, the sun, fog, shadows, and post-processing for this scene.");
+        promptTool("Physics", "Use the Marae action API to configure gravity, static state, mass, collider shape, friction, and restitution on the selected object.");
+        ImGui::SameLine();
+        promptTool("Materials", "Use the Marae action API to set the selected object's color, material type, metallic value, roughness, and texture.");
+        ImGui::SameLine();
+        promptTool("C# Scripts", "Use the current Marae C# API to create a complete script, save it under Assets/Scripts, and attach it to the selected entity. Explain any required Inspector setup.");
+        promptTool("Animation", "Use the Marae animation API to create a transform animation on the selected entity, set its duration and loop mode, and configure Play On Start.");
+        ImGui::SameLine();
+        promptTool("Audio", "Use the Marae action API to add or configure an Audio Source on the selected entity, including volume, pitch, looping, spatial blend, and playback.");
+        ImGui::SameLine();
+        promptTool("Modeling", "Use the Marae modeling API to edit the selected mesh. Inspect the requested shape and apply only the necessary modeling operations, then recalculate normals.");
+
+        if (ImGui::TreeNode("Supported API groups"))
+        {
+            ImGui::BulletText("Scene: primitives, cameras, lights, folders, models, selection, duplication, deletion, parenting, tags, and layers.");
+            ImGui::BulletText("Rendering: materials, Global Lighting, sun, local lights, shadows, fog, and post-processing volumes.");
+            ImGui::BulletText("Gameplay: physics, C# script creation/editing/reload, audio sources, and transform animation playback.");
+            ImGui::BulletText("Modeling: extrude, inset, bevel, cut, fill, bridge, mirror, array, solidify, decimate, and normals.");
+            ImGui::TreePop();
+        }
     }
 
     ImGui::Separator();
@@ -1846,7 +1798,7 @@ void AIPanel::Draw(Application& app)
         ImGui::SetScrollHereY(1.0f);
     ImGui::EndChild();
 
-    ImGui::TextUnformatted(L("common.question"));
+    ImGui::TextUnformatted("Message");
     ImGui::InputTextMultiline(UI("##AIPrompt"), State().Prompt, sizeof(State().Prompt), ImVec2(-1.0f, 64.0f));
     const bool promptFocused = ImGui::IsItemFocused();
 

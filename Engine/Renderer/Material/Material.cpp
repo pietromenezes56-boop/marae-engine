@@ -32,6 +32,9 @@ Material::Material()
     ScaleMode    = UVScaleMode::Stretch;
     UVWorldScale = 1.0f;
     TileSize     = 1.0f;
+    FixedAlignment = 0;
+    FaceTileRepeat = 1.0f;
+    NineSliceBorder = 0.25f;
 }
 
 Material::Material(const Material& other)
@@ -67,6 +70,13 @@ Material::Material(const Material& other)
     ScaleMode    = other.ScaleMode;
     UVWorldScale = other.UVWorldScale;
     TileSize     = other.TileSize;
+    FixedAlignment = other.FixedAlignment;
+    FaceTileRepeat = other.FaceTileRepeat;
+    NineSliceBorder = other.NineSliceBorder;
+    MirrorReflectionQuality = other.MirrorReflectionQuality;
+    MirrorBlur = other.MirrorBlur;
+    MirrorIntensity = other.MirrorIntensity;
+    MirrorClipOffset = other.MirrorClipOffset;
 }
 
 Material& Material::operator=(const Material& other)
@@ -103,6 +113,13 @@ Material& Material::operator=(const Material& other)
         ScaleMode    = other.ScaleMode;
         UVWorldScale = other.UVWorldScale;
         TileSize     = other.TileSize;
+        FixedAlignment = other.FixedAlignment;
+        FaceTileRepeat = other.FaceTileRepeat;
+        NineSliceBorder = other.NineSliceBorder;
+        MirrorReflectionQuality = other.MirrorReflectionQuality;
+        MirrorBlur = other.MirrorBlur;
+        MirrorIntensity = other.MirrorIntensity;
+        MirrorClipOffset = other.MirrorClipOffset;
     }
 
     return *this;
@@ -139,6 +156,13 @@ Material::Material(Material&& other) noexcept
     ScaleMode    = other.ScaleMode;
     UVWorldScale = other.UVWorldScale;
     TileSize     = other.TileSize;
+    FixedAlignment = other.FixedAlignment;
+    FaceTileRepeat = other.FaceTileRepeat;
+    NineSliceBorder = other.NineSliceBorder;
+    MirrorReflectionQuality = other.MirrorReflectionQuality;
+    MirrorBlur = other.MirrorBlur;
+    MirrorIntensity = other.MirrorIntensity;
+    MirrorClipOffset = other.MirrorClipOffset;
 }
 
 Material& Material::operator=(Material&& other) noexcept
@@ -174,6 +198,13 @@ Material& Material::operator=(Material&& other) noexcept
         ScaleMode    = other.ScaleMode;
         UVWorldScale = other.UVWorldScale;
         TileSize     = other.TileSize;
+        FixedAlignment = other.FixedAlignment;
+        FaceTileRepeat = other.FaceTileRepeat;
+        NineSliceBorder = other.NineSliceBorder;
+        MirrorReflectionQuality = other.MirrorReflectionQuality;
+        MirrorBlur = other.MirrorBlur;
+        MirrorIntensity = other.MirrorIntensity;
+        MirrorClipOffset = other.MirrorClipOffset;
     }
 
     return *this;

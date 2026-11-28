@@ -210,7 +210,7 @@ void LogicCircuitPanel::Draw(Application& app)
     if (!s_Loaded || s_ProjectPath.string() != config.ProjectPath) LoadGraph(config.ProjectPath);
     if (!ImGui::Begin("Laboratório de Lógica 2D")) { ImGui::End(); return; }
 
-    ImGui::TextDisabled("Circuitos 2D · simulação combinacional em tempo real · salvamento no projeto");
+    ImGui::TextDisabled("2D logic circuits - real-time combinational simulation - saved with the project");
     const struct Tool { GateType type; const char* label; } tools[] = {
         {GateType::Input, "+ Entrada"}, {GateType::Constant, "+ Valor"}, {GateType::Not, "NOT"},
         {GateType::And, "AND"}, {GateType::Or, "OR"}, {GateType::Nand, "NAND"},
@@ -233,7 +233,7 @@ void LogicCircuitPanel::Draw(Application& app)
     ImGui::SameLine();
     if (ImGui::SmallButton("Ajuda")) s_ShowHelp = !s_ShowHelp;
     if (s_ShowHelp)
-        ImGui::TextWrapped("Conecte o pino verde de saída ao pino azul de entrada. Arraste o cabeçalho para mover blocos. Clique em ENTRADA para alternar 0/1; nos blocos VALOR use + e - para ajustar. Botão direito em um bloco para excluir. SOMAR/SUBTRAIR usam valores numéricos; as portas lógicas tratam 0 como falso e qualquer valor >= 0,5 como verdadeiro.");
+        ImGui::TextWrapped("Connect a green output pin to a blue input pin. Drag a block header to move it. Click INPUT to toggle 0/1; use + and - on VALUE blocks to adjust the number. Right-click a block to delete it. ADD/SUBTRACT use numeric values; logic gates treat 0 as false and any value >= 0.5 as true.");
 
     EvaluateGraph();
     const float canvasHeight = std::max(220.0f, ImGui::GetContentRegionAvail().y);

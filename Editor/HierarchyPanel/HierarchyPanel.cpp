@@ -759,7 +759,7 @@ static void DrawAddComponentPopup(Application& app, Entity& entity)
     }
     else
     {
-        ImGui::TextDisabled("  Tipo: %s", entity.IsModel ? "Modelo" : "Pasta");
+        ImGui::TextDisabled("  Tipo: %s", entity.IsModel ? "Modelo" : UI("Pasta"));
         if (ImGui::MenuItem(UI("  Remover tipo de contêiner")))
         {
             entity.IsFolder = false;
@@ -794,7 +794,7 @@ static void DrawAddComponentPopup(Application& app, Entity& entity)
     }
     else
     {
-        ImGui::TextDisabled("  %s: %s", L("component.script_associated"),
+        ImGui::TextDisabled("  %s: %s", L(UI("component.script_associated")),
             script.ScriptPath.c_str());
     }
 
@@ -1120,7 +1120,7 @@ void HierarchyPanel::DrawComponentNode(
     // Duplo clique em script abre o internal editor (alternativa que funciona no ImGui)
     static float lastClickTime = 0.0f;
     static uint64_t lastClickedComponentID = 0;
-    if (ImGui::IsItemHovered() && ImGui::IsMouseClicked(0) && strcmp(componentName, "Script C#") == 0)
+    if (ImGui::IsItemHovered() && ImGui::IsMouseClicked(0) && strcmp(componentName, UI("Script C#")) == 0)
     {
         const float currentTime = static_cast<float>(ImGui::GetTime());
         if (componentID == lastClickedComponentID && (currentTime - lastClickTime) < 0.3f)
@@ -1198,6 +1198,7 @@ void HierarchyPanel::DrawEntityNode(
     }
 
     const bool selected = (flags & ImGuiTreeNodeFlags_Selected) != 0;
+    const bool editingName = s_InlineRenameEntityID == entity.GetID();
     if (s_HierarchyForceTreeState >= 0)
         ImGui::SetNextItemOpen(s_HierarchyForceTreeState != 0, ImGuiCond_Always);
 
@@ -1213,13 +1214,13 @@ void HierarchyPanel::DrawEntityNode(
             : (entity.IsModel ? ImVec4(0.92f, 0.76f, 0.42f, 1.0f)
                               : ImVec4(0.67f, 0.78f, 0.91f, 1.0f)));
 
-    const bool editingName = s_InlineRenameEntityID == entity.GetID();
+    const char* visibleName = editingName
+        ? (entity.SelectionLocked ? "   [Bloqueado]" : "   ")
+        : (entity.SelectionLocked ? "   %s  [Bloqueado]" : "   %s");
     bool opened = ImGui::TreeNodeEx(
         (void*)(uintptr_t)entity.GetID(),
         flags,
-        editingName
-            ? (entity.SelectionLocked ? "   [Bloqueado]" : "   ")
-            : (entity.SelectionLocked ? "   %s  [Bloqueado]" : "   %s"),
+        visibleName,
         entity.GetName().c_str()
     );
 
@@ -1617,7 +1618,7 @@ static void DrawCreateEntityPopup(Application& app)
             ImGui::Spacing();
             ImGui::Separator();
             ImGui::TextUnformatted(UI("Pixel Art e Sprites"));
-            ImGui::TextDisabled("Crie um Sprite / Quad e use o Inspector 2D para snap, paleta e animação.");
+            ImGui::TextDisabled(UI("Crie um Sprite / Quad e use o Inspector 2D para snap, paleta e animação."));
             if (ImGui::Button(UI("Sprite / Quad 2D"), btnSize))
             {
                 app.CreateQuadEntity();
@@ -1633,7 +1634,7 @@ static void DrawCreateEntityPopup(Application& app)
         if (ImGui::BeginTabItem(UI("UI 2D")))
         {
             ImGui::TextUnformatted(UI("Blocos de interface 2D"));
-            ImGui::TextDisabled("ScreenGui funciona como contêiner; os demais são GuiObjects.");
+            ImGui::TextDisabled(UI("ScreenGui funciona como contêiner; os demais são GuiObjects."));
             ImGui::Separator();
 
             if (ImGui::Button(UI("ScreenGui"), btnSize))
@@ -1677,8 +1678,8 @@ static void DrawCreateEntityPopup(Application& app)
 
             ImGui::Spacing();
             ImGui::Separator();
-            ImGui::TextDisabled("Propriedades comuns: posição, tamanho, âncora, rotação, ZIndex, cor, transparência e texto/imagem.");
-            ImGui::TextDisabled("Os controles (Slider, Checkbox, ProgressBar, Dropdown) têm propriedades próprias no Inspector.");
+            ImGui::TextDisabled(UI("Propriedades comuns: posição, tamanho, âncora, rotação, ZIndex, cor, transparência e texto/imagem."));
+            ImGui::TextDisabled(UI("Os controles (Slider, Checkbox, ProgressBar, Dropdown) têm propriedades próprias no Inspector."));
             ImGui::EndTabItem();
         }
 
@@ -1728,8 +1729,8 @@ static void DrawCreateEntityPopup(Application& app)
 
             if (app.Is2DWorldMode())
             {
-                ImGui::TextDisabled("O mundo 2D usa uma câmera ortográfica integrada.");
-                ImGui::TextDisabled("Câmeras, luzes e física 3D ficam disponíveis apenas em mundos 3D.");
+                ImGui::TextDisabled(UI("O mundo 2D usa uma câmera ortográfica integrada."));
+                ImGui::TextDisabled(UI("Câmeras, luzes e física 3D ficam disponíveis apenas em mundos 3D."));
             }
 
             ImGui::Spacing();
@@ -1971,7 +1972,7 @@ static void DrawCreateEntityPopup(Application& app)
         // =========================================================
         // Aba 6: Scripts & Animação
         // =========================================================
-        if (ImGui::BeginTabItem(L("create.scripts_animation")))
+        if (ImGui::BeginTabItem(L(UI("create.scripts_animation"))))
         {
             ImGui::TextUnformatted(L("create.behavior_animation"));
             ImGui::Separator();
@@ -2122,12 +2123,12 @@ void HierarchyPanel::Draw(
         attachedComponents += entity.IsGlobalLight() ? 1 : 0;
         attachedComponents += entity.IsGlobalScript() ? 1 : 0;
     }
-    ImGui::TextDisabled("%d objeto(s)  ·  %d componente(s)%s", visibleEntities,
+    ImGui::TextDisabled(UI("%d objeto(s)  ·  %d componente(s)%s"), visibleEntities,
         attachedComponents, filtering ? "  ·  filtro ativo" : "");
     if (selectedIndex >= 0 && selectedIndex < static_cast<int>(entities.size()))
     {
         ImGui::SameLine();
-        ImGui::TextDisabled("| Selecionada: %s",
+        ImGui::TextDisabled(UI("| Selecionada: %s"),
             entities[static_cast<size_t>(selectedIndex)].GetName().c_str());
     }
     const float selectionRowsTop = ImGui::GetCursorScreenPos().y;
@@ -2161,11 +2162,11 @@ void HierarchyPanel::Draw(
             ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0.18f, 0.31f, 0.43f, 1.0f));
             ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0.10f, 0.46f, 0.78f, 1.0f));
             const bool editingName = s_InlineRenameEntityID == entity.GetID();
+            const char* visibleName = editingName
+                ? (entity.SelectionLocked ? "   [Bloqueado]" : "   ")
+                : (entity.SelectionLocked ? "   %s  [Bloqueado]" : "   %s");
             ImGui::TreeNodeEx((void*)(uintptr_t)entity.GetID(), flags,
-                editingName
-                    ? (entity.SelectionLocked ? "   [Bloqueado]" : "   ")
-                    : (entity.SelectionLocked ? "   %s  [Bloqueado]" : "   %s"),
-                entity.GetName().c_str());
+                visibleName, entity.GetName().c_str());
             const ImVec2 rowMin = ImGui::GetItemRectMin();
             const ImVec2 rowMax = ImGui::GetItemRectMax();
             const bool renameDoubleClicked = IsHierarchyNameDoubleClicked();

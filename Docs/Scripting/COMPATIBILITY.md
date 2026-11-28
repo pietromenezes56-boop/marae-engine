@@ -1,27 +1,20 @@
-# Compatibilidade do scripting
+# Scripting Compatibility
 
-## Política
+## Policy
 
-- A API pública atual é `MaraeApi 1.0`.
-- Adições compatíveis incrementam a versão minor e preservam scripts 1.x.
-- Mudanças que alterem assinatura, significado ou ciclo de vida exigem uma nova
-  major, aviso no editor e guia de migração.
-- O runtime mantém o isolamento de exceções: script com erro não deve derrubar o
-  editor nem os demais scripts.
-- IDs de assets, animações e entidades devem ser tratados como identificadores,
-  não como texto visual mutável.
+- The current public API is `MaraeApi 1.0`.
+- Compatible additions increment the minor version and preserve 1.x scripts.
+- Changes to signatures, behavior, or lifecycle require a new major version, an editor notice, and a migration guide.
+- Runtime exception isolation must be preserved: a failing script must not crash the editor or other scripts.
+- Asset, animation, and entity IDs are identifiers, not mutable display text.
 
-## Migração segura
+## Safe migration
 
-1. Compile o projeto pelo botão de diagnóstico antes de trocar a versão.
-2. Corrija erros de API usando os exemplos em `Docs/Scripting/Examples`.
-3. Não duplique uma classe com o mesmo nome em duas pastas de scripts: todos os
-   arquivos do projeto entram na mesma compilação Roslyn.
-4. Ao renomear um script, mantenha o nome do tipo anexado no componente ou
-   reanexe o novo tipo pelo Inspector.
+1. Compile the project with the diagnostics button before changing versions.
+2. Fix API errors using the examples under `Docs/Scripting/Examples`.
+3. Do not define a class with the same name in two script folders; all active project files are compiled together by Roslyn.
+4. When renaming a script, keep the type name attached to the component or attach the new type through the Inspector.
 
-## Escopo atual
+## Current scope
 
-Input, tempo, transform, física, colisões, áudio, luz, materiais, UI, animação,
-eventos e navegação têm fachadas no SDK. Scene loading arbitrário, debugger por
-linha e avaliação de expressões ainda não fazem parte da API 1.0.
+The SDK provides facades for input, time, transforms, physics, collisions, audio, lights, materials, UI, animation, events, and navigation. Arbitrary scene loading, line-by-line debugging, and expression evaluation are not part of API 1.0.

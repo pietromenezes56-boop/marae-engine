@@ -27,6 +27,7 @@
 #include "../Scene/SceneManager/SceneManager.h"  // GraphicsQuality, ProjectInfo
 #include "../Engine/UI/UIInteraction.h"
 #include "../Engine/UI/UIInputBridge.h"
+#include "../Engine/Physics/PhysicsWorld.h"
 
 class Entity;
 class InspectorPanel;
@@ -41,6 +42,7 @@ struct ProjectConfig
     std::string     ScenePath;    // arquivo .scene inicial (pode ser vazio)
     GraphicsQuality Quality = GraphicsQuality::Balanced;
     ProjectWorldType WorldType = ProjectWorldType::World3D;
+    bool HardwareRiskAccepted = false;
     GraphicsAPI Graphics = GraphicsAPI::OpenGL;
     bool PersistEditorSettings = true;
     bool RuntimeGame = false;
@@ -195,6 +197,7 @@ public:
     int GetViewportWidth() const;
     int GetViewportHeight() const;
     uint32_t GetViewportTexture() const;
+    uintptr_t GetVulkanSceneTextureID() const;
     uint32_t GetMobilePreviewTexture() const { return m_MobilePreviewFramebuffer.GetTexture(); }
     bool& GetShowMobilePreview() { return m_ShowMobilePreview; }
     // Liga/desliga a UI 2D (ScreenGui) desenhada sobre a cena no modo editor,
@@ -434,15 +437,15 @@ private:
     float m_ShadowIntensity = 0.5f;
     float m_AmbientLight = 0.35f;
     GraphicsQuality m_GraphicsQuality = GraphicsQuality::Balanced;
-    // Preserve the selected preset when a temporary GPU safety profile is used.
-    bool m_GraphicsSafetyFallbackActive = false;
-    // Preserve the selected preset when a temporary GPU safety profile is used.
+    // Quando a GPU exige um perfil temporariamente mais leve, preserve a
+    // qualidade escolhida e não grave o fallback como preferência do projeto.
     bool m_GraphicsSafetyFallbackActive = false;
     bool m_ShowGridBeforePlay = true;
     bool m_ShowAxisBeforePlay = true;
     bool m_PlayEditorVisualsSnapshotValid = false;
     bool m_ShowUnsavedDialog = false;
     bool m_ImGuiPlatformBackendInitialized = false;
+    std::vector<uint8_t> m_VulkanViewportReadback;
     bool m_ImGuiOpenGLBackendInitialized = false;
     bool m_PendingGraphicsAPISwitch = false;
     GraphicsAPI m_PendingGraphicsAPI = GraphicsAPI::OpenGL;
@@ -500,12 +503,12 @@ private:
 
     std::vector<Transform> m_PlayStartTransforms;
     std::vector<Vector3> m_PlayStartVelocities;
+    std::vector<bool> m_PlayStartActiveStates;
     size_t m_PlaySnapshotEntityCount = 0;
     bool m_PlaySnapshotValid = false;
-    float m_PhysicsAccumulator = 0.0f;
-    // Pares em contato no último passo, usados para emitir Enter/Stay/Exit
-    // de forma estável para os scripts de gameplay 2D e 3D.
-    std::unordered_map<uint64_t, std::pair<uint64_t, uint64_t>> m_PhysicsContactPairs;
+    // Solver de física 2D/3D (passos fixos, broadphase, contatos, impulsos).
+    // O estado do acumulador e dos pares de contato vive no módulo.
+    PhysicsWorld m_PhysicsWorld;
     std::unordered_map<uint64_t, float> m_ScriptTimes;
     AudioSceneSync m_AudioSceneSync;
 

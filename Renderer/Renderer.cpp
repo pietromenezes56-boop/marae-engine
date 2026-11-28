@@ -7,6 +7,7 @@
 #include "../Scene/Components/MaterialComponent.h"
 #include "../Scene/Entity/Entity.h"
 #include "../Engine/Renderer/Material/Material.h"
+#include "../Assets/MaterialDatabase/MaterialDatabase.h"
 #include "VulkanRuntimeProbe.h"
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -310,7 +311,11 @@ void Renderer::Init()
 
     // The Vulkan probe itself has previously triggered a critical driver fault
     // on legacy Intel UHD/HD adapters. Do not enter that code path on those GPUs.
-    bool vulkanConfigEnabled = IsVulkanEnabledInConfig();
+    // Selecting Vulkan in editor settings must trigger the same compatibility
+    // probe as an explicit renderer_config.cfg opt-in. This happens before the
+    // ImGui Vulkan backend can create its own instance/device.
+    bool vulkanConfigEnabled = IsVulkanEnabledInConfig() ||
+        m_RequestedGraphicsAPI == GraphicsAPI::Vulkan;
 
     if (vulkanConfigEnabled && IsKnownRiskIntelIntegratedRenderer(m_OpenGLRenderer))
     {
@@ -660,20 +665,28 @@ void Renderer::Render(
     if (!editor2DMode)
     {
         // Mapeamento de GraphicsQuality/MirrorQuality → resolução do FBO
-        auto mirrorResFromQuality = [](GraphicsQuality gq, MirrorQuality mq) -> int
+        auto mirrorQualityFromProject = [](GraphicsQuality quality) -> MirrorQuality
         {
-            // Se a entidade herda do projeto, usa a qualidade gráfica da engine
-            MirrorQuality effective = (mq == MirrorQuality::InheritProject)
-                ? static_cast<MirrorQuality>(static_cast<int>(gq) + 1)
-                : mq;
-            switch (effective)
+            switch (quality)
             {
-                case MirrorQuality::UltraPerformance: return 0;    // 0 = Sem passe extra de FBO (usa reflexo cromado PBR instantâneo)
-                case MirrorQuality::Performance:      return 256;  // 256x256 econômico
-                case MirrorQuality::Balanced:         return 512;  // 512x512 padrão de boa qualidade
-                case MirrorQuality::HighFidelity:     return 1024; // 1024x1024 alta fidelidade
-                case MirrorQuality::Ultra:            return 1024; // 1024x1024 cristalino em tempo real
-                default:                              return 512;
+                case GraphicsQuality::UltraPerformance: return MirrorQuality::UltraPerformance;
+                case GraphicsQuality::Performance: return MirrorQuality::Performance;
+                case GraphicsQuality::Balanced: return MirrorQuality::Balanced;
+                case GraphicsQuality::HighFidelity: return MirrorQuality::HighFidelity;
+                case GraphicsQuality::Ultra: return MirrorQuality::Ultra;
+                default: return MirrorQuality::Balanced;
+            }
+        };
+        auto mirrorResolution = [](MirrorQuality quality) -> int
+        {
+            switch (quality)
+            {
+                case MirrorQuality::UltraPerformance: return 0;
+                case MirrorQuality::Performance: return 128;
+                case MirrorQuality::Balanced: return 256;
+                case MirrorQuality::HighFidelity: return 512;
+                case MirrorQuality::Ultra: return 1024;
+                default: return 256;
             }
         };
 
@@ -682,19 +695,24 @@ void Renderer::Render(
 
         for (Entity& entity : scene.GetEntities())
         {
-            if (entity.IsEditorOnly()) continue;
+            if (entity.IsEditorOnly() || !entity.Active) continue;
             MaterialComponent& mc = entity.GetMaterialComponent();
-            Material* mat = &mc.MaterialData;
+            Material* mat = mc.MaterialGUID.empty()
+                ? nullptr : MaterialDatabase::GetMaterialByGUID(mc.MaterialGUID);
+            if (!mat) mat = &mc.MaterialData;
             if (mat->Type != MaterialType::Mirror) continue;
 
-            int res = mirrorResFromQuality(m_Quality, mat->MirrorReflectionQuality);
-            if (res <= 0) continue;
+            const MirrorQuality mq = mat->MirrorReflectionQuality == MirrorQuality::InheritProject
+                ? mirrorQualityFromProject(m_Quality) : mat->MirrorReflectionQuality;
+            const int res = mirrorResolution(mq);
+            if (res <= 0)
+            {
+                m_SceneRenderer.InvalidateReflection(entity.GetID());
+                continue;
+            }
 
-            // Throttle: Performance=a cada 2 frames, Balanced/High/Ultra=todo frame
-            MirrorQuality mq = mat->MirrorReflectionQuality == MirrorQuality::InheritProject
-                ? static_cast<MirrorQuality>(static_cast<int>(m_Quality) + 1)
-                : mat->MirrorReflectionQuality;
-            int stride = (mq == MirrorQuality::Performance) ? 2 : 1;
+            const int stride = mq == MirrorQuality::Performance ? 4
+                : (mq == MirrorQuality::Balanced ? 2 : 1);
             if ((s_MirrorFrameCounter % stride) != 0) continue;
 
             // Usa a matriz de mundo real da entidade (respeita pais e modelos!)
@@ -703,6 +721,25 @@ void Renderer::Render(
             glm::vec3 camPos = glm::vec3(invView[3]);
             glm::vec3 mirrorPos = glm::vec3(model[3]);
             glm::vec3 toCam = camPos - mirrorPos;
+
+            const auto& meshData = entity.GetMeshComponent().MeshData;
+            const float maxScale = std::max({
+                glm::length(glm::vec3(model[0])),
+                glm::length(glm::vec3(model[1])),
+                glm::length(glm::vec3(model[2]))
+            });
+            const float worldRadius = std::max(0.01f,
+                (meshData ? meshData->GetBoundingRadius() : 1.0f) * maxScale);
+            const glm::vec4 clipCenter = projection * view * glm::vec4(mirrorPos, 1.0f);
+            if (clipCenter.w <= 0.0f) continue;
+            const float ndcRadiusX = std::abs(projection[0][0]) * worldRadius / clipCenter.w;
+            const float ndcRadiusY = std::abs(projection[1][1]) * worldRadius / clipCenter.w;
+            if (clipCenter.x < -(clipCenter.w + ndcRadiusX * clipCenter.w) ||
+                clipCenter.x >  (clipCenter.w + ndcRadiusX * clipCenter.w) ||
+                clipCenter.y < -(clipCenter.w + ndcRadiusY * clipCenter.w) ||
+                clipCenter.y >  (clipCenter.w + ndcRadiusY * clipCenter.w) ||
+                clipCenter.z < -clipCenter.w || clipCenter.z > clipCenter.w)
+                continue;
 
             // Determina a normal correta no espaço de mundo do espelho
             glm::vec3 localNormal(0.0f, 1.0f, 0.0f); // Default Y (chão / plane)
@@ -722,7 +759,7 @@ void Renderer::Render(
                 float bestDot = -1e9f;
                 for (int n = 0; n < 6; ++n)
                 {
-                    glm::vec3 wN = glm::normalize(glm::vec3(model * glm::vec4(cubeNormals[n], 0.0f)));
+                    glm::vec3 wN = glm::normalize(glm::transpose(glm::inverse(glm::mat3(model))) * cubeNormals[n]);
                     float d = glm::dot(wN, toCam);
                     if (d > bestDot)
                     {
@@ -737,7 +774,7 @@ void Renderer::Render(
                 localNormal = glm::vec3(v[0].NX, v[0].NY, v[0].NZ);
             }
 
-            glm::vec3 normalWorld = glm::normalize(glm::vec3(model * glm::vec4(localNormal, 0.0f)));
+            glm::vec3 normalWorld = glm::normalize(glm::transpose(glm::inverse(glm::mat3(model))) * localNormal);
             if (glm::dot(normalWorld, toCam) < 0.0f && prim == "Plane")
             {
                 normalWorld = -normalWorld;
@@ -745,17 +782,19 @@ void Renderer::Render(
 
             if (prim == "Cube")
             {
-                glm::vec3 halfScale = glm::vec3(
-                    glm::length(glm::vec3(model[0])),
-                    glm::length(glm::vec3(model[1])),
-                    glm::length(glm::vec3(model[2]))
-                ) * 0.5f;
-                mirrorPos += normalWorld * std::abs(glm::dot(halfScale, localNormal));
+                mirrorPos += normalWorld * glm::length(glm::mat3(model) * localNormal) * 0.5f;
             }
+
+            if (glm::dot(normalWorld, toCam) < 0.0f)
+                normalWorld = -normalWorld;
+            glm::mat4 reflectionModel = model;
+            reflectionModel[3] = glm::vec4(mirrorPos, 1.0f);
 
             m_SceneRenderer.RenderReflection(
                 scene, m_Shader, scene.GetLightingManager(),
-                model, normalWorld, view, projection, res, m_WhiteTextureID, entity.GetID());
+                reflectionModel, normalWorld, view, projection, res,
+                mat->MirrorClipOffset, &m_SkyRenderer, &lightingSettings,
+                m_WhiteTextureID, entity.GetID());
 
             break; // Primeiro espelho por frame
         }

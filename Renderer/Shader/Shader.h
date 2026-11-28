@@ -137,6 +137,7 @@ public:
         float specular,
         float emissionStrength
     );
+    void SetMaterialAppearance(int materialType, bool hasDiffuseTexture);
 
     // Local Light - configura como a entidade recebe luz
     void SetLocalLightEnabled(bool enabled);
@@ -162,6 +163,9 @@ public:
         float blur
     );
     void SetMirrorMode(int mode);
+    void SetMirrorViewProjection(const glm::mat4& viewProjection);
+    void SetReflectionClipPlane(bool enabled, const glm::vec4& plane);
+    void SetReflectionDoubleSided(bool enabled);
     void SetLocalLightAO(
         bool enableAO,
         float aoStrength
@@ -362,6 +366,12 @@ private:
     int m_LocMirrorIntensity     = -1;
     int m_LocMirrorBlur          = -1;
     int m_LocMirrorMode          = -1;
+    int m_LocMirrorViewProjection = -1;
+    int m_LocReflectionClipEnabled = -1;
+    int m_LocReflectionClipPlane = -1;
+    int m_LocReflectionDoubleSided = -1;
+    int m_LocMaterialType = -1;
+    int m_LocHasDiffuseTexture = -1;
 
     int m_LocPointShadowMaps[MAX_LOCAL_SHADOWS] = { -1, -1, -1, -1 };
     int m_LocPointShadowOpacityMaps[MAX_LOCAL_SHADOWS] = { -1, -1, -1, -1 };

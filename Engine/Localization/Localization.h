@@ -75,8 +75,10 @@ private:
     // Tabelas de strings: langCode -> (key -> value)
     // "pt" sempre carregado; outros quando selecionados
     mutable std::unordered_map<std::string, std::unordered_map<std::string, std::string>> m_Tables;
+    mutable std::unordered_map<std::string, std::string> m_EnglishUiTranslations;
+    mutable std::unordered_map<std::string, std::string> m_ResolvedUiTranslations;
 
-    EditorLanguage m_Language = EditorLanguage::Auto;
+    EditorLanguage m_Language = EditorLanguage::English;
     bool m_AutoTranslationEnabled = true;
 
     // Geração assíncrona de arquivo de idioma

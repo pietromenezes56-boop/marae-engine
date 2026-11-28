@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Marae Engine — Flappy Bird 2D</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,Segoe UI,system-ui,sans-serif}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(circle at 50% 15%,#263b68,#0b1224 70%);color:#f7fbff}.shell{width:min(100vw,1050px);padding:22px}.top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:14px}.brand{font-weight:800;letter-spacing:.04em}.brand b{color:#56d5ff}.status{font-size:13px;color:#a9bad5}.stage{position:relative;overflow:hidden;border:1px solid #4a6a91;border-radius:22px;box-shadow:0 22px 80px #0008;background:#71d5f6}.stage canvas{display:block;width:100%;height:auto;aspect-ratio:16/9;cursor:pointer}.overlay{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;text-align:center}.card{padding:28px 36px;border:1px solid #ffffff33;border-radius:18px;background:#101c36d9;backdrop-filter:blur(8px);box-shadow:0 14px 40px #0006}.card h1{margin:0 0 10px;font-size:clamp(26px,5vw,54px)}.card p{margin:8px 0;color:#c9d7ec}.hint{font-size:14px}.score{position:absolute;top:18px;left:0;right:0;text-align:center;font-size:clamp(28px,5vw,52px);font-weight:900;text-shadow:0 3px 0 #172947;pointer-events:none}.footer{display:flex;justify-content:space-between;gap:12px;margin-top:12px;color:#9db1cd;font-size:13px}.pill{padding:5px 10px;border:1px solid #ffffff2b;border-radius:999px;background:#ffffff0d}</style>
+</head>
+<body>
+<main class="shell">
+  <div class="top"><div class="brand"><b>MARAE</b> ENGINE · 2D WORLD</div><div class="status" id="status">Ready to play</div></div>
+  <div class="stage"><canvas id="game" width="960" height="540" aria-label="Flappy Bird 2D"></canvas><div class="score" id="score">0</div><div class="overlay" id="overlay"><div class="card"><h1>Flappy Bird</h1><p>Tap, click, or press <strong>Space</strong> to fly</p><p class="hint">Pass through the pipes and get the highest score.</p></div></div></div>
+  <div class="footer"><span class="pill">Scene: FlappyWorld2D</span><span class="pill">Input: click / space</span><span class="pill">R restarts</span></div>
+</main>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),scoreEl=document.getElementById('score'),overlay=document.getElementById('overlay'),statusEl=document.getElementById('status');
+const W=canvas.width,H=canvas.height,ground=H-54;let bird,pipes,score,state,last,spawn,raf;
+function reset(){bird={x:220,y:H/2,vy:0,r:18,rot:0};pipes=[];score=0;state='ready';spawn=0;scoreEl.textContent='0';overlay.style.display='grid';statusEl.textContent='Ready to play';}
+function start(){if(state==='ready'||state==='over'){if(state==='over')reset();state='playing';overlay.style.display='none';statusEl.textContent='Playing — click to make the bird flap';}if(state==='playing')bird.vy=-390;}
+function gameOver(){state='over';overlay.style.display='grid';overlay.querySelector('h1').textContent='Game over';overlay.querySelector('p').innerHTML=`Score: <strong>${score}</strong>`;overlay.querySelector('.hint').textContent='Click or press Space to try again';statusEl.textContent='Collision detected — ready to restart';}
+function addPipe(){const gap=155,min=80,max=ground-gap-70,top=Math.random()*(max-min)+min;pipes.push({x:W+30,w:74,top,gap,passed:false});}
+function update(dt){if(state!=='playing')return;bird.vy+=980*dt;bird.y+=bird.vy*dt;bird.rot=Math.max(-.5,Math.min(1.2,bird.vy/650));spawn+=dt;if(spawn>1.55){spawn=0;addPipe();}for(const p of pipes){p.x-=245*dt;if(!p.passed&&p.x+p.w<bird.x){p.passed=true;score++;scoreEl.textContent=score;}if(bird.x+bird.r>p.x&&bird.x-bird.r<p.x+p.w&&(bird.y-bird.r<p.top||bird.y+bird.r>p.top+p.gap))gameOver();}pipes=pipes.filter(p=>p.x+p.w>-20);if(bird.y-bird.r<0||bird.y+bird.r>ground)gameOver();}
+function draw(){ctx.clearRect(0,0,W,H);const sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#6edaf5');sky.addColorStop(1,'#d8f7ff');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);ctx.fillStyle='#ffffff55';for(let i=0;i<7;i++){const x=(i*180-(performance.now()/70)%180);ctx.beginPath();ctx.arc(x,105+(i%3)*35,26,0,Math.PI*2);ctx.arc(x+28,105+(i%3)*35,34,0,Math.PI*2);ctx.arc(x+62,105+(i%3)*35,22,0,Math.PI*2);ctx.fill();}for(const p of pipes){drawPipe(p.x,0,p.w,p.top,true);drawPipe(p.x,p.top+p.gap,p.w,ground-(p.top+p.gap),false);}ctx.fillStyle='#8bd14b';ctx.fillRect(0,ground,W,14);ctx.fillStyle='#5a9e39';for(let x=0;x<W;x+=32)ctx.fillRect(x,ground+14,20,8);ctx.save();ctx.translate(bird.x,bird.y);ctx.rotate(bird.rot);ctx.fillStyle='#ffd447';ctx.beginPath();ctx.arc(0,0,bird.r,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(8,-7,7,0,Math.PI*2);ctx.fill();ctx.fillStyle='#17233d';ctx.beginPath();ctx.arc(10,-7,3,0,Math.PI*2);ctx.fill();ctx.fillStyle='#ff8d32';ctx.beginPath();ctx.moveTo(15,0);ctx.lineTo(36,7);ctx.lineTo(15,12);ctx.closePath();ctx.fill();ctx.fillStyle='#f4a62a';ctx.beginPath();ctx.ellipse(-7,7,15,6,0,0,Math.PI*2);ctx.fill();ctx.restore();}
+function drawPipe(x,y,w,h,top){if(h<=0)return;ctx.fillStyle='#45b857';ctx.fillRect(x,y,w,h);ctx.fillStyle='#7ae06b';ctx.fillRect(x+8,y,12,h);ctx.fillStyle='#298c48';ctx.fillRect(x+w-9,y,9,h);ctx.fillStyle='#3cab52';const capY=top?y+h-18:y;ctx.fillRect(x-7,capY,w+14,18);ctx.fillStyle='#8ae477';ctx.fillRect(x,capY+3,w-2,5);}
+function loop(t){if(!last)last=t;const dt=Math.min(.032,(t-last)/1000);last=t;update(dt);draw();raf=requestAnimationFrame(loop);}canvas.addEventListener('pointerdown',start);window.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();start();}if(e.key.toLowerCase()==='r')reset();});reset();raf=requestAnimationFrame(loop);
+</script>
+</body>
+</html>

@@ -12,4 +12,3 @@ public:
                    std::ostream& output,
                    std::ostream& diagnostics);
 };
-

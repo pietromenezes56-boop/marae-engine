@@ -149,7 +149,7 @@ Window::Window(int width, int height, const char* title, GraphicsAPI graphicsAPI
     glViewport(0, 0, m_Width, m_Height);
     glfwSetFramebufferSizeCallback(m_Window, FramebufferSizeCallback);
 
-    std::cout << (m_GraphicsAPI == GraphicsAPI::Vulkan ? "Vulkan selecionado (UI); OpenGL auxiliar" : "OpenGL carregado")
+    std::cout << (m_GraphicsAPI == GraphicsAPI::Vulkan ? "Vulkan ativo (apresentacao/UI); OpenGL auxiliar para a cena" : "OpenGL carregado")
               << ": " << m_Width << "x" << m_Height << std::endl;
 }
 

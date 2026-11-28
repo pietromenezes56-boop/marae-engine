@@ -242,7 +242,7 @@ namespace
             return;
 
         ImGui::Separator();
-        ImGui::TextColored(ImVec4(0.45f, 0.80f, 1.0f, 1.0f), "Asset selecionado");
+        ImGui::TextColored(ImVec4(0.45f, 0.80f, 1.0f, 1.0f), "Selected asset");
         ImGui::Text(UI("Nome: %s"), asset->Name.c_str());
         ImGui::Text(UI("Tipo: %s"), AssetTypeLabel(*asset));
         ImGui::TextWrapped(UI("Caminho: %s"), asset->Path.c_str());
@@ -378,7 +378,7 @@ void AssetBrowserPanel::Draw(Application& app)
     if (filter != AssetFilter::All)
     {
         ImGui::SameLine();
-        ImGui::TextDisabled("Importação: %s", FilterName(filter));
+        ImGui::TextDisabled("Import: %s", FilterName(filter));
     }
     ImGui::SameLine();
     if (ImGui::Button(UI("Novo material##AssetNewMaterial")))
@@ -541,7 +541,7 @@ void AssetBrowserPanel::Draw(Application& app)
         filter = static_cast<AssetFilter>(std::clamp(filterIndex, 0, 8));
     ImGui::SameLine();
     ImGui::SetNextItemWidth(-1.0f);
-    ImGui::InputTextWithHint("##AssetSearch", "Buscar por nome ou caminho...",
+    ImGui::InputTextWithHint("##AssetSearch", "Search by name or path...",
                              searchBuffer, sizeof(searchBuffer));
 
     // Normaliza a consulta uma vez por frame. A busca não concatena nome+caminho

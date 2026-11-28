@@ -923,4 +923,3 @@ int ProjectMcpServer::Run(const std::filesystem::path& projectRoot,
         return 2;
     }
 }
-

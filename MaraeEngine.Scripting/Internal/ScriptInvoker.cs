@@ -29,6 +29,11 @@ namespace MaraeEngine.Internal
         }
         private static readonly List<ScheduledCall> s_scheduledCalls = new();
 
+        internal static void ClearTypeCache()
+        {
+            s_ctorCache.Clear();
+        }
+
         /// <summary>
         /// Cria uma instância do tipo especificado, injeta a entidade correspondente e retorna
         /// um ponteiro estável (GCHandle) para uso pelo lado C++.

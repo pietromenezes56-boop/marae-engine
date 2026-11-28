@@ -201,7 +201,7 @@ void CodeEditor::RenderToolbar()
 
     // Diagnóstico rápido
     if (m_ErrorCount > 0)
-        ImGui::TextColored(COLOR_ERROR, "  %d erro%s", m_ErrorCount, m_ErrorCount > 1 ? "s" : "");
+        ImGui::TextColored(COLOR_ERROR, UI("  %d erro%s"), m_ErrorCount, m_ErrorCount > 1 ? "s" : "");
     else if (m_WarningCount > 0)
         ImGui::TextColored(COLOR_WARNING, "  %d aviso%s", m_WarningCount, m_WarningCount > 1 ? "s" : "");
     else

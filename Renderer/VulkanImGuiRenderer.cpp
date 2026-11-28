@@ -11,10 +11,29 @@
 #include <cstring>
 #include <iostream>
 #include <iterator>
+#include <limits>
 #include <vector>
 
 struct VulkanImGuiRenderer::Impl
 {
+    struct SceneTextureSlot
+    {
+        VkImage Image = VK_NULL_HANDLE;
+        VkDeviceMemory ImageMemory = VK_NULL_HANDLE;
+        VkImageView ImageView = VK_NULL_HANDLE;
+        VkDescriptorSet Descriptor = VK_NULL_HANDLE;
+        VkBuffer StagingBuffer = VK_NULL_HANDLE;
+        VkDeviceMemory StagingMemory = VK_NULL_HANDLE;
+        void* MappedStaging = nullptr;
+        VkDeviceSize StagingSize = 0;
+        VkCommandPool UploadPool = VK_NULL_HANDLE;
+        VkCommandBuffer UploadCommand = VK_NULL_HANDLE;
+        VkFence UploadFence = VK_NULL_HANDLE;
+        VkFence LastRenderFence = VK_NULL_HANDLE;
+        bool UploadSubmitted = false;
+        bool HasImageLayout = false;
+    };
+
     GLFWwindow* Window = nullptr;
     VkInstance Instance = VK_NULL_HANDLE;
     VkSurfaceKHR Surface = VK_NULL_HANDLE;
@@ -44,6 +63,34 @@ struct VulkanImGuiRenderer::Impl
     PFN_vkEndCommandBuffer EndCommandBuffer = nullptr;
     PFN_vkQueueSubmit QueueSubmit = nullptr;
     PFN_vkQueuePresentKHR QueuePresent = nullptr;
+    PFN_vkCreateImage CreateImage = nullptr;
+    PFN_vkDestroyImage DestroyImage = nullptr;
+    PFN_vkGetImageMemoryRequirements GetImageMemoryRequirements = nullptr;
+    PFN_vkAllocateMemory AllocateMemory = nullptr;
+    PFN_vkFreeMemory FreeMemory = nullptr;
+    PFN_vkBindImageMemory BindImageMemory = nullptr;
+    PFN_vkCreateImageView CreateImageView = nullptr;
+    PFN_vkDestroyImageView DestroyImageView = nullptr;
+    PFN_vkCreateBuffer CreateBuffer = nullptr;
+    PFN_vkDestroyBuffer DestroyBuffer = nullptr;
+    PFN_vkGetBufferMemoryRequirements GetBufferMemoryRequirements = nullptr;
+    PFN_vkBindBufferMemory BindBufferMemory = nullptr;
+    PFN_vkMapMemory MapMemory = nullptr;
+    PFN_vkUnmapMemory UnmapMemory = nullptr;
+    PFN_vkGetPhysicalDeviceMemoryProperties GetMemoryProperties = nullptr;
+    PFN_vkCreateCommandPool CreateCommandPool = nullptr;
+    PFN_vkDestroyCommandPool DestroyCommandPool = nullptr;
+    PFN_vkAllocateCommandBuffers AllocateCommandBuffers = nullptr;
+    PFN_vkCmdPipelineBarrier CmdPipelineBarrier = nullptr;
+    PFN_vkCmdCopyBufferToImage CmdCopyBufferToImage = nullptr;
+    PFN_vkCreateFence CreateFence = nullptr;
+    PFN_vkDestroyFence DestroyFence = nullptr;
+
+    std::vector<SceneTextureSlot> SceneTextures;
+    int SceneTextureWidth = 0;
+    int SceneTextureHeight = 0;
+    size_t CurrentSceneTexture = std::numeric_limits<size_t>::max();
+    size_t NextSceneTexture = 0;
 
     template<typename T>
     T LoadInstance(const char* name) const
@@ -238,9 +285,36 @@ struct VulkanImGuiRenderer::Impl
         EndCommandBuffer = LoadDevice<PFN_vkEndCommandBuffer>("vkEndCommandBuffer");
         QueueSubmit = LoadDevice<PFN_vkQueueSubmit>("vkQueueSubmit");
         QueuePresent = LoadDevice<PFN_vkQueuePresentKHR>("vkQueuePresentKHR");
+        CreateImage = LoadDevice<PFN_vkCreateImage>("vkCreateImage");
+        DestroyImage = LoadDevice<PFN_vkDestroyImage>("vkDestroyImage");
+        GetImageMemoryRequirements = LoadDevice<PFN_vkGetImageMemoryRequirements>("vkGetImageMemoryRequirements");
+        AllocateMemory = LoadDevice<PFN_vkAllocateMemory>("vkAllocateMemory");
+        FreeMemory = LoadDevice<PFN_vkFreeMemory>("vkFreeMemory");
+        BindImageMemory = LoadDevice<PFN_vkBindImageMemory>("vkBindImageMemory");
+        CreateImageView = LoadDevice<PFN_vkCreateImageView>("vkCreateImageView");
+        DestroyImageView = LoadDevice<PFN_vkDestroyImageView>("vkDestroyImageView");
+        CreateBuffer = LoadDevice<PFN_vkCreateBuffer>("vkCreateBuffer");
+        DestroyBuffer = LoadDevice<PFN_vkDestroyBuffer>("vkDestroyBuffer");
+        GetBufferMemoryRequirements = LoadDevice<PFN_vkGetBufferMemoryRequirements>("vkGetBufferMemoryRequirements");
+        BindBufferMemory = LoadDevice<PFN_vkBindBufferMemory>("vkBindBufferMemory");
+        MapMemory = LoadDevice<PFN_vkMapMemory>("vkMapMemory");
+        UnmapMemory = LoadDevice<PFN_vkUnmapMemory>("vkUnmapMemory");
+        GetMemoryProperties = LoadInstance<PFN_vkGetPhysicalDeviceMemoryProperties>("vkGetPhysicalDeviceMemoryProperties");
+        CreateCommandPool = LoadDevice<PFN_vkCreateCommandPool>("vkCreateCommandPool");
+        DestroyCommandPool = LoadDevice<PFN_vkDestroyCommandPool>("vkDestroyCommandPool");
+        AllocateCommandBuffers = LoadDevice<PFN_vkAllocateCommandBuffers>("vkAllocateCommandBuffers");
+        CmdPipelineBarrier = LoadDevice<PFN_vkCmdPipelineBarrier>("vkCmdPipelineBarrier");
+        CmdCopyBufferToImage = LoadDevice<PFN_vkCmdCopyBufferToImage>("vkCmdCopyBufferToImage");
+        CreateFence = LoadDevice<PFN_vkCreateFence>("vkCreateFence");
+        DestroyFence = LoadDevice<PFN_vkDestroyFence>("vkDestroyFence");
         if (!CreateDescriptorPool || !DestroyDescriptorPool || !AcquireNextImage ||
             !WaitForFences || !ResetFences || !ResetCommandPool || !BeginCommandBuffer ||
-            !CmdBeginRenderPass || !CmdEndRenderPass || !EndCommandBuffer || !QueueSubmit || !QueuePresent)
+            !CmdBeginRenderPass || !CmdEndRenderPass || !EndCommandBuffer || !QueueSubmit || !QueuePresent ||
+            !CreateImage || !DestroyImage || !GetImageMemoryRequirements || !AllocateMemory || !FreeMemory ||
+            !BindImageMemory || !CreateImageView || !DestroyImageView || !CreateBuffer || !DestroyBuffer ||
+            !GetBufferMemoryRequirements || !BindBufferMemory || !MapMemory || !UnmapMemory ||
+            !GetMemoryProperties || !CreateCommandPool || !DestroyCommandPool || !AllocateCommandBuffers ||
+            !CmdPipelineBarrier || !CmdCopyBufferToImage || !CreateFence || !DestroyFence)
         {
             std::cerr << "[Vulkan] O loader não expõe todas as funções para apresentar os painéis.\n";
             return false;
@@ -293,7 +367,275 @@ struct VulkanImGuiRenderer::Impl
             Instance, PhysicalDevice, Device, &MainWindow, QueueFamily, nullptr,
             width, height, 2, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
 
-        return InitializeImGuiBackend();
+        if (!InitializeImGuiBackend())
+            return false;
+        return CreateSceneTextureSlots();
+    }
+
+    bool FindMemoryType(uint32_t typeBits, VkMemoryPropertyFlags required, uint32_t& index) const
+    {
+        VkPhysicalDeviceMemoryProperties properties{};
+        GetMemoryProperties(PhysicalDevice, &properties);
+        for (uint32_t i = 0; i < properties.memoryTypeCount; ++i)
+        {
+            if ((typeBits & (1u << i)) != 0 &&
+                (properties.memoryTypes[i].propertyFlags & required) == required)
+            {
+                index = i;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void DestroySceneTextureSlots()
+    {
+        if (Device && DeviceWaitIdle)
+            DeviceWaitIdle(Device);
+        for (SceneTextureSlot& slot : SceneTextures)
+        {
+            if (slot.Descriptor && BackendInitialized)
+                ImGui_ImplVulkan_RemoveTexture(slot.Descriptor);
+            if (slot.MappedStaging && slot.StagingMemory)
+                UnmapMemory(Device, slot.StagingMemory);
+            if (slot.StagingBuffer) DestroyBuffer(Device, slot.StagingBuffer, nullptr);
+            if (slot.StagingMemory) FreeMemory(Device, slot.StagingMemory, nullptr);
+            if (slot.UploadFence) DestroyFence(Device, slot.UploadFence, nullptr);
+            if (slot.UploadPool) DestroyCommandPool(Device, slot.UploadPool, nullptr);
+            if (slot.ImageView) DestroyImageView(Device, slot.ImageView, nullptr);
+            if (slot.Image) DestroyImage(Device, slot.Image, nullptr);
+            if (slot.ImageMemory) FreeMemory(Device, slot.ImageMemory, nullptr);
+        }
+        SceneTextures.clear();
+        SceneTextureWidth = 0;
+        SceneTextureHeight = 0;
+        CurrentSceneTexture = std::numeric_limits<size_t>::max();
+        NextSceneTexture = 0;
+    }
+
+    bool CreateSceneTextureSlots()
+    {
+        DestroySceneTextureSlots();
+        if (!Device || MainWindow.ImageCount == 0)
+            return false;
+        SceneTextures.resize(MainWindow.ImageCount);
+        for (SceneTextureSlot& slot : SceneTextures)
+        {
+            VkBufferCreateInfo bufferInfo{};
+            bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+            bufferInfo.size = 4u;
+            bufferInfo.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+            bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+            if (CreateBuffer(Device, &bufferInfo, nullptr, &slot.StagingBuffer) != VK_SUCCESS)
+                return false;
+            VkMemoryRequirements bufferRequirements{};
+            GetBufferMemoryRequirements(Device, slot.StagingBuffer, &bufferRequirements);
+            uint32_t stagingMemoryType = 0;
+            if (!FindMemoryType(bufferRequirements.memoryTypeBits,
+                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                stagingMemoryType))
+                return false;
+            VkMemoryAllocateInfo stagingAllocation{};
+            stagingAllocation.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+            stagingAllocation.allocationSize = bufferRequirements.size;
+            stagingAllocation.memoryTypeIndex = stagingMemoryType;
+            if (AllocateMemory(Device, &stagingAllocation, nullptr, &slot.StagingMemory) != VK_SUCCESS ||
+                BindBufferMemory(Device, slot.StagingBuffer, slot.StagingMemory, 0) != VK_SUCCESS ||
+                MapMemory(Device, slot.StagingMemory, 0, bufferRequirements.size, 0, &slot.MappedStaging) != VK_SUCCESS)
+                return false;
+            slot.StagingSize = bufferInfo.size;
+
+            VkCommandPoolCreateInfo poolInfo{};
+            poolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+            poolInfo.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
+            poolInfo.queueFamilyIndex = QueueFamily;
+            if (CreateCommandPool(Device, &poolInfo, nullptr, &slot.UploadPool) != VK_SUCCESS)
+                return false;
+            VkCommandBufferAllocateInfo commandInfo{};
+            commandInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+            commandInfo.commandPool = slot.UploadPool;
+            commandInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+            commandInfo.commandBufferCount = 1;
+            if (AllocateCommandBuffers(Device, &commandInfo, &slot.UploadCommand) != VK_SUCCESS)
+                return false;
+            VkFenceCreateInfo fenceInfo{};
+            fenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+            if (CreateFence(Device, &fenceInfo, nullptr, &slot.UploadFence) != VK_SUCCESS)
+                return false;
+        }
+        return true;
+    }
+
+    bool UploadScenePixels(const uint8_t* pixels, int width, int height)
+    {
+        constexpr int maximumDimension = 4096;
+        if (!BackendInitialized || !pixels || width <= 0 || height <= 0 ||
+            width > maximumDimension || height > maximumDimension)
+            return false;
+        if (SceneTextures.empty() || width != SceneTextureWidth || height != SceneTextureHeight)
+        {
+            if (DeviceWaitIdle(Device) != VK_SUCCESS)
+                return false;
+            for (SceneTextureSlot& slot : SceneTextures)
+            {
+                if (slot.Descriptor && BackendInitialized)
+                    ImGui_ImplVulkan_RemoveTexture(slot.Descriptor);
+                if (slot.ImageView) DestroyImageView(Device, slot.ImageView, nullptr);
+                if (slot.Image) DestroyImage(Device, slot.Image, nullptr);
+                if (slot.ImageMemory) FreeMemory(Device, slot.ImageMemory, nullptr);
+                slot.Descriptor = VK_NULL_HANDLE;
+                slot.ImageView = VK_NULL_HANDLE;
+                slot.Image = VK_NULL_HANDLE;
+                slot.ImageMemory = VK_NULL_HANDLE;
+                slot.HasImageLayout = false;
+                slot.LastRenderFence = VK_NULL_HANDLE;
+            }
+            SceneTextureWidth = 0;
+            SceneTextureHeight = 0;
+            for (SceneTextureSlot& slot : SceneTextures)
+            {
+                VkImageCreateInfo imageInfo{};
+                imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+                imageInfo.imageType = VK_IMAGE_TYPE_2D;
+                imageInfo.format = VK_FORMAT_R8G8B8A8_UNORM;
+                imageInfo.extent = { static_cast<uint32_t>(width), static_cast<uint32_t>(height), 1 };
+                imageInfo.mipLevels = 1;
+                imageInfo.arrayLayers = 1;
+                imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
+                imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
+                imageInfo.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+                imageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+                imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+                if (CreateImage(Device, &imageInfo, nullptr, &slot.Image) != VK_SUCCESS)
+                    return false;
+                VkMemoryRequirements requirements{};
+                GetImageMemoryRequirements(Device, slot.Image, &requirements);
+                uint32_t memoryType = 0;
+                if (!FindMemoryType(requirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, memoryType))
+                    return false;
+                VkMemoryAllocateInfo allocation{};
+                allocation.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+                allocation.allocationSize = requirements.size;
+                allocation.memoryTypeIndex = memoryType;
+                if (AllocateMemory(Device, &allocation, nullptr, &slot.ImageMemory) != VK_SUCCESS ||
+                    BindImageMemory(Device, slot.Image, slot.ImageMemory, 0) != VK_SUCCESS)
+                    return false;
+                VkImageViewCreateInfo viewInfo{};
+                viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+                viewInfo.image = slot.Image;
+                viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+                viewInfo.format = VK_FORMAT_R8G8B8A8_UNORM;
+                viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+                viewInfo.subresourceRange.levelCount = 1;
+                viewInfo.subresourceRange.layerCount = 1;
+                if (CreateImageView(Device, &viewInfo, nullptr, &slot.ImageView) != VK_SUCCESS)
+                    return false;
+                slot.Descriptor = ImGui_ImplVulkan_AddTexture(
+                    slot.ImageView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                if (!slot.Descriptor)
+                    return false;
+
+                const VkDeviceSize bytes = static_cast<VkDeviceSize>(width) * height * 4u;
+                if (bytes > slot.StagingSize)
+                {
+                    DeviceWaitIdle(Device);
+                    if (slot.MappedStaging) UnmapMemory(Device, slot.StagingMemory);
+                    DestroyBuffer(Device, slot.StagingBuffer, nullptr);
+                    FreeMemory(Device, slot.StagingMemory, nullptr);
+                    slot.MappedStaging = nullptr;
+                    slot.StagingBuffer = VK_NULL_HANDLE;
+                    slot.StagingMemory = VK_NULL_HANDLE;
+                    VkBufferCreateInfo bufferInfo{};
+                    bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+                    bufferInfo.size = bytes;
+                    bufferInfo.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+                    bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+                    if (CreateBuffer(Device, &bufferInfo, nullptr, &slot.StagingBuffer) != VK_SUCCESS)
+                        return false;
+                    VkMemoryRequirements bufferRequirements{};
+                    GetBufferMemoryRequirements(Device, slot.StagingBuffer, &bufferRequirements);
+                    uint32_t stagingMemoryType = 0;
+                    if (!FindMemoryType(bufferRequirements.memoryTypeBits,
+                        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                        stagingMemoryType))
+                        return false;
+                    VkMemoryAllocateInfo stagingAllocation{};
+                    stagingAllocation.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+                    stagingAllocation.allocationSize = bufferRequirements.size;
+                    stagingAllocation.memoryTypeIndex = stagingMemoryType;
+                    if (AllocateMemory(Device, &stagingAllocation, nullptr, &slot.StagingMemory) != VK_SUCCESS ||
+                        BindBufferMemory(Device, slot.StagingBuffer, slot.StagingMemory, 0) != VK_SUCCESS ||
+                        MapMemory(Device, slot.StagingMemory, 0, bufferRequirements.size, 0, &slot.MappedStaging) != VK_SUCCESS)
+                        return false;
+                    slot.StagingSize = bytes;
+                }
+            }
+            SceneTextureWidth = width;
+            SceneTextureHeight = height;
+        }
+
+        SceneTextureSlot& slot = SceneTextures[NextSceneTexture];
+        if (slot.LastRenderFence && WaitForFences(Device, 1, &slot.LastRenderFence, VK_TRUE, UINT64_MAX) != VK_SUCCESS)
+            return false;
+        slot.LastRenderFence = VK_NULL_HANDLE;
+        if (slot.UploadSubmitted)
+        {
+            if (WaitForFences(Device, 1, &slot.UploadFence, VK_TRUE, UINT64_MAX) != VK_SUCCESS ||
+                ResetFences(Device, 1, &slot.UploadFence) != VK_SUCCESS)
+                return false;
+        }
+        slot.UploadSubmitted = false;
+        std::memcpy(slot.MappedStaging, pixels,
+            static_cast<size_t>(width) * static_cast<size_t>(height) * 4u);
+        if (ResetCommandPool(Device, slot.UploadPool, 0) != VK_SUCCESS)
+            return false;
+        VkCommandBufferBeginInfo beginInfo{};
+        beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+        beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        if (BeginCommandBuffer(slot.UploadCommand, &beginInfo) != VK_SUCCESS)
+            return false;
+        VkImageMemoryBarrier toTransfer{};
+        toTransfer.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+        toTransfer.srcAccessMask = slot.HasImageLayout ? VK_ACCESS_SHADER_READ_BIT : 0;
+        toTransfer.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        toTransfer.oldLayout = slot.HasImageLayout
+            ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED;
+        toTransfer.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        toTransfer.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        toTransfer.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        toTransfer.image = slot.Image;
+        toTransfer.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        toTransfer.subresourceRange.levelCount = 1;
+        toTransfer.subresourceRange.layerCount = 1;
+        CmdPipelineBarrier(slot.UploadCommand,
+            slot.HasImageLayout ? VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+            VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &toTransfer);
+        VkBufferImageCopy copy{};
+        copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        copy.imageSubresource.layerCount = 1;
+        copy.imageExtent = { static_cast<uint32_t>(width), static_cast<uint32_t>(height), 1 };
+        CmdCopyBufferToImage(slot.UploadCommand, slot.StagingBuffer, slot.Image,
+            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+        VkImageMemoryBarrier toShader = toTransfer;
+        toShader.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        toShader.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        toShader.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        toShader.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        CmdPipelineBarrier(slot.UploadCommand, VK_PIPELINE_STAGE_TRANSFER_BIT,
+            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &toShader);
+        if (EndCommandBuffer(slot.UploadCommand) != VK_SUCCESS)
+            return false;
+        VkSubmitInfo submitInfo{};
+        submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        submitInfo.commandBufferCount = 1;
+        submitInfo.pCommandBuffers = &slot.UploadCommand;
+        if (QueueSubmit(Queue, 1, &submitInfo, slot.UploadFence) != VK_SUCCESS)
+            return false;
+        slot.UploadSubmitted = true;
+        slot.HasImageLayout = true;
+        CurrentSceneTexture = NextSceneTexture;
+        NextSceneTexture = (NextSceneTexture + 1) % SceneTextures.size();
+        return true;
     }
 
     bool InitializeImGuiBackend()
@@ -333,6 +675,7 @@ struct VulkanImGuiRenderer::Impl
             return false;
         // Pipelines target the current swapchain render pass. Recreate the
         // ImGui Vulkan backend whenever that render pass/swapchain is rebuilt.
+        DestroySceneTextureSlots();
         if (BackendInitialized)
         {
             ImGui_ImplVulkan_Shutdown();
@@ -341,7 +684,7 @@ struct VulkanImGuiRenderer::Impl
         ImGui_ImplVulkanH_CreateOrResizeWindow(
             Instance, PhysicalDevice, Device, &MainWindow, QueueFamily, nullptr,
             width, height, 2, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
-        return MainWindow.ImageCount >= 2 && InitializeImGuiBackend();
+        return MainWindow.ImageCount >= 2 && InitializeImGuiBackend() && CreateSceneTextureSlots();
     }
 
     bool RenderDrawData(ImDrawData* drawData)
@@ -420,6 +763,8 @@ struct VulkanImGuiRenderer::Impl
             std::cerr << "[Vulkan] Submissão do frame falhou (VkResult " << static_cast<int>(result) << ").\n";
             return false;
         }
+        if (CurrentSceneTexture < SceneTextures.size())
+            SceneTextures[CurrentSceneTexture].LastRenderFence = frame->Fence;
 
         VkPresentInfoKHR presentInfo{};
         presentInfo.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
@@ -461,13 +806,27 @@ bool VulkanImGuiRenderer::Initialize(GLFWwindow* window)
         Shutdown();
         return false;
     }
-    std::cout << "[Vulkan] Editor UI ativo via Vulkan/ImGui. A viewport de cena ainda usa OpenGL.\n";
+    std::cout << "[Vulkan] Swapchain, composicao ImGui e textura de viewport ativos; renderizacao da cena permanece no backend OpenGL auxiliar.\n";
     return true;
 }
 
 bool VulkanImGuiRenderer::Render(ImDrawData* drawData)
 {
     return m_Impl && m_Impl->BackendInitialized && m_Impl->RenderDrawData(drawData);
+}
+
+bool VulkanImGuiRenderer::UploadSceneTexture(const uint8_t* rgbaPixels, int width, int height)
+{
+    return m_Impl && m_Impl->BackendInitialized &&
+        m_Impl->UploadScenePixels(rgbaPixels, width, height);
+}
+
+uintptr_t VulkanImGuiRenderer::GetSceneTextureId() const
+{
+    if (!m_Impl || m_Impl->CurrentSceneTexture >= m_Impl->SceneTextures.size())
+        return 0;
+    return reinterpret_cast<uintptr_t>(
+        m_Impl->SceneTextures[m_Impl->CurrentSceneTexture].Descriptor);
 }
 
 bool VulkanImGuiRenderer::IsInitialized() const
@@ -481,6 +840,7 @@ void VulkanImGuiRenderer::Shutdown()
         return;
     if (m_Impl->Device && m_Impl->DeviceWaitIdle)
         m_Impl->DeviceWaitIdle(m_Impl->Device);
+    m_Impl->DestroySceneTextureSlots();
     if (m_Impl->BackendInitialized)
     {
         ImGui_ImplVulkan_Shutdown();

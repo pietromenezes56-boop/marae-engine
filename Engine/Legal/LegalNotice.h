@@ -15,7 +15,4 @@ public:
     // Verifica se os arquivos externos correspondem à versão oficial.
     static bool IsIntegrityValid();
 
-    // Retorna true somente depois de o usuário visualizar e aceitar
-    // explicitamente os Termos de Uso e a Política de Privacidade.
-    static bool DrawFirstRunAcceptance();
 };

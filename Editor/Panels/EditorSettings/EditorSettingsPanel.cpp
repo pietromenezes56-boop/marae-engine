@@ -109,7 +109,7 @@ void EditorSettingsPanel::Draw(Application& app)
         if (stats.GpuTimeAvailable)
             ImGui::Text(UI("GPU: %.2f ms"), stats.GpuTimeMs);
         else
-            ImGui::TextDisabled("GPU: aguardando medição...");
+            ImGui::TextDisabled(UI("GPU: aguardando medição..."));
         ImGui::Text(UI("CPU: %.1f%% | RAM: %.1f MB"),
             PerformanceMonitor::GetCPUUsage(), PerformanceMonitor::GetWorkingSetMB());
         ImGui::Text(UI("Frame time: média %.2f ms | pico %.2f ms"),
@@ -179,7 +179,7 @@ void EditorSettingsPanel::Draw(Application& app)
 
     if (camOpen)
     {
-        ImGui::SliderFloat(L("settings.camera_speed"), &app.GetCamera().MoveSpeed, 0.001f, 1.0f);
+        ImGui::SliderFloat(L(UI("settings.camera_speed")), &app.GetCamera().MoveSpeed, 0.001f, 1.0f);
         ImGui::Spacing();
     }
 

@@ -1,68 +1,65 @@
-# Servidor MCP da Marae
+# Marae Engine MCP Server
 
-Para o passo a passo completo, exemplos de todos os argumentos, recursos e prompts, consulte [MCP_TOOL_TUTORIAL.md](MCP_TOOL_TUTORIAL.md).
+For the full setup walkthrough, argument examples, resources, and prompts, see [MCP_TOOL_TUTORIAL.md](MCP_TOOL_TUTORIAL.md).
 
-O servidor local MCP permite que um cliente compatível com Model Context Protocol consulte e altere um projeto Marae. Ele usa `stdio` com JSON-RPC, não abre janela gráfica, não inicia o renderer e não conecta à internet. `stdout` é reservado às mensagens MCP; diagnósticos vão para `stderr`.
+The local MCP server lets a Model Context Protocol client inspect and edit a Marae project. It uses JSON-RPC over `stdio`; it does not open the graphical editor, start the renderer, or connect to the internet. `stdout` is reserved for MCP messages and diagnostics go to `stderr`.
 
-## Configuração
+## Setup
 
-Compile a configuração Debug ou Release x64 da Marae. Configure o cliente MCP para iniciar o executável com `--mcp-server` e o caminho absoluto do projeto como argumento. Exemplo genérico:
+Build the Marae Debug or Release x64 configuration. Configure your MCP client to launch the executable with `--mcp-server` followed by the absolute path to a project root:
 
 ```json
 {
   "mcpServers": {
     "marae": {
-      "command": "C:/caminho/para/MaraeEngine.exe",
-      "args": [
-        "--mcp-server",
-        "C:/caminho/para/o/projeto"
-      ]
+      "command": "C:/path/to/MaraeEngine.exe",
+      "args": ["--mcp-server", "C:/path/to/YourProject"]
     }
   }
 }
 ```
 
-O caminho deve apontar para a raiz do projeto, que contém `Assets`. Reinicie o cliente MCP depois de alterar a configuração. O processo do servidor permanece aberto enquanto o cliente mantiver a sessão `stdio`.
+The project root must contain `Assets`. Restart or reload the MCP server in your client after changing its configuration. The server process stays open for as long as the client keeps the `stdio` session active.
 
-## O que o servidor expõe
+## Available capabilities
 
-### Ferramentas
+### Tools
 
-- `project_info`: metadados básicos e lista resumida de cenas.
-- `list_scenes`: arquivos `.scene` dentro de `Assets/Scenes`.
-- `list_assets`: arquivos em `Assets`, com limite configurável de até 2.000 entradas.
-- `inspect_scene`: nomes, primitivas, transformações e componentes serializados.
-- `scene_create_entity`: cria uma forma geométrica e grava a cena.
-- `scene_set_transform`: atualiza posição, quaternion e/ou escala por nome e ocorrência.
-- `scene_delete_entity`: remove uma entidade; bloqueia remoção de pai que ainda tenha filhos.
-- `read_script`: lê C# em `Assets/Scripts` ou na pasta legada `Scripts`.
-- `create_script`: cria scripts apenas em `Assets/Scripts`; se não receber conteúdo, cria uma classe `ScriptBehaviour` mínima.
-- `update_script`: atualiza script existente em `Assets/Scripts`.
+- `project_info`: basic project metadata and a short scene list.
+- `list_scenes`: `.scene` files under `Assets/Scenes`.
+- `list_assets`: files under `Assets`, with a configurable limit of up to 2,000 entries.
+- `inspect_scene`: serialized names, primitives, transforms, and components.
+- `scene_create_entity`: creates a geometric primitive and saves the scene.
+- `scene_set_transform`: updates position, quaternion, and/or scale by name and occurrence.
+- `scene_delete_entity`: removes an entity; a parent with children cannot be removed.
+- `read_script`: reads C# files in `Assets/Scripts` or the legacy `Scripts` folder.
+- `create_script`: creates scripts in `Assets/Scripts` without overwriting existing files.
+- `update_script`: replaces an existing script in `Assets/Scripts`.
 
-Para nomes repetidos em uma cena, `occurrence` é baseado em zero e segue a ordem da hierarquia no arquivo. `rotationQuaternion` usa `[x, y, z, w]`.
+For duplicate names, `occurrence` is zero-based and follows the order in the serialized hierarchy. `rotationQuaternion` uses `[x, y, z, w]`.
 
-### Recursos MCP
+### Resources
 
 - `marae://project`
 - `marae://scenes`
 - `marae://assets`
-- `marae://scene/<caminho-relativo>`
+- `marae://scene/<relative-path>`
 
-### Prompts MCP
+### Prompts
 
-- `create_marae_script`: orienta a criação de script usando a API da Marae.
-- `review_marae_scene`: conduz uma revisão não destrutiva da cena.
+- `create_marae_script`: guides the model to use the Marae API and save scripts only under `Assets/Scripts`.
+- `review_marae_scene`: guides a non-destructive scene review before suggesting edits.
 
-## Proteções e limites
+## Safety and limits
 
-- Todos os caminhos são relativos à raiz configurada e são verificados depois de resolver links simbólicos. O servidor não oferece terminal, execução de comandos, acesso à rede nem leitura arbitrária fora do projeto.
-- Alterações em cenas e atualizações de scripts mantêm uma cópia anterior ao lado do arquivo, com sufixo `.mcp.bak`; a gravação usa arquivo temporário e substituição atômica.
-- Scripts novos e atualizados ficam restritos a `Assets/Scripts`. O servidor não sobrescreve scripts existentes com `create_script`.
-- Os limites atuais são 1 MiB por mensagem JSON-RPC, 8 MiB por cena e 256 KiB por script lido ou gravado.
-- O servidor edita arquivos no disco, não uma cena aberta na memória do editor. Salve e feche o projeto antes de pedir alterações em arquivos que o editor mantém abertos; reabra ou recarregue a cena depois. Caso contrário, uma gravação posterior do editor pode substituir a edição feita pelo MCP.
-- O cliente de IA decide quando pedir autorização ao usuário para chamar ferramentas. Revise operações de escrita antes de autorizá-las.
+- The server accepts only a valid project root containing `Assets`. Paths are resolved and checked against root escapes, including symbolic links.
+- It does not provide a terminal, command execution, network access, or arbitrary reads outside the project.
+- Scene edits and script updates keep the previous file as `.mcp.bak`; replacement uses a temporary file.
+- New and updated scripts are restricted to `Assets/Scripts`; reads also support the legacy `Scripts` folder.
+- Limits: 1 MiB per JSON-RPC message, 8 MiB per scene, 256 KiB per script, and 2,000 assets per listing.
+- The server edits files on disk, not a scene already loaded in the editor. Save and close the project before editing files that the editor has open; otherwise, a later editor save may overwrite MCP changes.
+- The MCP client controls authorization for tool calls. Review write and delete operations before approving them.
 
-## Protocolo
+## Protocol compatibility
 
-O servidor responde à revisão moderna `2026-07-28` por `server/discover` e metadados por requisição; também aceita a negociação clássica `initialize` até `2025-11-25` e revisões anteriores. Anuncia capacidades `tools`, `resources` e `prompts`, implementa `ping`, listagem/leitura, templates e chamadas. Mensagens de protocolo usam uma linha JSON por mensagem em `stdin`/`stdout`.
-
+The server uses JSON-RPC over `stdio`, advertises tools, resources, and prompts, and does not depend on a remote service. It supports the modern `2026-07-28` revision through `server/discover` and per-request metadata, and classic `initialize` negotiation through `2025-11-25` and earlier documented revisions. It implements `ping`, listing and reading, templates, and tool calls. Each protocol message is one JSON line on `stdin`/`stdout`.

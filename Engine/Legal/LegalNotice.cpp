@@ -11,7 +11,6 @@
 #include <cstdint>
 #include <vector>
 #include <system_error>
-#include <ctime>
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -61,8 +60,8 @@ namespace
         return fs::exists(path) && FileFingerprint(path) == expectedFingerprint;
     }
 
-    constexpr const char* kLegalVersion = "1.3";
-    constexpr const char* kOfficialFingerprint = "EA83059B7CE46CAC";
+    constexpr const char* kLegalVersion = "1.4";
+    constexpr const char* kOfficialFingerprint = "6730E1845767ADB9";
 
     fs::path FindLegalDocumentPath()
     {
@@ -81,11 +80,11 @@ namespace
             fs::path candidate = start;
             for (int level = 0; level < 8; ++level)
             {
-                const fs::path projectCopy = candidate / "MaraeEngine" / "TERMS_OF_USE_v1.3.md";
+                const fs::path projectCopy = candidate / "MaraeEngine" / "TERMS_OF_USE_v1.4.md";
                 if (IsOfficialFile(projectCopy, kOfficialFingerprint))
                     return projectCopy;
 
-                const fs::path officialCopy = candidate / "TERMS_OF_USE_v1.3.md";
+                const fs::path officialCopy = candidate / "TERMS_OF_USE_v1.4.md";
                 if (IsOfficialFile(officialCopy, kOfficialFingerprint))
                     return officialCopy;
 
@@ -95,7 +94,7 @@ namespace
             }
         }
 
-        return fs::current_path() / "TERMS_OF_USE_v1.3.md";
+        return fs::current_path() / "TERMS_OF_USE_v1.4.md";
     }
     fs::path CopyTermsToExternalFile()
     {
@@ -103,44 +102,12 @@ namespace
         const fs::path directory = fs::path(ProjectManager::GetUserDocumentsPath()) / "MaraeEngine";
         std::error_code error;
         fs::create_directories(directory, error);
-        const fs::path target = directory / "TERMS_OF_USE_v1.3_COPY.md";
+        const fs::path target = directory / "TERMS_OF_USE_v1.4_COPY.md";
         std::ifstream input(source, std::ios::binary);
         std::ofstream output(target, std::ios::binary | std::ios::trunc);
         if (!input.is_open() || !output.is_open()) return {};
         output << input.rdbuf();
         return target;
-    }
-
-    fs::path AcceptancePath()
-    {
-        fs::path directory = fs::path(ProjectManager::GetUserDocumentsPath()) / "MaraeEngine";
-        std::error_code error;
-        fs::create_directories(directory, error);
-        return directory / "legal_acceptance.cfg";
-    }
-
-    bool HasAcceptedCurrentVersion()
-    {
-        std::ifstream file(AcceptancePath());
-        std::string line;
-        bool terms = false;
-        bool privacy = false;
-        while (std::getline(file, line))
-        {
-            if (line == "TermsVersion=" + std::string(kLegalVersion)) terms = true;
-            if (line == "PrivacyVersion=" + std::string(kLegalVersion)) privacy = true;
-        }
-        return terms && privacy;
-    }
-
-    void SaveAcceptance()
-    {
-        std::ofstream file(AcceptancePath(), std::ios::trunc);
-        if (!file.is_open()) return;
-        file << "TermsVersion=" << kLegalVersion << "\n";
-        file << "PrivacyVersion=" << kLegalVersion << "\n";
-        file << "AcceptedAt=" << std::time(nullptr) << "\n";
-        file << "AcceptanceMethod=ExplicitCheckbox\n";
     }
 
     void RenderLegalMarkdown(const std::string& markdown)
@@ -240,14 +207,14 @@ namespace
         if (file.is_open())
             content << file.rdbuf();
         else
-            content << "Documento legal oficial indisponível.";
+            content << "Official terms document is unavailable.";
 
         ImGui::BeginChild("##ConsolidatedTermsDocument", ImVec2(0.0f, reservedBottom), true,
             ImGuiWindowFlags_HorizontalScrollbar);
         if (!integrityValid)
         {
             ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.35f, 0.25f, 1.0f));
-            ImGui::TextWrapped(UI("Documento legal não verificado. O aceite ficará bloqueado até que a versão oficial v1.3 seja restaurada."));
+            ImGui::TextWrapped(UI("The terms document does not match this build. It remains available for reference; application use is not blocked."));
             ImGui::PopStyleColor();
             ImGui::Separator();
         }
@@ -279,67 +246,6 @@ void LegalNotice::EnsureLegalFilesExist()
 bool LegalNotice::IsIntegrityValid()
 {
     return IsOfficialFile(FindLegalDocumentPath(), kOfficialFingerprint);
-}
-
-bool LegalNotice::DrawFirstRunAcceptance()
-{
-    EnsureLegalFilesExist();
-    if (HasAcceptedCurrentVersion() && IsIntegrityValid())
-        return true;
-
-    static bool confirmed = false;
-    const bool isPT = Localization::Get().GetResolvedLanguage() == EditorLanguage::Portuguese;
-    const char* title = isPT ? "Aceite obrigatório — Marae Engine"
-                             : "Required acceptance — Marae Engine";
-
-    ImGui::OpenPopup(title);
-    ImGui::SetNextWindowSize(ImVec2(920.0f, 680.0f), ImGuiCond_FirstUseEver);
-    if (ImGui::BeginPopupModal(title, nullptr,
-        ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove))
-    {
-        ImGui::TextColored(ImVec4(0.20f, 0.72f, 1.0f, 1.0f), "%s", isPT
-            ? "Leia atentamente antes de continuar"
-            : "Read carefully before continuing");
-        ImGui::Separator();
-        ImGui::TextWrapped(UI("%s"), isPT
-            ? "A instalação ou abertura da Marae Engine não substitui o aceite explícito. Para usar a engine, você precisa confirmar que leu e concorda com os Termos de Uso e a Política de Privacidade abaixo."
-            : "To use Marae Engine, read the consolidated document, scroll to the end, and explicitly confirm your agreement.");
-        ImGui::Spacing();
-
-        const bool reachedEnd = RenderConsolidatedDocument(-122.0f);
-
-        ImGui::Spacing();
-        if (!reachedEnd)
-            ImGui::BeginDisabled();
-        ImGui::Checkbox(isPT
-            ? "Li e concordo com os Termos de Uso e a Politica de Privacidade da Marae Engine."
-            : "I have read and agree to Marae Engine's Terms of Use and Privacy Policy.", &confirmed);
-        if (!reachedEnd)
-            ImGui::EndDisabled();
-        if (!reachedEnd)
-            ImGui::TextDisabled("%s", isPT
-                ? "Role o documento até o final para habilitar o aceite."
-                : "Scroll to the end of the document to enable acceptance.");
-        ImGui::TextDisabled("%s", isPT
-            ? "A concordância fica registrada localmente para esta versão dos documentos."
-            : "Your acceptance is stored locally for this document version.");
-        ImGui::Spacing();
-
-        if (!confirmed || !reachedEnd)
-            ImGui::BeginDisabled();
-        if (ImGui::Button(isPT ? "Aceitar e continuar" : "Accept and continue", ImVec2(210.0f, 36.0f)))
-        {
-            SaveAcceptance();
-            ImGui::CloseCurrentPopup();
-        }
-        if (!confirmed || !reachedEnd)
-            ImGui::EndDisabled();
-        ImGui::SameLine();
-        ImGui::TextDisabled("v%s", kLegalVersion);
-        ImGui::EndPopup();
-    }
-
-    return HasAcceptedCurrentVersion() && IsIntegrityValid();
 }
 
 void LegalNotice::DrawModal(bool* p_open)
@@ -379,7 +285,7 @@ void LegalNotice::DrawModal(bool* p_open)
         ImGui::Separator();
         ImGui::Spacing();
 
-        // Exibe o documento consolidado v1.3 em um único lugar.
+        // Displays the current consolidated terms in one place.
         RenderConsolidatedDocument();
 
         ImGui::Separator();

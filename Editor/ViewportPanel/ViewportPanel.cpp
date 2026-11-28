@@ -182,7 +182,7 @@ namespace
         const ImGuiWindowFlags flags = ImGuiWindowFlags_AlwaysAutoResize |
             ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
             ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove;
-        if (ImGui::Begin("Profiler da Cena##SceneProfiler", &s_ShowSceneProfiler, flags))
+        if (ImGui::Begin(UI("Profiler da Cena##SceneProfiler"), &s_ShowSceneProfiler, flags))
         {
             ImGui::Text("PROCESSO DA ENGINE");
             ImGui::Text("CPU: %.1f%%  |  RAM: %.1f MB (working set)",
@@ -203,7 +203,7 @@ namespace
                 std::array<double, kSectionCapacity> lastMs{};
                 std::array<double, kSectionCapacity> avgMs{};
                 PerformanceMonitor::GetFrameSectionTimes(lastMs.data(), avgMs.data(), kSectionCapacity);
-                ImGui::TextDisabled("Seções do frame (último / média ms):");
+                ImGui::TextDisabled(UI("Seções do frame (último / média ms):"));
                 for (size_t i = 0; i < kSectionCapacity; ++i)
                 {
                     const char* name = PerformanceMonitor::GetFrameSectionName(
@@ -212,31 +212,31 @@ namespace
                 }
             }
             bool scriptProfile = PerformanceMonitor::IsScriptProfilingEnabled();
-            if (ImGui::Checkbox("Medir scripts por objeto", &scriptProfile))
+            if (ImGui::Checkbox(UI("Medir scripts por objeto"), &scriptProfile))
                 PerformanceMonitor::SetScriptProfilingEnabled(scriptProfile);
             ImGui::Separator();
-            ImGui::Text("CENA — %zu objetos", entities.size());
-            ImGui::Text("Meshes: %zu vértices | RAM mesh estimada: %.2f MB",
+            ImGui::Text(UI("CENA — %zu objetos"), entities.size());
+            ImGui::Text(UI("Meshes: %zu vértices | RAM mesh estimada: %.2f MB"),
                 vertexCount, static_cast<double>(meshBytes) / (1024.0 * 1024.0));
-            ImGui::Text("Física/colisores: %zu | Luzes: %zu | Sombras habilitadas: %zu",
+            ImGui::Text(UI("Física/colisores: %zu | Luzes: %zu | Sombras habilitadas: %zu"),
                 physicsCount, lightCount, shadowLightCount);
-            ImGui::Text("Luz global/sol: %zu | Partículas: %zu | Terrenos: %zu | Câmeras: %zu",
+            ImGui::Text(UI("Luz global/sol: %zu | Partículas: %zu | Terrenos: %zu | Câmeras: %zu"),
                 globalLightingCount, particleCount, terrainCount, cameraCount);
             const auto& renderStats = app.GetRenderer().GetSceneRenderer().GetLastStats();
-            ImGui::Text("Cena %.2f ms | Sombras %.2f ms | Draw calls %u | Triângulos %u",
+            ImGui::Text(UI("Cena %.2f ms | Sombras %.2f ms | Draw calls %u | Triângulos %u"),
                 renderStats.RenderTimeMs, renderStats.ShadowTimeMs,
                 renderStats.DrawCalls, renderStats.Triangles);
             if (renderStats.GpuTimeAvailable)
-                ImGui::Text("GPU cena: %.2f ms", renderStats.GpuTimeMs);
+                ImGui::Text(UI("GPU cena: %.2f ms"), renderStats.GpuTimeMs);
             else
-                ImGui::TextDisabled("GPU cena: timer não disponível neste backend");
+                ImGui::TextDisabled(UI("GPU cena: timer não disponível neste backend"));
             const auto& sky = app.GetRenderer().GetSkyRenderer();
-            ImGui::Text("Céu procedural: %.2f ms | Nuvens %s | qualidade %d/5 | cobertura %.0f%%",
+            ImGui::Text(UI("Céu procedural: %.2f ms | Nuvens %s | qualidade %d/5 | cobertura %.0f%%"),
                 app.GetRenderer().GetLastSkyRenderMs(), sky.AreCloudsEnabled() ? "ativas" : "inativas",
                 sky.GetCloudQuality(), sky.GetCloudAmount() * 100.0f);
             ImGui::Separator();
-            ImGui::TextWrapped("CPU por objeto mede chamadas de script (ms/frame); física e render são custos agregados. RAM por mesh estima cópia CPU + VBO e não inclui overhead do driver ou recursos compartilhados.");
-            if (ImGui::TreeNode("Detalhes por objeto##ProfilerObjects"))
+            ImGui::TextWrapped(UI("CPU por objeto mede chamadas de script (ms/frame); física e render são custos agregados. RAM por mesh estima cópia CPU + VBO e não inclui overhead do driver ou recursos compartilhados."));
+            if (ImGui::TreeNode(UI("Detalhes por objeto##ProfilerObjects")))
             {
                 std::unordered_map<uint64_t, std::vector<const Entity*>> children;
                 for (const Entity& entity : entities)
@@ -277,19 +277,19 @@ namespace
                     ImGui::Text("%s  |  total + descendentes: %.1f KB",
                         entity->GetName().c_str(), static_cast<double>(bytes) / 1024.0);
                     ImGui::SameLine();
-                    ImGui::TextDisabled("scripts + filhos: %.3f ms/frame", subtreeScriptMs(entity, 0));
+                    ImGui::TextDisabled(UI("scripts + filhos: %.3f ms/frame"), subtreeScriptMs(entity, 0));
                     ImGui::Indent();
-                    ImGui::Text("RAM mesh própria: %.1f KB", static_cast<double>(EstimateEntityMeshBytes(*entity)) / 1024.0);
-                    ImGui::Text("CPU scripts: %.3f ms/frame%s",
+                    ImGui::Text(UI("RAM mesh própria: %.1f KB"), static_cast<double>(EstimateEntityMeshBytes(*entity)) / 1024.0);
+                    ImGui::Text(UI("CPU scripts: %.3f ms/frame%s"),
                         PerformanceMonitor::GetScriptTimeForEntity(entity->GetID()),
                         scriptProfile ? "" : " (ative a medição)");
-                    ImGui::Text("Mesh: %s | vértices: %zu", mesh ? "sim" : "não",
+                    ImGui::Text(UI("Mesh: %s | vértices: %zu"), mesh ? "sim" : UI("não"),
                         mesh ? mesh->GetVertices().size() : 0);
-                    ImGui::Text("Física: %s | Luz: %s | Partículas: %s",
+                    ImGui::Text(UI("Física: %s | Luz: %s | Partículas: %s"),
                         entity->PhysicsEnabled && entity->ColliderEnabled ? "sim" : "não",
                         entity->HasLight() ? "sim" : "não",
                         entity->HasParticleSystem() ? "sim" : "não");
-                    if (hasChildren && ImGui::TreeNode("Filhos##Children"))
+                    if (hasChildren && ImGui::TreeNode(UI("Filhos##Children")))
                     {
                         for (const Entity* child : childIt->second)
                             drawEntity(child, depth + 1);
@@ -303,7 +303,7 @@ namespace
                         drawEntity(&entity, 0);
                 ImGui::TreePop();
             }
-            ImGui::TextDisabled("Nuvens são calculadas no shader; não possuem buffer de RAM por objeto. Tempo de céu é CPU de submissão, não tempo GPU.");
+            ImGui::TextDisabled(UI("Nuvens são calculadas no shader; não possuem buffer de RAM por objeto. Tempo de céu é CPU de submissão, não tempo GPU."));
         }
         const bool panelHovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
         ImGui::End();
@@ -468,6 +468,44 @@ namespace
         }
         entity.GetTransform() = DecomposeGizmoTransform(localMatrix, entity.GetTransform());
         entity.GetTransform().UpdateLocalMatrix();
+    }
+
+    bool SetEntityWorldPosition(Scene& scene, Entity& entity, const glm::vec3& worldPosition)
+    {
+        if (!std::isfinite(worldPosition.x) || !std::isfinite(worldPosition.y) ||
+            !std::isfinite(worldPosition.z))
+            return false;
+
+        Transform& transform = entity.GetTransform();
+        glm::vec3 localPosition = worldPosition;
+        if (entity.GetParentID() != 0)
+        {
+            Entity* parent = scene.FindEntityByID(entity.GetParentID());
+            if (parent)
+            {
+                const glm::mat4& parentWorld = parent->GetTransform().WorldMatrix;
+                const float determinant = glm::determinant(parentWorld);
+                if (!std::isfinite(determinant) || std::abs(determinant) < 1e-8f)
+                    return false;
+                const glm::vec4 local = glm::inverse(parentWorld) * glm::vec4(worldPosition, 1.0f);
+                if (!std::isfinite(local.w) || std::abs(local.w) < 1e-8f)
+                    return false;
+                localPosition = glm::vec3(local) / local.w;
+            }
+        }
+
+        transform.Position = Vector3(localPosition.x, localPosition.y, localPosition.z);
+        transform.UpdateLocalMatrix();
+        return true;
+    }
+
+    void PreserveOrientationAndScale(Entity& entity, const Transform& reference)
+    {
+        Transform& transform = entity.GetTransform();
+        transform.Rotation = reference.Rotation;
+        transform.EulerRotation = reference.EulerRotation;
+        transform.Scale = reference.Scale;
+        transform.UpdateLocalMatrix();
     }
 
     glm::mat4 BuildViewportProjection(const Camera& camera,
@@ -884,8 +922,7 @@ namespace
             (candidatePriority == currentPriority && distance < currentDistance);
     }
 
-    bool ApplyFaceDocking(Application& app, Entity& moving,
-                          const glm::vec3* constrainedAxis = nullptr)
+    bool ApplyFaceDocking(Application& app, Entity& moving)
     {
         s_FaceDockingActive = false;
         s_DockAxisAlignment = false;
@@ -960,7 +997,8 @@ namespace
         };
         const bool movingAxisAligned = isAxisAligned(movingLinear);
 
-        // Suporte a multi-docking simultaneo em ate 3 eixos ortogonais (ex: chao em Y + parede lateral em X + parede de fundo em Z)
+        // Mantem todos os contatos candidatos. Mais de uma face pode compartilhar o
+        // mesmo eixo local (por exemplo, uma peça encostada em duas partes coplanares).
         struct DockSlotCandidate
         {
             bool valid = false;
@@ -976,32 +1014,28 @@ namespace
             glm::vec3 faceAxisV{ 0.0f, 1.0f, 0.0f };
             glm::vec2 faceExtents{ 0.5f };
         };
-        std::array<DockSlotCandidate, 3> bestSlotCandidates;
+        std::vector<DockSlotCandidate> dockCandidates;
 
-        auto considerCandidate = [&](int slot, int priority, float distance,
+        auto considerCandidate = [&](int priority, float distance,
                                     const glm::vec3& correction, int snapKind, int alignedAxis,
                                     const glm::vec3& faceCenter, const glm::vec3& targetCenter,
                                     const glm::vec3& faceNormal, const glm::vec3& axisU,
                                     const glm::vec3& axisV, const glm::vec2& extents)
         {
-            if (slot < 0 || slot >= 3) return;
-            DockSlotCandidate& cur = bestSlotCandidates[static_cast<size_t>(slot)];
-            if (!cur.valid || priority < cur.priority ||
-                (priority == cur.priority && distance < cur.distance))
-            {
-                cur.valid = true;
-                cur.priority = priority;
-                cur.distance = distance;
-                cur.correction = correction;
-                cur.snapKind = snapKind;
-                cur.alignedAxis = alignedAxis;
-                cur.faceCenter = faceCenter;
-                cur.targetCenter = targetCenter;
-                cur.faceNormal = faceNormal;
-                cur.faceAxisU = axisU;
-                cur.faceAxisV = axisV;
-                cur.faceExtents = extents;
-            }
+            DockSlotCandidate candidate;
+            candidate.valid = true;
+            candidate.priority = priority;
+            candidate.distance = distance;
+            candidate.correction = correction;
+            candidate.snapKind = snapKind;
+            candidate.alignedAxis = alignedAxis;
+            candidate.faceCenter = faceCenter;
+            candidate.targetCenter = targetCenter;
+            candidate.faceNormal = faceNormal;
+            candidate.faceAxisU = axisU;
+            candidate.faceAxisV = axisV;
+            candidate.faceExtents = extents;
+            dockCandidates.push_back(candidate);
         };
 
         const auto& entities = scene.GetEntities();
@@ -1103,7 +1137,7 @@ namespace
                             faceCtr[axis] = targetWorldCenter[axis] + targetWorldHalf[axis];
                             glm::vec3 tgtCtr = targetWorldCenter;
                             tgtCtr[axis] = targetWorldCenter[axis] + targetWorldHalf[axis];
-                            considerCandidate(axis, 0, std::abs(gapMin), corr, 0, -1,
+                            considerCandidate(0, std::abs(gapMin), corr, 0, -1,
                                               faceCtr, tgtCtr, norm, u, v, ext);
                         }
 
@@ -1126,7 +1160,7 @@ namespace
                             faceCtr[axis] = targetWorldCenter[axis] - targetWorldHalf[axis];
                             glm::vec3 tgtCtr = targetWorldCenter;
                             tgtCtr[axis] = targetWorldCenter[axis] - targetWorldHalf[axis];
-                            considerCandidate(axis, 0, std::abs(gapMax), corr, 0, -1,
+                            considerCandidate(0, std::abs(gapMax), corr, 0, -1,
                                               faceCtr, tgtCtr, norm, u, v, ext);
                         }
                     }
@@ -1150,7 +1184,7 @@ namespace
                                 {
                                     glm::vec3 corr(0.0f);
                                     corr[axis] = edgeMaxGap;
-                                    considerCandidate(axis, 1, std::abs(edgeMaxGap), corr, 2, axis,
+                                    considerCandidate(1, std::abs(edgeMaxGap), corr, 2, axis,
                                                       movingWorldCenter + corr, targetWorldCenter,
                                                       glm::vec3(0.0f), glm::vec3(1.0f, 0.0f, 0.0f),
                                                       glm::vec3(0.0f, 1.0f, 0.0f), glm::vec2(0.5f));
@@ -1163,7 +1197,7 @@ namespace
                                 {
                                     glm::vec3 corr(0.0f);
                                     corr[axis] = edgeMinGap;
-                                    considerCandidate(axis, 1, std::abs(edgeMinGap), corr, 2, axis,
+                                    considerCandidate(1, std::abs(edgeMinGap), corr, 2, axis,
                                                       movingWorldCenter + corr, targetWorldCenter,
                                                       glm::vec3(0.0f), glm::vec3(1.0f, 0.0f, 0.0f),
                                                       glm::vec3(0.0f, 1.0f, 0.0f), glm::vec2(0.5f));
@@ -1178,7 +1212,7 @@ namespace
                                 {
                                     glm::vec3 corr(0.0f);
                                     corr[axis] = centerGap;
-                                    considerCandidate(axis, 2, std::abs(centerGap), corr, 1, axis,
+                                    considerCandidate(2, std::abs(centerGap), corr, 1, axis,
                                                       movingWorldCenter + corr, targetWorldCenter,
                                                       glm::vec3(0.0f), glm::vec3(1.0f, 0.0f, 0.0f),
                                                       glm::vec3(0.0f, 1.0f, 0.0f), glm::vec2(0.5f));
@@ -1271,7 +1305,7 @@ namespace
                                 const glm::vec2 extents(std::min(targetHalfU, movingRadiusU),
                                                         std::min(targetHalfV, movingRadiusV));
 
-                                considerCandidate(movingAxis, 0, distance, correction, 0, -1,
+                                considerCandidate(0, distance, correction, 0, -1,
                                                   movingFaceCenter + correction, targetFaceCenter,
                                                   movingNormal, targetU, targetV, extents);
                             }
@@ -1281,48 +1315,81 @@ namespace
             }
         }
 
-        // Combina as correcoes dos eixos ativos (multi-docking simultaneo)
+        // Resolve os contatos em conjunto. Contatos independentes podem corrigir
+        // eixos diferentes; contatos paralelos só coexistem quando pedem o mesmo
+        // deslocamento. Isso impede que um encaixe antigo de distância zero ocupe
+        // sozinho o slot e esconda outro contato válido no mesmo eixo.
         glm::vec3 bestCorrection(0.0f);
         bool hasAnyDock = false;
-
-        for (int slot = 0; slot < 3; ++slot)
-        {
-            if (!bestSlotCandidates[static_cast<size_t>(slot)].valid)
-                continue;
-
-            const auto& cand = bestSlotCandidates[static_cast<size_t>(slot)];
-
-            if (constrainedAxis)
+        std::sort(dockCandidates.begin(), dockCandidates.end(),
+            [](const DockSlotCandidate& a, const DockSlotCandidate& b)
             {
-                const glm::vec3 axisConstraint = glm::normalize(*constrainedAxis);
-                const float corrLen = glm::length(cand.correction);
-                if (corrLen > 0.0001f)
-                {
-                    const float axisAlignment = std::abs(glm::dot(cand.correction / corrLen, axisConstraint));
-                    // Se o usuario esta arrastando em um unico eixo restrito, so aplica outro eixo
-                    // se ja estiver em contato previo (tolerancia minima para manter o objeto ancorado)
-                    if (axisAlignment < 0.7f && cand.distance > lateralTolerance)
-                        continue;
-                }
+                if (a.priority != b.priority) return a.priority < b.priority;
+                return a.distance < b.distance;
+            });
+
+        std::array<glm::vec3, 3> constraintBasis{};
+        size_t constraintCount = 0;
+        std::vector<const DockSlotCandidate*> acceptedCandidates;
+        const float compatibleContactTolerance = std::max(0.002f, faceThreshold * 0.15f);
+
+        for (const DockSlotCandidate& cand : dockCandidates)
+        {
+            glm::vec3 normal = cand.faceNormal;
+            float normalLength = glm::length(normal);
+            if (normalLength <= 1e-6f)
+            {
+                normal = cand.correction;
+                normalLength = glm::length(normal);
+            }
+            if (normalLength <= 1e-6f)
+                continue;
+            normal /= normalLength;
+            const float desiredOffset = glm::dot(cand.correction, normal);
+
+            glm::vec3 independentNormal = normal;
+            for (size_t i = 0; i < constraintCount; ++i)
+                independentNormal -= constraintBasis[i] * glm::dot(normal, constraintBasis[i]);
+
+            const float independentLength = glm::length(independentNormal);
+            if (independentLength <= 0.1f)
+            {
+                // Paralelo a um contato já aceito: mantenha ambas as visualizações
+                // quando as duas faces pedem praticamente a mesma posição.
+                if (std::abs(desiredOffset - glm::dot(bestCorrection, normal)) <=
+                    compatibleContactTolerance)
+                    acceptedCandidates.push_back(&cand);
+                continue;
             }
 
-            bestCorrection += cand.correction;
-            hasAnyDock = true;
+            independentNormal /= independentLength;
+            const float denominator = glm::dot(independentNormal, normal);
+            if (std::abs(denominator) <= 1e-5f || constraintCount >= constraintBasis.size())
+                continue;
 
-            ActiveDockVisual visual;
-            visual.snapKind = cand.snapKind;
-            visual.alignedAxis = cand.alignedAxis;
-            visual.faceCenter = cand.faceCenter + cand.correction;
-            visual.targetCenter = cand.targetCenter;
-            visual.faceNormal = cand.faceNormal;
-            visual.faceAxisU = cand.faceAxisU;
-            visual.faceAxisV = cand.faceAxisV;
-            visual.faceExtents = cand.faceExtents;
-            s_ActiveDocks.push_back(visual);
+            const float remainingOffset = desiredOffset - glm::dot(bestCorrection, normal);
+            bestCorrection += independentNormal * (remainingOffset / denominator);
+            constraintBasis[constraintCount++] = independentNormal;
+            acceptedCandidates.push_back(&cand);
+            hasAnyDock = true;
         }
 
-        if (!hasAnyDock || s_ActiveDocks.empty())
+        if (!hasAnyDock || acceptedCandidates.empty())
             return false;
+
+        for (const DockSlotCandidate* cand : acceptedCandidates)
+        {
+            ActiveDockVisual visual;
+            visual.snapKind = cand->snapKind;
+            visual.alignedAxis = cand->alignedAxis;
+            visual.faceCenter = cand->faceCenter + bestCorrection;
+            visual.targetCenter = cand->targetCenter;
+            visual.faceNormal = cand->faceNormal;
+            visual.faceAxisU = cand->faceAxisU;
+            visual.faceAxisV = cand->faceAxisV;
+            visual.faceExtents = cand->faceExtents;
+            s_ActiveDocks.push_back(visual);
+        }
 
         glm::vec3 localCorrection = bestCorrection;
         const uint64_t parentID = moving.GetParentID();
@@ -1344,6 +1411,8 @@ namespace
         transform.Position.X += localCorrection.x;
         transform.Position.Y += localCorrection.y;
         transform.Position.Z += localCorrection.z;
+        transform.UpdateLocalMatrix();
+        scene.UpdateTransforms();
         s_FaceDockingActive = true;
 
         // Mantem compatibilidade com variaveis legadas usando o dock primario
@@ -2015,13 +2084,13 @@ namespace
         });
         const float iconScale = std::max(0.45f, scale * 0.70f);
         const ImU32 outline = selected
-            ? IM_COL32(255, 210, 55, 255)
+            ? IM_COL32(45, 135, 255, 255)
             : IM_COL32(95, 200, 255, 235);
         const ImU32 secondary = selected
-            ? IM_COL32(255, 175, 35, 170)
+            ? IM_COL32(40, 120, 235, 190)
             : IM_COL32(80, 175, 245, 145);
         const ImU32 fill = selected
-            ? IM_COL32(255, 190, 45, 55)
+            ? IM_COL32(40, 125, 255, 65)
             : IM_COL32(60, 165, 235, 38);
 
         auto worldPoint = [&](const glm::vec3& local)
@@ -2283,7 +2352,7 @@ namespace
 
             const ImU32 colColor = entity.IsTrigger
                 ? IM_COL32(55, 210, 255, 245)
-                : (isSelected ? IM_COL32(255, 225, 45, 240) : IM_COL32(50, 225, 95, 185));
+                : (isSelected ? IM_COL32(45, 135, 255, 245) : IM_COL32(50, 225, 95, 185));
             const float lineThickness = isSelected ? 2.0f : 1.2f;
 
             const glm::mat4 worldMatrix = GetEntityWorldMatrix(entity);
@@ -2576,7 +2645,7 @@ namespace
             const bool isSelected = app.GetSelectedID() == entity.GetID();
             if (hovered || isSelected)
             {
-                const ImU32 highlight = isSelected ? IM_COL32(255, 190, 70, 230)
+                const ImU32 highlight = isSelected ? IM_COL32(45, 135, 255, 240)
                                                    : IM_COL32(120, 190, 255, 170);
                 drawList->AddRect(min, max, highlight,
                                   std::max(0.0f, ui.CornerRadius),
@@ -2799,7 +2868,7 @@ void ViewportPanel::Draw(Application& app)
     // Hierarquia, Inspector e demais painéis permanecem interativos por cima.
     ImGui::Begin(UI("Viewport"), nullptr, ImGuiWindowFlags_NoBringToFrontOnFocus);
     // A toolbar agora vive como barra própria fora do Viewport (ver Application.cpp)
-    if (ImGui::SmallButton(s_ShowSceneProfiler ? "Fechar Profiler" : "Profiler da Cena"))
+    if (ImGui::SmallButton(s_ShowSceneProfiler ? UI("Fechar Profiler") : UI("Profiler da Cena")))
         s_ShowSceneProfiler = !s_ShowSceneProfiler;
 
     const ImVec2 available = ImGui::GetContentRegionAvail();
@@ -2811,38 +2880,19 @@ void ViewportPanel::Draw(Application& app)
     app.SetViewportHovered(ImGui::IsWindowHovered());
     app.SetViewportFocused(ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows));
 
-    if (app.GetWindow().GetGraphicsAPI() == GraphicsAPI::Vulkan)
-    {
-        app.SetViewportImageHovered(false);
-        app.SetViewportPointer(0.0f, 0.0f, false);
-        ImGui::BeginChild("##VulkanSceneViewportStatus", available, true,
-            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-        const ImVec2 region = ImGui::GetContentRegionAvail();
-        const float textWidth = std::min(520.0f, std::max(250.0f, region.x - 40.0f));
-        ImGui::SetCursorPos(ImVec2(std::max(16.0f, (region.x - textWidth) * 0.5f),
-                                   std::max(24.0f, region.y * 0.36f)));
-        ImGui::BeginGroup();
-        ImGui::TextColored(ImVec4(0.35f, 0.68f, 1.0f, 1.0f), "Vulkan ativo — interface do editor");
-        ImGui::Separator();
-        ImGui::TextWrapped("A viewport 3D/2D da cena ainda é renderizada pelo OpenGL e não é exibida neste backend. Hierarquia, Inspector, assets e demais painéis já estão sendo apresentados por Vulkan.");
-        ImGui::Spacing();
-        ImGui::SetCursorPosX(std::max(16.0f, (region.x - 190.0f) * 0.5f));
-        if (ImGui::Button(UI("Voltar para OpenGL"), ImVec2(190.0f, 36.0f)))
-            app.RequestGraphicsAPISwitch(GraphicsAPI::OpenGL);
-        ImGui::EndGroup();
-        ImGui::EndChild();
-        ImGui::End();
-        return;
-    }
-
-    const uint32_t texture = app.GetViewportTexture();
+    const bool vulkanViewport = app.GetWindow().GetGraphicsAPI() == GraphicsAPI::Vulkan;
+    const uintptr_t texture = vulkanViewport
+        ? app.GetVulkanSceneTextureID()
+        : static_cast<uintptr_t>(app.GetViewportTexture());
     ImVec2 imageMin = ImGui::GetCursorScreenPos();
     ImVec2 imageMax(imageMin.x + static_cast<float>(width), imageMin.y + static_cast<float>(height));
     bool imageHovered = false;
     bool imageLeftClicked = false;
     if (texture != 0 && available.x > 1.0f && available.y > 1.0f)
     {
-        ImGui::Image(static_cast<ImTextureID>(texture),
+        const ImTextureID imageTexture = static_cast<ImTextureID>(
+            static_cast<intptr_t>(texture));
+        ImGui::Image(imageTexture,
             ImVec2(static_cast<float>(width), static_cast<float>(height)),
             ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f));
         imageMin = ImGui::GetItemRectMin();
@@ -3654,6 +3704,7 @@ void ViewportPanel::Draw(Application& app)
                         float hoveredPixelsPerUnit = 1.0f;
                         float hoveredStartAngle = 0.0f;
                         float hoveredRotationDirection = 1.0f;
+                        float bestRotationHitDistance = std::numeric_limits<float>::max();
                         const bool centerVisible = ProjectPoint(view, projection, identity,
                             position, imageMin, imageMax, centerScreen);
 
@@ -3768,8 +3819,9 @@ void ViewportPanel::Draw(Application& app)
                                             imageMin, imageMax, axisLabelPoint))
                                         drawList->AddText(ImVec2(axisLabelPoint.x + 4.0f, axisLabelPoint.y - 8.0f),
                                             hit ? IM_COL32(255, 255, 255, 255) : axisColor, axisLabels[axis]);
-                                    if (hit)
+                                    if (hit && nearestDistance < bestRotationHitDistance)
                                     {
+                                        bestRotationHitDistance = nearestDistance;
                                         hovered = true;
                                         hoveredAxis = axis;
                                         hoveredWorldAxis = worldAxis;
@@ -3792,7 +3844,7 @@ void ViewportPanel::Draw(Application& app)
                                     }
                                     if (hit)
                                     {
-                                        // Realça o anel inteiro enquanto o cursor está sobre ele.
+                                        // Destaque de hover; a captura seleciona apenas o anel mais próximo.
                                         ImVec2 highlightPrevious{};
                                         bool highlightHasPrevious = false;
                                         for (int segment = 0; segment <= segments; ++segment)
@@ -3873,9 +3925,12 @@ void ViewportPanel::Draw(Application& app)
                                 const float radialDistance = std::sqrt(
                                     (mouse.x - centerScreen.x) * (mouse.x - centerScreen.x) +
                                     (mouse.y - centerScreen.y) * (mouse.y - centerScreen.y));
-                                if (imageHovered && std::abs(radialDistance - viewRingRadius) <
-                                    std::max(9.0f, 8.0f * gizmoUiScale))
+                                const float freeRingDistance = std::abs(radialDistance - viewRingRadius);
+                                const float freeRingHitRadius = std::max(9.0f, 8.0f * gizmoUiScale);
+                                if (imageHovered && freeRingDistance < freeRingHitRadius &&
+                                    freeRingDistance * freeRingDistance < bestRotationHitDistance)
                                 {
+                                    bestRotationHitDistance = freeRingDistance * freeRingDistance;
                                     hovered = true;
                                     hoveredAxis = 3;
                                     hoveredWorldAxis = -cameraToObject;
@@ -4049,7 +4104,7 @@ void ViewportPanel::Draw(Application& app)
                                     ? UI("Mover")
                                     : gizmoMode == Application::GizmoMode::Rotate
                                         ? UI("Girar") : UI("Escalar");
-                                ImGui::SetTooltip("%s %s · arraste", action, axisLabels[hoveredAxis]);
+                                ImGui::SetTooltip(UI("%s %s · arraste"), action, axisLabels[hoveredAxis]);
                             }
                         }
 
@@ -4222,6 +4277,10 @@ void ViewportPanel::Draw(Application& app)
                                 }
                                 if (isGroupSelection)
                                 {
+                                    const glm::vec3 worldDelta(
+                                        changed.Position.X - s_AxisGizmoDrag.initialTransform.Position.X,
+                                        changed.Position.Y - s_AxisGizmoDrag.initialTransform.Position.Y,
+                                        changed.Position.Z - s_AxisGizmoDrag.initialTransform.Position.Z);
                                     const glm::mat4 pivotInitial = BuildModel(s_AxisGizmoDrag.initialTransform);
                                     const glm::mat4 pivotChanged = BuildModel(changed);
                                     const glm::mat4 delta = pivotChanged * glm::inverse(pivotInitial);
@@ -4230,30 +4289,62 @@ void ViewportPanel::Draw(Application& app)
                                         const int index = s_AxisGizmoDrag.groupIndices[i];
                                         if (index < 0 || index >= static_cast<int>(entities.size())) continue;
                                         Entity& item = const_cast<Entity&>(entities[static_cast<size_t>(index)]);
-                                        ApplyWorldGizmoMatrix(app.GetScene(), item, delta * s_AxisGizmoDrag.groupInitialModels[i]);
+                                        if (gizmoMode == Application::GizmoMode::Translate)
+                                        {
+                                            ApplyWorldGizmoMatrix(app.GetScene(), item,
+                                                delta * s_AxisGizmoDrag.groupInitialModels[i]);
+                                            if (i < s_AxisGizmoDrag.groupInitialTransforms.size())
+                                                PreserveOrientationAndScale(item,
+                                                    s_AxisGizmoDrag.groupInitialTransforms[i]);
+                                        }
+                                        else
+                                            ApplyWorldGizmoMatrix(app.GetScene(), item,
+                                                delta * s_AxisGizmoDrag.groupInitialModels[i]);
                                     }
                                     app.GetScene().UpdateTransforms();
                                 }
                                 else if (s_AxisGizmoDrag.hasModelChildren)
                                 {
-                                    const glm::mat4 pivotInitial = BuildModel(s_AxisGizmoDrag.initialTransform);
-                                    const glm::mat4 pivotChanged = BuildModel(changed);
-                                    const glm::mat4 delta = pivotChanged * glm::inverse(pivotInitial);
-                                    ApplyWorldGizmoMatrix(app.GetScene(), selected, delta * s_AxisGizmoDrag.initialParentModel);
+                                    if (gizmoMode == Application::GizmoMode::Translate)
+                                    {
+                                        const glm::vec3 worldDelta(
+                                            changed.Position.X - s_AxisGizmoDrag.initialTransform.Position.X,
+                                            changed.Position.Y - s_AxisGizmoDrag.initialTransform.Position.Y,
+                                            changed.Position.Z - s_AxisGizmoDrag.initialTransform.Position.Z);
+                                        const glm::vec3 initialWorldPosition(
+                                            s_AxisGizmoDrag.initialParentModel[3]);
+                                        SetEntityWorldPosition(app.GetScene(), selected,
+                                            initialWorldPosition + worldDelta);
+                                    }
+                                    else
+                                    {
+                                        const glm::mat4 pivotInitial = BuildModel(s_AxisGizmoDrag.initialTransform);
+                                        const glm::mat4 pivotChanged = BuildModel(changed);
+                                        const glm::mat4 delta = pivotChanged * glm::inverse(pivotInitial);
+                                        ApplyWorldGizmoMatrix(app.GetScene(), selected,
+                                            delta * s_AxisGizmoDrag.initialParentModel);
+                                    }
                                     app.GetScene().UpdateTransforms();
                                 }
                                 else
                                 {
-                                    ApplyWorldGizmoMatrix(app.GetScene(), selected, BuildModel(changed));
+                                    if (gizmoMode == Application::GizmoMode::Translate)
+                                    {
+                                        const glm::vec3 worldDelta(
+                                            changed.Position.X - s_AxisGizmoDrag.initialTransform.Position.X,
+                                            changed.Position.Y - s_AxisGizmoDrag.initialTransform.Position.Y,
+                                            changed.Position.Z - s_AxisGizmoDrag.initialTransform.Position.Z);
+                                        const glm::vec3 initialWorldPosition(
+                                            s_AxisGizmoDrag.initialParentModel[3]);
+                                        SetEntityWorldPosition(app.GetScene(), selected,
+                                            initialWorldPosition + worldDelta);
+                                    }
+                                    else
+                                        ApplyWorldGizmoMatrix(app.GetScene(), selected, BuildModel(changed));
                                     app.GetScene().UpdateTransforms();
                                 }
                                 if (!isGroupSelection && gizmoMode == Application::GizmoMode::Translate)
-                                {
-                                    if (s_AxisGizmoDrag.plane)
-                                        ApplyFaceDocking(app, selected, nullptr);
-                                    else
-                                        ApplyFaceDocking(app, selected, &s_AxisGizmoDrag.worldAxis);
-                                }
+                                    ApplyFaceDocking(app, selected);
                                 app.MarkDirty();
 
                                 char readout[160]{};
@@ -4369,13 +4460,23 @@ void ViewportPanel::Draw(Application& app)
                             app.SetWasUsingGizmo(false);
                         }
                         glm::mat4 model = hasChildren ? BuildModel(gizmoTransform) : selected.GetTransform().WorldMatrix;
+                        const glm::vec3 gizmoStartWorldPosition(model[3]);
+                        const glm::vec3 selectedStartWorldPosition(
+                            selected.GetTransform().WorldMatrix[3]);
                         gizmoUsing = ImGuizmo::Manipulate(
                             &view[0][0], &projection[0][0], GetGizmoOperation(gizmoMode), gizmoSpace,
                             &model[0][0], nullptr, snap[0] > 0.0f ? snap : nullptr);
                         if (gizmoUsing)
                         {
                             if (!app.WasUsingGizmo()) app.m_BeforeTransform = selected.GetTransform();
-                            if (hasChildren)
+                            if (gizmoMode == Application::GizmoMode::Translate)
+                            {
+                                const glm::vec3 worldDelta = glm::vec3(model[3]) - gizmoStartWorldPosition;
+                                SetEntityWorldPosition(app.GetScene(), selected,
+                                    selectedStartWorldPosition + worldDelta);
+                                app.GetScene().UpdateTransforms();
+                            }
+                            else if (hasChildren)
                             {
                                 const glm::mat4 pivotInitial = BuildModel(gizmoTransform);
                                 const glm::mat4 delta = model * glm::inverse(pivotInitial);
@@ -4389,7 +4490,7 @@ void ViewportPanel::Draw(Application& app)
                             }
                             if (!isGroupSelection && gizmoMode == Application::GizmoMode::Translate && app.GetSnapSettings().FaceSnapEnabled)
                             {
-                                ApplyFaceDocking(app, selected, nullptr);
+                                ApplyFaceDocking(app, selected);
                             }
                             else
                             {
@@ -5374,7 +5475,7 @@ void ViewportPanel::Draw(Application& app)
                                         : ImVec4(0.95f, 0.35f, 0.35f, 1.0f);
     ImGui::TextColored(fpsColor, "%.1f FPS", fps);
     ImGui::SameLine();
-    ImGui::TextDisabled("Viewport: %dx%d  |  Estado: %s",
+    ImGui::TextDisabled(UI("Viewport: %dx%d  |  Estado: %s"),
                         app.GetViewportWidth(), app.GetViewportHeight(),
                         app.GetEditorState() == Application::EditorState::Play ? "Play" : "Editor");
 
@@ -5433,11 +5534,11 @@ void ViewportPanel::Draw(Application& app)
     static char breakpointType[160] = {};
     static char breakpointMethod[80] = "OnUpdate";
     ImGui::SetNextItemWidth(180.0f);
-    ImGui::InputTextWithHint("##script_breakpoint_type", UI("Tipo do script"),
+    ImGui::InputTextWithHint(UI("##script_breakpoint_type"), UI("Tipo do script"),
                              breakpointType, sizeof(breakpointType));
     ImGui::SameLine();
     ImGui::SetNextItemWidth(110.0f);
-    ImGui::InputTextWithHint("##script_breakpoint_method", UI("Método"),
+    ImGui::InputTextWithHint(UI("##script_breakpoint_method"), UI("Método"),
                              breakpointMethod, sizeof(breakpointMethod));
     ImGui::SameLine();
     if (ImGui::SmallButton(UI("Adicionar breakpoint")) && breakpointType[0] != '\0')
@@ -5543,7 +5644,7 @@ void ViewportPanel::Draw(Application& app)
     if (selectedEntry)
     {
         ImGui::Separator();
-        ImGui::TextDisabled("Contexto: %s | Objeto: %s | Cena: %s",
+        ImGui::TextDisabled(UI("Contexto: %s | Objeto: %s | Cena: %s"),
             selectedEntry->Category.empty() ? "Runtime" : selectedEntry->Category.c_str(),
             selectedEntry->Object.empty() ? "-" : selectedEntry->Object.c_str(),
             selectedEntry->Scene.empty() ? "-" : selectedEntry->Scene.c_str());

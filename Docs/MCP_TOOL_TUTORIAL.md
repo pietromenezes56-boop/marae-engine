@@ -1,117 +1,104 @@
-# Tutorial completo: ferramentas MCP da Marae Engine
+# Marae Engine MCP Tools: Complete Tutorial
 
-Este guia ensina a conectar um cliente de IA ao servidor MCP local da Marae e a usar cada ferramenta para consultar ou editar um projeto. O servidor trabalha com os arquivos do projeto no computador; ele não abre a janela da Marae, não executa o jogo e não sincroniza alterações com uma cena que já esteja carregada no editor.
+This guide explains how to connect an MCP client to Marae's local server and use its tools to inspect or edit a project. The server operates on project files on your computer. It does not open the Marae window, run the game, or synchronize edits into a scene already loaded by the editor.
 
-## 1. O que você precisa
+## 1. Requirements
 
-- Uma compilação x64 da Marae Engine que contenha o modo `--mcp-server`.
-- Um projeto Marae cuja raiz contenha a pasta `Assets`.
-- Um cliente de IA que aceite servidores MCP por `stdio`.
-- O caminho absoluto do executável e do projeto.
+- A Marae Engine x64 build that includes `--mcp-server`.
+- A Marae project whose root contains an `Assets` folder.
+- An AI client that supports MCP servers over `stdio`.
+- The absolute paths to the executable and project root.
 
-Use o caminho do executável que você compilou ou recebeu. A compilação isolada desta implementação gerou `MaraeEngine.exe` em uma pasta temporária de verificação, que não faz parte do repositório. Não aponte o servidor para `Assets`: informe a pasta raiz do projeto, que contém `Assets`.
+Use the executable you built or received. Pass the project root, not its `Assets` folder.
 
-## 2. Configurar o cliente MCP
+## 2. Configure your MCP client
 
-Adicione uma entrada de servidor MCP à configuração do seu cliente. Este exemplo usa o formato comum de servidores `stdio`; alguns clientes colocam o mesmo bloco em uma tela de configurações em vez de um arquivo JSON:
+Add a server entry to your client's MCP configuration. Clients may use a settings page instead of a JSON file, but the same command and arguments apply:
 
 ```json
 {
   "mcpServers": {
-    "marae-projeto": {
-      "command": "C:/caminho/para/MaraeEngine.exe",
-      "args": [
-        "--mcp-server",
-        "C:/caminho/para/MeuProjeto"
-      ]
+    "marae-project": {
+      "command": "C:/path/to/MaraeEngine.exe",
+      "args": ["--mcp-server", "C:/path/to/YourProject"]
     }
   }
 }
 ```
 
-No Windows, prefira barras `/` ou escape as barras invertidas (`\\`) dentro de JSON. Para cada projeto, crie uma entrada separada com seu próprio caminho. Reinicie ou recarregue os servidores MCP no cliente.
+On Windows, use forward slashes or escape backslashes as `\\` in JSON. Create a separate entry for each project. Restart or reload MCP servers in the client after changing the configuration.
 
-O processo precisa permanecer aberto enquanto a conversa usar o servidor. O protocolo passa por `stdin` e `stdout`; diagnósticos são enviados a `stderr`. Não configure o cliente para iniciar a Marae sem `--mcp-server`.
+The process must remain open while the client uses the server. Protocol messages use `stdin` and `stdout`; diagnostics go to `stderr`. Do not configure the client to launch Marae without the `--mcp-server` argument.
 
-## 3. Primeiro fluxo recomendado
+## 3. Recommended first workflow
 
-1. Peça à IA para chamar `project_info` e confirme o nome e o caminho do projeto.
-2. Chame `list_scenes` para ver as cenas disponíveis.
-3. Chame `inspect_scene` na cena desejada antes de pedir mudanças.
-4. Faça uma mudança pequena por vez com uma ferramenta `scene_*`.
-5. Leia a cena novamente com `inspect_scene` e confira o resultado.
-6. Abra o projeto na Marae e confirme visualmente.
+1. Call `project_info` and confirm the project name and path.
+2. Call `list_scenes` to see the available scenes.
+3. Call `inspect_scene` on the intended scene before requesting changes.
+4. Make one small change at a time with a `scene_*` tool.
+5. Call `inspect_scene` again to review the result.
+6. Open the project in Marae and verify it visually.
 
-Antes de alterar arquivos, salve e feche o projeto no editor. O MCP escreve no disco; se o editor ainda mantiver a cena aberta, um salvamento posterior pode sobrescrever o que o servidor acabou de gravar.
+Save and close the project in the editor before changing files. If the editor still has a scene open, a later save can overwrite the MCP changes.
 
-## 4. Ferramentas disponíveis
+## 4. Available tools
 
-Todos os nomes abaixo são os nomes exatos que o cliente MCP deve chamar. Argumentos não mencionados são opcionais.
+The names below are exact MCP tool names. Arguments not marked required are optional.
 
 ### `project_info`
 
-Retorna nome e raiz configurada do projeto, se existe `Project.marae` e uma lista resumida de cenas.
-
-Argumentos: nenhum.
-
-Use primeiro para confirmar que o cliente apontou para o projeto certo.
+Returns the project name and configured root, whether `Project.marae` exists, and a brief scene list. It takes no arguments. Use it first to confirm the client is connected to the intended project.
 
 ### `list_scenes`
 
-Lista os arquivos `.scene` dentro de `Assets/Scenes`, incluindo caminho relativo e nome.
-
-Argumentos: nenhum.
+Lists `.scene` files under `Assets/Scenes`, including each relative path and name. It takes no arguments.
 
 ### `list_assets`
 
-Lista arquivos de recursos dentro de `Assets` ou de uma subpasta dele. Cada item contém caminho relativo, extensão e tamanho em bytes.
+Lists assets under `Assets` or one of its subfolders. Each entry includes a relative path, extension, and size in bytes.
 
-| Argumento | Tipo | Padrão | Descrição |
+| Argument | Type | Required | Default / description |
 |---|---|---:|---|
-| `subdirectory` | texto | `Assets` | Pasta dentro de `Assets`, por exemplo `Assets/Textures`. |
-| `limit` | inteiro | `500` | Máximo de itens; o servidor limita o valor a 2.000. |
+| `subdirectory` | string | no | `Assets`, for example `Assets/Textures` |
+| `limit` | integer | no | `500`; capped at 2,000 entries |
 
-Exemplo de argumentos:
-
-```json
-{"subdirectory":"Assets/Textures","limit":100}
-```
+Example: `{"subdirectory":"Assets/Textures","limit":100}`
 
 ### `inspect_scene`
 
-Lê a estrutura serializada de uma cena: nomes, IDs persistidos, relação pai/filho, primitiva, caminho da malha, componentes, posição, quaternion, escala e cor.
+Reads the serialized scene structure: names, persistent IDs, parent/child links, primitive, mesh path, components, position, quaternion, scale, and color.
 
-| Argumento | Tipo | Obrigatório |
-|---|---|---|
-| `scenePath` | texto | sim |
+| Argument | Type | Required |
+|---|---|---:|
+| `scenePath` | string | yes |
 
-O caminho deve ser relativo à raiz e apontar para um `.scene` em `Assets/Scenes`.
+The path must be relative to the project root and point to a `.scene` file under `Assets/Scenes`.
 
 ```json
 {"scenePath":"Assets/Scenes/Main.scene"}
 ```
 
-Entidades com nomes repetidos recebem `occurrence` começando em zero, na ordem da hierarquia serializada. Use `savedId` e `parentSavedId` para entender a organização quando disponíveis.
+For duplicate names, `occurrence` starts at zero and follows serialized hierarchy order. Use `savedId` and `parentSavedId`, when available, to understand the hierarchy.
 
 ### `scene_create_entity`
 
-Adiciona uma primitiva geométrica à cena e cria um backup da cena original.
+Adds a geometric primitive to the scene and creates a backup of the original scene.
 
-| Argumento | Tipo | Obrigatório | Padrão |
-|---|---|---|---|
-| `scenePath` | texto | sim | — |
-| `name` | texto | sim | — |
-| `primitive` | texto | não | `Cube` |
-| `position` | vetor de 3 números | não | `[0,0,0]` |
-| `scale` | vetor de 3 números | não | `[1,1,1]` |
-| `color` | vetor de 3 números | não | `[1,1,1]` |
+| Argument | Type | Required | Default |
+|---|---|---:|---|
+| `scenePath` | string | yes | — |
+| `name` | string | yes | — |
+| `primitive` | string | no | `Cube` |
+| `position` | 3-number array | no | `[0,0,0]` |
+| `scale` | 3-number array | no | `[1,1,1]` |
+| `color` | 3-number array | no | `[1,1,1]` |
 
-Primitivas aceitas: `Cube`, `Sphere`, `Cylinder`, `Cone`, `Capsule`, `Plane`, `Wedge`, `Torus`, `Triangle` e `Quad`. O nome precisa ser único na cena, ter até 128 caracteres e não pode começar com `@`.
+Supported primitives: `Cube`, `Sphere`, `Cylinder`, `Cone`, `Capsule`, `Plane`, `Wedge`, `Torus`, `Triangle`, and `Quad`. Names must be unique in the scene, contain no more than 128 characters, and must not start with `@`.
 
 ```json
 {
   "scenePath":"Assets/Scenes/Main.scene",
-  "name":"Plataforma",
+  "name":"Platform",
   "primitive":"Cube",
   "position":[0,1,0],
   "scale":[4,0.25,4],
@@ -121,161 +108,142 @@ Primitivas aceitas: `Cube`, `Sphere`, `Cylinder`, `Cone`, `Capsule`, `Plane`, `W
 
 ### `scene_set_transform`
 
-Altera um ou mais valores de transformação de uma entidade existente. A ferramenta preserva os demais dados da cena e cria um backup antes de gravar.
+Updates one or more transform values on an existing entity, preserves the rest of the scene, and creates a backup before saving.
 
-| Argumento | Tipo | Obrigatório | Descrição |
-|---|---|---|---|
-| `scenePath` | texto | sim | Cena em `Assets/Scenes`. |
-| `name` | texto | sim | Nome exato da entidade. |
-| `occurrence` | inteiro | não | Ocorrência do nome repetido, começando em zero; padrão `0`. |
-| `position` | vetor de 3 números | não | Nova posição XYZ. |
-| `rotationQuaternion` | vetor de 4 números | não | Quaternion `[x,y,z,w]`; o servidor normaliza o valor. |
-| `scale` | vetor de 3 números | não | Nova escala XYZ; nenhum eixo pode ser zero. |
+| Argument | Type | Required | Description |
+|---|---|---:|---|
+| `scenePath` | string | yes | Scene under `Assets/Scenes` |
+| `name` | string | yes | Exact entity name |
+| `occurrence` | integer | no | Zero-based duplicate-name index; default `0` |
+| `position` | 3-number array | no | New XYZ position |
+| `rotationQuaternion` | 4-number array | no | `[x,y,z,w]`; normalized by the server |
+| `scale` | 3-number array | no | New XYZ scale; no axis may be zero |
 
-Envie pelo menos um entre `position`, `rotationQuaternion` ou `scale`.
+Provide at least one of `position`, `rotationQuaternion`, or `scale`.
 
 ```json
 {
   "scenePath":"Assets/Scenes/Main.scene",
-  "name":"Plataforma",
+  "name":"Platform",
   "occurrence":0,
   "position":[2,1,0],
   "scale":[5,0.25,4]
 }
 ```
 
-O MCP recebe e grava quaternion, não ângulos Euler. Se precisar converter rotação, peça à IA para calcular e normalizar o quaternion e confira a orientação na Marae depois.
+The MCP tool accepts and writes quaternions, not Euler angles. If a rotation needs conversion, have the AI calculate and normalize the quaternion, then check the orientation in Marae.
 
 ### `scene_delete_entity`
 
-Remove uma entidade da cena e cria um backup. Para evitar órfãos, o servidor recusa remover um pai que ainda tenha filhos.
+Removes an entity and creates a backup. To prevent orphaned children, the server refuses to delete a parent that still has children.
 
-| Argumento | Tipo | Obrigatório |
-|---|---|---|
-| `scenePath` | texto | sim |
-| `name` | texto | sim |
-| `occurrence` | inteiro | não, padrão `0` |
+| Argument | Type | Required |
+|---|---|---:|
+| `scenePath` | string | yes |
+| `name` | string | yes |
+| `occurrence` | integer | no; default `0` |
 
 ```json
-{"scenePath":"Assets/Scenes/Main.scene","name":"Plataforma","occurrence":0}
+{"scenePath":"Assets/Scenes/Main.scene","name":"Platform","occurrence":0}
 ```
 
-Essa ação é destrutiva para a entidade escolhida. Revise o nome e a ocorrência antes de autorizar a chamada. Se houver filhos, remova-os primeiro ou reorganize a hierarquia no editor.
+This permanently removes the selected entity from the scene file. Check the name and occurrence before authorizing the call. Remove children first or reorganize the hierarchy in the editor.
 
 ### `read_script`
 
-Lê um arquivo C# `.cs` em `Assets/Scripts` ou na pasta legada `Scripts`.
+Reads a C# `.cs` file from `Assets/Scripts` or the legacy `Scripts` folder.
 
-| Argumento | Tipo | Obrigatório |
-|---|---|---|
-| `path` | texto | sim |
+| Argument | Type | Required |
+|---|---|---:|
+| `path` | string | yes |
 
-```json
-{"path":"Assets/Scripts/CameraWASD.cs"}
-```
+Example: `{"path":"Assets/Scripts/CameraWASD.cs"}`
 
 ### `create_script`
 
-Cria um novo script em `Assets/Scripts`. Não sobrescreve um arquivo existente.
+Creates a script in `Assets/Scripts`. It does not overwrite an existing file.
 
-| Argumento | Tipo | Obrigatório | Descrição |
-|---|---|---|---|
-| `path` | texto | sim | Caminho relativo, com extensão `.cs`, dentro de `Assets/Scripts`. |
-| `className` | texto | não | Nome C# da classe, usado quando `content` não foi fornecido. |
-| `content` | texto | não | Arquivo C# completo. Se omitido, gera uma classe mínima `ScriptBehaviour`. |
+| Argument | Type | Required | Description |
+|---|---|---:|---|
+| `path` | string | yes | Relative `.cs` path under `Assets/Scripts` |
+| `className` | string | no | C# class name used when `content` is omitted |
+| `content` | string | no | Complete C# file; omitted content creates a minimal `ScriptBehaviour` class |
 
 ```json
-{
-  "path":"Assets/Scripts/RotacionarObjeto.cs",
-  "className":"RotacionarObjeto"
-}
+{"path":"Assets/Scripts/RotateObject.cs","className":"RotateObject"}
 ```
 
-Se informar `content`, forneça o script inteiro, incluindo `using`, declaração da classe e chaves. A criação não compila nem anexa o script a uma entidade; faça isso no editor e compile os scripts depois.
+When providing `content`, include the complete file: `using` directives, class declaration, and braces. Creating a file does not compile it or attach it to an entity. Open it in the editor, attach it, then compile the scripts.
 
 ### `update_script`
 
-Substitui um `.cs` já existente em `Assets/Scripts`, preservando a versão anterior como `.mcp.bak`.
+Replaces an existing `.cs` file under `Assets/Scripts`, saving the previous version as `.mcp.bak`.
 
-| Argumento | Tipo | Obrigatório |
-|---|---|---|
-| `path` | texto | sim |
-| `content` | texto | sim |
+| Argument | Type | Required |
+|---|---|---:|
+| `path` | string | yes |
+| `content` | string | yes |
 
-```json
-{
-  "path":"Assets/Scripts/RotacionarObjeto.cs",
-  "content":"using MaraeEngine;\n\npublic class RotacionarObjeto : ScriptBehaviour\n{\n    public override void OnUpdate(float dt)\n    {\n    }\n}\n"
-}
-```
+The content cannot be empty. After editing, review the script or read it back with `read_script`, compile it in Marae, and fix any compiler errors.
 
-O conteúdo não pode ficar vazio. Depois da edição, peça revisão ou leia o script com `read_script`, compile na Marae e corrija erros de compilação.
+## 5. Read-only MCP resources
 
-## 5. Recursos MCP para leitura
+Resources can be opened from the client's resource picker without calling a tool:
 
-Recursos podem ser abertos pelo seletor de recursos do cliente, sem chamar uma ferramenta:
+- `marae://project`: project summary.
+- `marae://scenes`: scene list.
+- `marae://assets`: asset summary.
+- `marae://scene/Assets/Scenes/Main.scene`: serialized contents of that scene.
+- The `marae://scene/{path}` template lets you select another relative scene path under `Assets/Scenes`.
 
-- `marae://project`: resumo do projeto.
-- `marae://scenes`: lista de cenas.
-- `marae://assets`: lista resumida de recursos.
-- `marae://scene/Assets/Scenes/Main.scene`: conteúdo serializado da cena indicada.
-- O template `marae://scene/{path}` permite escolher outra cena relativa dentro de `Assets/Scenes`.
+Scene resources are read-only. Use `scene_*` tools to make changes.
 
-O recurso de cena é somente leitura. Para transformar informações em alteração, use `scene_*`.
+## 6. Included prompts
 
-## 6. Prompts MCP incluídos
+- `create_marae_script(goal)`: guides the AI to create a C# script using the Marae API, inspect existing scripts, and write only under `Assets/Scripts`.
+- `review_marae_scene(scenePath)`: guides a non-destructive review. The AI should inspect first and describe any content-removing changes.
 
-- `create_marae_script(goal)`: fornece à IA orientação para criar um script C# usando a API Marae, consultar scripts existentes e gravar somente em `Assets/Scripts`.
-- `review_marae_scene(scenePath)`: orienta uma revisão não destrutiva. A IA deve inspecionar antes e descrever mudanças que removam conteúdo.
+Prompts are instruction templates for the AI client; they do not perform actions by themselves.
 
-Prompts são modelos de instrução para o cliente de IA; eles não executam ações sozinhos.
+## 7. Security, backups, and limits
 
-## 7. Segurança, backups e limites
+- The server accepts only a valid project root containing `Assets`.
+- Scene and asset paths are restricted to expected folders and checked against root escapes, including symbolic links.
+- There is no terminal, command execution, network access, or arbitrary computer-file reading.
+- Scene edits and script updates save the previous version as `.mcp.bak`; replacement uses a temporary file.
+- New and updated scripts must be under `Assets/Scripts`; reads also support the legacy `Scripts` folder.
+- Limits: 1 MiB per MCP message, 8 MiB per scene, 256 KiB per script, and 2,000 assets per listing.
+- The server does not run or compile scripts, start Play, edit arbitrary components, or update a scene already open in the editor.
+- The MCP client handles authorization. Review write and delete operations before approving them.
 
-- O servidor só aceita uma raiz válida de projeto com pasta `Assets`.
-- Caminhos de cenas e recursos são limitados às pastas previstas e verificados contra escapes da raiz, inclusive links simbólicos.
-- Não há terminal, execução de comandos, acesso à rede ou leitura arbitrária do computador.
-- Edições de cena e atualizações de script salvam a versão anterior em um arquivo `.mcp.bak`; a substituição usa um arquivo temporário.
-- Scripts novos e atualizados ficam em `Assets/Scripts`; leitura também aceita `Scripts` legado.
-- Limites: 1 MiB por mensagem MCP, 8 MiB por cena, 256 KiB por script e até 2.000 recursos em uma listagem.
-- O servidor não executa nem compila scripts, não inicia Play, não altera componentes arbitrários e não atualiza a cena que já está aberta no editor.
-- O cliente MCP controla a autorização das chamadas. Revise operações de escrita e exclusão antes de aprová-las.
+## 8. Troubleshooting
 
-## 8. Problemas comuns
+**The client cannot find the server**
+Check the executable path, ensure `--mcp-server` appears before the project path, and confirm the project root contains `Assets`. Restart the MCP server in the client after changing its configuration.
 
-**O cliente não encontra o servidor**
+**The AI sees the wrong project**
+Call `project_info`. If the name or path is wrong, correct the project root in the client configuration.
 
-Confira o caminho do executável, se o argumento `--mcp-server` está antes do caminho do projeto e se a raiz informada contém `Assets`. Reinicie o servidor MCP no cliente após mudar a configuração.
+**A tool cannot find a scene**
+Call `list_scenes` and copy the returned path exactly. The path must be under `Assets/Scenes` and end in `.scene`.
 
-**A IA vê o projeto errado**
+**The wrong entity is changed or the entity is not found**
+Call `inspect_scene`, copy the exact name, and provide `occurrence` for duplicate names. The index starts at zero.
 
-Chame `project_info`; corrija a raiz na configuração do cliente se o nome/caminho não corresponder ao projeto esperado.
+**An MCP edit disappears after saving in Marae**
+Close the project before editing with MCP. An editor holding a scene in memory can overwrite the file with an older version. Reopen or reload the scene after the operation.
 
-**Uma ferramenta não encontra a cena**
+**A created script does not work in Play**
+Creating a file does not attach it to an object or prove that it compiles. Open and compile the script in Marae, attach the C# Script component to an entity, and check the scene dependencies.
 
-Use `list_scenes` e copie o caminho retornado exatamente. O caminho precisa estar abaixo de `Assets/Scenes` e terminar em `.scene`.
+## 9. Example requests
 
-**A entidade não é encontrada ou a errada é alterada**
+- “Confirm the project with `project_info`, list its scenes, and identify the likely main scene. Do not make changes.”
+- “Inspect `Assets/Scenes/Main.scene` and summarize its entities and components without saving changes.”
+- “In the Main scene, create a platform named `PlatformTest` at `[0, 1, 0]`, scale it to `[4, 0.25, 4]`, then inspect the scene to confirm.”
+- “Read `Assets/Scripts/CameraWASD.cs`, explain what it does, and do not edit the file.”
+- “Review the scene and propose changes first. Ask before making any destructive change.”
 
-Execute `inspect_scene`, copie o nome exato e indique `occurrence` para nomes repetidos. O índice começa em zero.
+## 10. Protocol and compatibility
 
-**A alteração MCP desapareceu ao salvar no editor**
-
-Feche o projeto antes de editar pelo MCP. Um editor que mantém a cena em memória pode gravar uma versão antiga por cima do arquivo. Reabra a cena depois da operação.
-
-**Script criado não funciona no Play**
-
-Criar um arquivo não o anexa a um objeto nem prova que o código compila. Abra o script, compile no editor, anexe o componente Script C# à entidade e confira as dependências da cena.
-
-## 9. Exemplos de pedidos à IA
-
-- “Confirme o projeto com `project_info`, liste as cenas e diga qual parece ser a cena principal. Não altere nada.”
-- “Inspecione `Assets/Scenes/Main.scene` e resuma as entidades e componentes, sem gravar alterações.”
-- “Na cena Main, crie uma plataforma chamada PlataformaTeste nas coordenadas [0, 1, 0], escala [4, 0.25, 4], e depois inspecione a cena para confirmar.”
-- “Leia `Assets/Scripts/CameraWASD.cs`, explique o que faz e não atualize o arquivo.”
-- “Revise a cena, proponha as alterações primeiro e só depois peça autorização para qualquer mudança destrutiva.”
-
-## 10. Protocolo e compatibilidade
-
-O servidor usa MCP por JSON-RPC sobre `stdio`, anuncia ferramentas, recursos e prompts, e não depende de serviço remoto. A revisão moderna usa `server/discover` e metadados por solicitação; a negociação clássica é aceita para clientes compatíveis com as versões documentadas em [`MCP.md`](MCP.md). A compilação do servidor foi confirmada; a interoperabilidade deve ser validada com o cliente MCP específico usado na máquina.
-
+The server uses MCP over JSON-RPC on `stdio`; it advertises tools, resources, and prompts without relying on a remote service. The modern revision uses `server/discover` and per-request metadata. Classic negotiation is also supported for clients compatible with the versions listed in [`MCP.md`](MCP.md). The server build has been confirmed; interoperability should be checked with the specific MCP client used on the machine.

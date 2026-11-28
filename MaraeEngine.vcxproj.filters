@@ -46,17 +46,20 @@
     <Filter Include="Engine">
       <UniqueIdentifier>{12d98bf8-6238-42a4-ab33-0e765c93b126}</UniqueIdentifier>
     </Filter>
+    <Filter Include="MCP">
+      <UniqueIdentifier>{a7ff0fb8-4bf2-4ca1-9be7-a648499f9cf9}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="MCP\ProjectMcpServer.cpp">
+      <Filter>MCP</Filter>
+    </ClCompile>
     <ResourceCompile Include="MaraeEngine.rc">
       <Filter>Arquivos de Recurso</Filter>
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
-    <Filter Include="MCP"><UniqueIdentifier>{a7ff0fb8-4bf2-4ca1-9be7-a648499f9cf9}</UniqueIdentifier></Filter>
-  </ItemGroup>
-  <ItemGroup>
-    <ClCompile Include="MCP\ProjectMcpServer.cpp"><Filter>MCP</Filter></ClCompile>
+    <ClInclude Include="MCP\ProjectMcpServer.h"><Filter>MCP</Filter></ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Main.cpp" />

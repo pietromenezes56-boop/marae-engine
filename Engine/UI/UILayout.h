@@ -49,6 +49,12 @@ namespace MaraeUI
         std::unordered_set<uint64_t> visited;
         while (current && visited.insert(current->GetID()).second)
         {
+            // Active controla a entidade no mundo e também precisa propagar
+            // para a subárvore de UI. Sem esta checagem, activeSelf=false
+            // deixava o elemento invisível para o gameplay, mas ainda
+            // desenhado e interativo no renderer/input da UI.
+            if (!current->Active)
+                return false;
             if (current->HasUI() && !current->GetUIComponent().Enabled)
                 return false;
             const uint64_t parentId = current->GetParentID();

@@ -223,6 +223,7 @@
     <ClCompile Include="Engine\UI\UIInputBridge.cpp" />
     <ClCompile Include="Engine\DemoGames\RaceGame.cpp" />
     <ClCompile Include="Engine\DemoGames\SurvivalGame.cpp" />
+    <ClCompile Include="Engine\Physics\PhysicsWorld.cpp" />
     <ClCompile Include="Main.cpp" />
     <ClCompile Include="MCP\ProjectMcpServer.cpp" />
     <ClCompile Include="Math\Matrix4\Matrix4.cpp" />
@@ -358,6 +359,7 @@
     <ClInclude Include="Engine\DemoGames\DemoGameContext.h" />
     <ClInclude Include="Engine\DemoGames\RaceGame.h" />
     <ClInclude Include="Engine\DemoGames\SurvivalGame.h" />
+    <ClInclude Include="Engine\Physics\PhysicsWorld.h" />
     <ClInclude Include="Engine\UI\UIFontLibrary.h" />
     <ClInclude Include="Engine\UI\UITextMarkup.h" />
     <ClInclude Include="Scene\Components\UIComponent.h" />

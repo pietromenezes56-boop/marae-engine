@@ -1,50 +1,37 @@
-# Exemplos de gameplay C#
+# C# Gameplay Samples
 
-Estes exemplos usam somente a API pública `MaraeEngine`. Eles são scripts de
-referência que compilam com `ApiExamples.csproj`; cada cena ainda precisa ser
-montada no editor com os objetos e componentes listados abaixo.
+These samples use only the public `MaraeEngine` API. They are reference scripts that compile with `ApiExamples.csproj`; each scene must still be assembled in the editor with the objects and components listed below.
 
-## Pong 2D
+## 2D Pong
 
-Anexe `PongPaddle2D.cs` a cada raquete. Configure um mundo 2D, limites da quadra
-e um objeto de bola com collider. W/S ou as setas verticais movem a raquete.
+Attach `PongPaddle2D.cs` to each paddle. Configure a 2D world, court boundaries, and a ball object with a collider. W/S or the vertical arrow keys move the paddle.
 
-## Plataforma 2D
+## 2D platformer
 
-Anexe `PlatformerMotor2D.cs` ao personagem; use Rigidbody dinâmico, gravidade e
-collider. Crie chão estático com collider. A/D ou setas movem; Espaço salta após
-o callback de contato identificar o chão.
+Attach `PlatformerMotor2D.cs` to the character. Use a dynamic Rigidbody, gravity, and a collider. Create static ground with a collider. A/D or the arrow keys move; Space jumps after the contact callback identifies the ground.
 
-## Top-down 2D
+## 2D top-down
 
-Anexe `TopDownController2D.cs` ao personagem em um projeto 2D. WASD/setas movem
-em oito direções; diagonais são normalizadas.
+Attach `TopDownController2D.cs` to the character in a 2D project. WASD or the arrow keys move in eight directions; diagonal movement is normalized.
 
-## Corrida 3D arcade
+## Arcade 3D racing
 
-Anexe `RacingCarController3D.cs` ao chassi com Rigidbody dinâmico e collider.
-W/S aceleram/freiam e A/D esterçam. Configure atrito e uma pista com colliders.
-Este exemplo não simula suspensão nem rodas.
+Attach `RacingCarController3D.cs` to a chassis with a dynamic Rigidbody and collider. W/S accelerate and brake; A/D steer. Configure friction and a track with colliders. This example does not simulate suspension or wheels.
 
-## Coleta de sobrevivência
+## Survival pickup
 
-Anexe `SurvivalPickup.cs` ao jogador com collider e ative `isTrigger`. Os itens
-precisam ter collider, tag `Collectible` e não podem estar estáticos sem corpo
-compatível com callbacks de trigger. A contagem local fica em `Collected`.
+Attach `SurvivalPickup.cs` to the player with a collider and enable `isTrigger`. Items need colliders, the `Collectible` tag, and a body setup compatible with trigger callbacks. The local count is available in `Collected`.
 
-## Câmera orbital 3D
+## 3D orbit camera
 
-Adicione uma entidade chamada `Target`, coloque a câmera na cena e anexe
-`OrbitCamera3D.cs` à câmera. O script posiciona e aponta a câmera ao redor do alvo.
+Add an entity named `Target`, place a camera in the scene, and attach `OrbitCamera3D.cs` to the camera. The script positions and aims the camera around the target.
 
-## Verificação
+## Build check
 
-Compile os exemplos com:
+Build the samples with:
 
 ```powershell
 dotnet build MaraeEngine\Tests\Scripting\ApiExamples\ApiExamples.csproj --no-restore -t:Rebuild
 ```
 
-Esses scripts compilam como biblioteca de exemplos. A compilação não cria as
-cenas, não adiciona componentes automaticamente e não substitui um teste de
-Play nas cenas montadas.
+These scripts compile as a sample library. Building them does not create scenes, add components automatically, or replace a Play-mode check in assembled scenes.

@@ -1,4 +1,5 @@
 #include "SceneRenderer.h"
+#include "../Sky/SkyRenderer.h"
 #include "../../Core/Diagnostics/PerformanceMonitor.h"
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
@@ -453,8 +454,8 @@ void SceneRenderer::InitReflectionFBO(int resolution)
 
     glGenTextures(1, &m_ReflectionTexture);
     glBindTexture(GL_TEXTURE_2D, m_ReflectionTexture);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, resolution, resolution, 0,
-                 GL_RGB, GL_UNSIGNED_BYTE, nullptr);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB16F, resolution, resolution, 0,
+                 GL_RGB, GL_FLOAT, nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -497,6 +498,9 @@ void SceneRenderer::RenderReflection(
     const glm::mat4& cameraView,
     const glm::mat4& projection,
     int  reflectionResolution,
+    float clipOffset,
+    SkyRenderer* skyRenderer,
+    const LightingSettings* skyLightingSettings,
     unsigned int whiteTextureID,
     uint64_t mirrorEntityID)
 {
@@ -509,6 +513,9 @@ void SceneRenderer::RenderReflection(
     glGetIntegerv(GL_FRAMEBUFFER_BINDING, &savedFBO);
     GLint savedViewport[4] = { 0, 0, 0, 0 };
     glGetIntegerv(GL_VIEWPORT, savedViewport);
+    GLint savedFrontFace = GL_CCW;
+    glGetIntegerv(GL_FRONT_FACE, &savedFrontFace);
+    const GLboolean clipDistanceWasEnabled = glIsEnabled(GL_CLIP_DISTANCE0);
 
     m_IsRenderingReflection = true;
     m_ActiveMirrorEntityID = mirrorEntityID;
@@ -529,6 +536,9 @@ void SceneRenderer::RenderReflection(
     glm::vec3 reflUp = camUp - 2.0f * glm::dot(camUp, N) * N;
 
     glm::mat4 reflView = glm::lookAt(reflPos, reflPos + reflFwd, reflUp);
+    glm::mat4 reflectionProjection = projection;
+    reflectionProjection[0][0] = projection[1][1];
+    m_ReflectionViewProjection = reflectionProjection * reflView;
 
     // ---- Render no FBO de reflexo -----------------------------------------
     glBindFramebuffer(GL_FRAMEBUFFER, m_ReflectionFBO);
@@ -536,20 +546,37 @@ void SceneRenderer::RenderReflection(
     glClearColor(0.12f, 0.14f, 0.18f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
+    if (skyRenderer)
+        skyRenderer->Render(reflView, reflectionProjection, lighting, skyLightingSettings);
+
+    shader.Use();
+    shader.SetReflectionClipPlane(true, glm::vec4(N, -glm::dot(N, mirrorPos) -
+        std::clamp(clipOffset, 0.0f, 0.5f)));
+    shader.SetReflectionDoubleSided(true);
+    glEnable(GL_CLIP_DISTANCE0);
+
     Render(scene, shader, lighting,
            /*selectedEntity=*/-1, /*multiSelected=*/{},
            whiteTextureID,
-           reflView, projection,
+           reflView, reflectionProjection,
            /*showAxis=*/false, /*showGrid=*/false,
            /*gridRenderDistance=*/500.0f, /*editor2D=*/false);
 
     // Restaura o framebuffer e viewport anteriores para que a cena continue renderizando no targetFBO!
+    shader.Use();
+    shader.SetReflectionClipPlane(false, glm::vec4(0.0f));
+    shader.SetReflectionDoubleSided(false);
     glBindFramebuffer(GL_FRAMEBUFFER, savedFBO);
     glViewport(savedViewport[0], savedViewport[1], savedViewport[2], savedViewport[3]);
-    glFrontFace(GL_CCW);
+    glFrontFace(static_cast<GLenum>(savedFrontFace));
+    if (clipDistanceWasEnabled)
+        glEnable(GL_CLIP_DISTANCE0);
+    else
+        glDisable(GL_CLIP_DISTANCE0);
 
     m_IsRenderingReflection = false;
     m_ActiveMirrorEntityID = 0;
+    m_ReflectionEntityID = mirrorEntityID;
 }
 
 void SceneRenderer::SetQuality(GraphicsQuality quality)
@@ -610,6 +637,14 @@ void SceneRenderer::InitPointShadowMaps(int requiredMapCount)
     {
         return;
     }
+
+    // Texture/FBO reallocation must not discard the scene target currently
+    // bound by the editor viewport. Render() saves its target for the shadow
+    // pass after this function returns.
+    GLint previousFramebuffer = 0;
+    GLint previousViewport[4] = {};
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previousFramebuffer);
+    glGetIntegerv(GL_VIEWPORT, previousViewport);
 
     if (m_PointShadowFBO != 0)
     {
@@ -704,7 +739,8 @@ void SceneRenderer::InitPointShadowMaps(int requiredMapCount)
     glReadBuffer(GL_NONE);
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
         std::cerr << "[SceneRenderer] Point shadow framebuffer is incomplete." << std::endl;
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previousFramebuffer));
+    glViewport(previousViewport[0], previousViewport[1], previousViewport[2], previousViewport[3]);
     m_PointShadowMapCount = requiredMapCount;
 }
 
@@ -712,6 +748,14 @@ void SceneRenderer::InitShadowMap()
 {
     if (m_ShadowFBO[0] != 0 && m_ShadowMapSize == m_EffectiveShadowMapSize)
         return;
+
+    // Keep the caller's framebuffer: the viewport renders into an offscreen
+    // target, and resetting to framebuffer 0 here made the scene pass restore
+    // the wrong target after a shadow-resolution change.
+    GLint previousFramebuffer = 0;
+    GLint previousViewport[4] = {};
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previousFramebuffer);
+    glGetIntegerv(GL_VIEWPORT, previousViewport);
 
     glDeleteFramebuffers(Shader::MAX_SHADOW_CASCADES, m_ShadowFBO);
     glDeleteTextures(Shader::MAX_SHADOW_CASCADES, m_ShadowMap);
@@ -781,7 +825,8 @@ void SceneRenderer::InitShadowMap()
         if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
             std::cerr << "[SceneRenderer] Shadow cascade framebuffer is incomplete." << std::endl;
     }
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previousFramebuffer));
+    glViewport(previousViewport[0], previousViewport[1], previousViewport[2], previousViewport[3]);
 }
 
 void SceneRenderer::Render(
@@ -931,6 +976,8 @@ void SceneRenderer::Render(
             shadowMaterial = &component.MaterialData;
         if (shadowMaterial->PBRParametersEnabled)
             opacity *= std::clamp(shadowMaterial->Alpha, 0.0f, 1.0f);
+        else if (shadowMaterial->Type == MaterialType::Glass)
+            opacity *= 0.35f;
         return opacity;
     };
     LightingSettings lightingSettings = lighting.Settings;
@@ -1145,14 +1192,6 @@ void SceneRenderer::Render(
         mixDirectional(std::hash<float>{}(value));
     };
     float maxShadowCasterY = -std::numeric_limits<float>::max();
-    for (int column = 0; column < 4; ++column)
-    {
-        for (int row = 0; row < 4; ++row)
-        {
-            mixDirectionalFloat(view[column][row]);
-            mixDirectionalFloat(projection[column][row]);
-        }
-    }
     mixDirectionalFloat(lightDirection.x);
     mixDirectionalFloat(lightDirection.y);
     mixDirectionalFloat(lightDirection.z);
@@ -1203,6 +1242,49 @@ void SceneRenderer::Render(
         maxShadowCasterY = 0.0f;
     mixDirectionalFloat(maxShadowCasterY);
     mixDirectionalFloat(lightingSettings.DirectionalSourceAngularDiameterDegrees);
+
+    // Build the candidate matrices before deciding whether to redraw. The
+    // stable matrix builder snaps its light-space footprint to shadow texels;
+    // hashing raw camera matrices above defeated that stability and redrew all
+    // cascades for every tiny camera movement even when their projections were
+    // unchanged. Quantization absorbs only sub-pixel floating-point jitter.
+    if (useShadows)
+    {
+        constexpr double kShadowMatrixHashScale = 100000.0;
+        for (int cascade = 0; cascade < activeCascadeCount; ++cascade)
+        {
+            float cascadeDepthNear = 0.0f;
+            float cascadeDepthFar = 0.0f;
+            cascadeMatrices[cascade] = BuildStableDirectionalShadowMatrix(
+                view,
+                projection,
+                lightDirection,
+                m_ShadowMapSize,
+                cascadeNearPlanes[cascade],
+                cascadeFarPlanes[cascade],
+                maxShadowCasterY,
+                shadowDistance,
+                &cascadeDepthNear,
+                &cascadeDepthFar);
+            cascadeDepthRanges[cascade] = cascadeDepthFar - cascadeDepthNear;
+
+            for (int column = 0; column < 4; ++column)
+            {
+                for (int row = 0; row < 4; ++row)
+                {
+                    const auto quantized = static_cast<long long>(std::llround(
+                        static_cast<double>(cascadeMatrices[cascade][column][row]) *
+                        kShadowMatrixHashScale));
+                    mixDirectional(std::hash<long long>{}(quantized));
+                }
+            }
+            const auto quantizedDepthRange = static_cast<long long>(std::llround(
+                static_cast<double>(cascadeDepthRanges[cascade]) *
+                kShadowMatrixHashScale));
+            mixDirectional(std::hash<long long>{}(quantizedDepthRange));
+        }
+    }
+
     const bool directionalShadowDirty = useShadows &&
         (!m_DirectionalShadowCacheValid ||
          directionalShadowSignature != m_DirectionalShadowSignature);
@@ -1595,25 +1677,6 @@ void SceneRenderer::Render(
     {
         const auto shadowStart = std::chrono::steady_clock::now();
         InitShadowMap();
-        for (int cascade = 0; cascade < activeCascadeCount; ++cascade)
-        {
-            float cascadeDepthNear = 0.0f;
-            float cascadeDepthFar = 0.0f;
-            cascadeMatrices[cascade] = BuildStableDirectionalShadowMatrix(
-                view,
-                projection,
-                lightDirection,
-                m_ShadowMapSize,
-                cascadeNearPlanes[cascade],
-                cascadeFarPlanes[cascade],
-                maxShadowCasterY,
-                shadowDistance,
-                &cascadeDepthNear,
-                &cascadeDepthFar
-            );
-            cascadeDepthRanges[cascade] = cascadeDepthFar - cascadeDepthNear;
-        }
-
         FrustumPlanes cascadeFrustums[Shader::MAX_SHADOW_CASCADES];
         for (int cascade = 0; cascade < activeCascadeCount; ++cascade)
         {
@@ -1768,9 +1831,8 @@ void SceneRenderer::Render(
                 glm::vec3( 0.0f,  0.0f, -1.0f)
             };
             // Uma face cubemap cobre no máximo 54,74 graus a partir do centro.
-            // Se nem essa margem alcançar o cone do Spot, a face é limpa mas
-            // seus meshes não são desenhados. Isso mantém o mapa coerente e
-            // reduz draw calls sem mudar o sampler/resultado da sombra.
+            // Faces fora do cone, mesmo incluindo a cobertura angular máxima
+            // da face do cubemap e uma margem, não contribuem para a luz Spot.
             constexpr float kCubeFaceHalfAngleRadians = 0.9553166181f;
             const float spotHalfAngle = source.IsSpot
                 ? std::acos(std::clamp(source.OuterCos, -1.0f, 1.0f))
@@ -1836,6 +1898,11 @@ void SceneRenderer::Render(
 
             for (int face = 0; face < 6; ++face)
             {
+                const bool faceIntersectsSpotCone = !source.IsSpot ||
+                    glm::dot(source.Direction, kPointShadowFaceDirections[face]) >= minSpotFaceDot;
+                if (!faceIntersectsSpotCone)
+                    continue;
+
                 glFramebufferTexture2D(
                     GL_FRAMEBUFFER,
                     GL_DEPTH_ATTACHMENT,
@@ -2126,7 +2193,7 @@ void SceneRenderer::Render(
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, whiteTextureID);
         shader.SetModelMatrix(boxModel);
-        shader.SetColor(1.0f, 0.88f, 0.10f);
+        shader.SetColor(0.12f, 0.48f, 1.0f);
         shader.SetMaterialProperties(0.0f, 0.45f, 0.5f, 0.0f);
         shader.SetUseShadows(false);
         glUniform1i(glGetUniformLocation(shader.GetProgramID(), "u_EditorSelectionUnlit"), 1);
@@ -2492,6 +2559,8 @@ void SceneRenderer::Render(
             material->NormalTexture && material->NormalTexture->Loaded;
         const bool hasEmissionMap = advancedLightingEnabled && material->PBRParametersEnabled &&
             material->EmissionTexture && material->EmissionTexture->Loaded;
+        shader.SetMaterialAppearance(static_cast<int>(material->Type),
+            material->DiffuseTexture && material->DiffuseTexture->Loaded);
         if (advancedLightingEnabled)
         {
             const GLuint normalTex = hasNormalMap ? material->NormalTexture->ID : 0;
@@ -2538,9 +2607,12 @@ void SceneRenderer::Render(
         }
         // Envia as propriedades de iluminação do material garantindo que nunca vazem para outros objetos
         shader.SetMaterialProperties(metallic, roughness, specular, emissionStrength);
+        shader.SetMirrorViewProjection(m_ReflectionViewProjection);
 
         const bool isMirror = (material->Type == MaterialType::Mirror);
-        if (!m_IsRenderingReflection && isMirror && m_ReflectionTexture != 0)
+        const bool hasEntityReflection = !m_IsRenderingReflection && isMirror &&
+            m_ReflectionTexture != 0 && currentEntity.GetID() == m_ReflectionEntityID;
+        if (hasEntityReflection)
         {
             glActiveTexture(GL_TEXTURE7);
             glBindTexture(GL_TEXTURE_2D, m_ReflectionTexture);
@@ -2629,7 +2701,8 @@ void SceneRenderer::Render(
         }
 
         const bool is2DQuad = (meshComponent.MeshData->GetVertexCount() <= 6);
-        const bool shouldCull = !editor2DMode && !is2DQuad && !transparentEntity;
+        const bool shouldCull = !m_IsRenderingReflection &&
+            !editor2DMode && !is2DQuad && !transparentEntity;
         if (shouldCull != currentCullEnabled)
         {
             if (shouldCull)

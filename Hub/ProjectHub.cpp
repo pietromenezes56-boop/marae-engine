@@ -374,8 +374,6 @@ void ProjectHub::RenderMainWindow()
         ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoSavedSettings);
     ImGui::PopStyleVar();
 
-    if (!LegalNotice::DrawFirstRunAcceptance()) { ImGui::End(); return; }
-
     // ---- SIDEBAR ----
     ImGui::PushStyleColor(ImGuiCol_ChildBg, C_SIDE);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.f,0.f});
@@ -538,7 +536,7 @@ void ProjectHub::RenderProjectList()
         {
             ImGui::Dummy({0,60.f});
             ImGui::PushStyleColor(ImGuiCol_Text, C_TXT_M);
-            const char* msg = "Nenhum projeto recente.";
+            const char* msg = "No recent projects.";
             ImGui::SetCursorPosX((listW - ImGui::CalcTextSize(msg).x) * 0.5f);
             ImGui::TextUnformatted(msg);
             ImGui::PopStyleColor();
@@ -728,10 +726,10 @@ void ProjectHub::RenderProjectList()
 // ---------------------------------------------------------------------------
 void ProjectHub::RenderRenameProjectModal()
 {
-    ImGui::OpenPopup("Renomear projeto##RN");
+    ImGui::OpenPopup(UI("Renomear projeto##RN"));
     ImGui::SetNextWindowSize({380.f,0.f}, ImGuiCond_Always);
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, {0.5f,0.5f});
-    if (!ImGui::BeginPopupModal("Renomear projeto##RN", nullptr, ImGuiWindowFlags_AlwaysAutoResize|ImGuiWindowFlags_NoMove))
+    if (!ImGui::BeginPopupModal(UI("Renomear projeto##RN"), nullptr, ImGuiWindowFlags_AlwaysAutoResize|ImGuiWindowFlags_NoMove))
         return;
 
     ImGui::TextUnformatted(UI("Nome exibido no Project Hub:"));
@@ -769,8 +767,8 @@ void ProjectHub::RenderDeleteProjectModal()
         const ProjectInfo& proj = m_Projects[(size_t)m_SelectedProject];
         ImGui::PushStyleColor(ImGuiCol_Text, C_TXT_D);
         ImGui::TextWrapped(UI("%s"), m_DeleteProjectFiles
-            ? "Apagar remove a pasta e todos os arquivos do projeto."
-            : "Remover retira o projeto da lista. Os arquivos sao preservados.");
+            ? "Delete removes the folder and all project files."
+            : "Remove only deletes the project from this list. Project files are preserved.");
         ImGui::PopStyleColor();
         ImGui::Dummy({0,6.f});
         if (m_FontBold) ImGui::PushFont(m_FontBold);
@@ -790,7 +788,7 @@ void ProjectHub::RenderDeleteProjectModal()
     ImGui::PushStyleColor(ImGuiCol_Button,        C_DANGER);
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, {0.95f,0.25f,0.25f,1.f});
     ImGui::PushStyleColor(ImGuiCol_ButtonActive,  {0.65f,0.10f,0.10f,1.f});
-    if (ImGui::Button(m_DeleteProjectFiles ? "Apagar arquivos" : "Remover da lista", {160.f,30.f}) && valid)
+    if (ImGui::Button(m_DeleteProjectFiles ? UI("Apagar arquivos") : UI("Remover da lista"), {160.f,30.f}) && valid)
     {
         const ProjectInfo proj = m_Projects[(size_t)m_SelectedProject];
         if (m_DeleteProjectFiles && ProjectManager::ProjectExists(proj))
@@ -842,7 +840,7 @@ void ProjectHub::RenderNewProjectModal()
     if (m_FontBold) ImGui::PopFont();
     if (m_FontSmall) ImGui::PushFont(m_FontSmall);
     ImGui::PushStyleColor(ImGuiCol_Text, C_TXT_M);
-    ImGui::TextUnformatted("Essa decisao nao pode ser alterada depois.");
+    ImGui::TextUnformatted(UI("Essa decisao nao pode ser alterada depois."));
     ImGui::PopStyleColor();
     if (m_FontSmall) ImGui::PopFont();
     ImGui::Dummy({0,6.f});
@@ -954,12 +952,12 @@ void ProjectHub::RenderNewProjectModal()
     if (AccentBtn(L("hub.create_project"), {bw,32.f}))
     {
         m_NewModalError.clear();
-        if (!strlen(m_NewName))       m_NewModalError = "Digite um nome para o projeto.";
+        if (!strlen(m_NewName))       m_NewModalError = "Enter a project name.";
         else if (!strlen(m_NewDirectory)) m_NewModalError = "Escolha um diretorio.";
         else
         {
             ProjectInfo created = ProjectManager::CreateProject(m_NewName, m_NewDirectory, m_NewQuality, m_NewWorldType);
-            if (created.Path.empty()) m_NewModalError = "Nao foi possivel criar o projeto.\nVerifique as permissoes da pasta.";
+            if (created.Path.empty()) m_NewModalError = "Could not create the project.\nCheck folder permissions.";
             else { m_ShowNewModal=false; ImGui::CloseCurrentPopup(); OpenProject(created); }
         }
     }
@@ -1118,7 +1116,7 @@ void ProjectHub::OpenProject(const ProjectInfo& project)
         const uint64_t ramGB = hasMem ? mem.ullTotalPhys/(1024ull*1024ull*1024ull) : 0;
         const unsigned cores = cpu.dwNumberOfProcessors;
         const GLubyte* rb = glGetString(GL_RENDERER);
-        const std::string gpu = rb ? reinterpret_cast<const char*>(rb) : "GPU nao identificada";
+        const std::string gpu = rb ? reinterpret_cast<const char*>(rb) : "Unknown GPU";
         std::string gpuL=gpu; std::transform(gpuL.begin(),gpuL.end(),gpuL.begin(),[](unsigned char c){return (char)std::tolower(c);});
         const bool sw = gpuL.find("microsoft basic")!=std::string::npos||gpuL.find("gdi generic")!=std::string::npos||gpuL.find("llvmpipe")!=std::string::npos||gpuL.find("swiftshader")!=std::string::npos;
         const bool arc = gpuL.find("arc")!=std::string::npos;
@@ -1130,9 +1128,9 @@ void ProjectHub::OpenProject(const ProjectInfo& project)
         {
             m_PendingHardwareProject=project; m_HardwareDriverRisk=intelRisk;
             char det[512];
-            std::snprintf(det,sizeof(det),"Perfil: %s\nRAM: %s%llu GB (min %llu GB)\nCores: %u (min %u)\nGPU: %s%s%s",
-                QName(project.Quality),hasMem?"":"indisponivel; ",(unsigned long long)ramGB,(unsigned long long)minRam,
-                cores,minCores,gpu.c_str(),sw?" — software":"",intelRisk?"\nDriver Intel integrado com risco de falha.":"");
+            std::snprintf(det,sizeof(det),"Profile: %s\nRAM: %s%llu GB (min %llu GB)\nCores: %u (min %u)\nGPU: %s%s%s",
+                QName(project.Quality),hasMem?"":"unavailable; ",(unsigned long long)ramGB,(unsigned long long)minRam,
+                cores,minCores,gpu.c_str(),sw?" — software":"",intelRisk?"\nIntegrated Intel driver has a known failure risk.":"");
             m_HardwareWarningDetails=det; m_ShowHardwareWarning=true; return;
         }
     }
@@ -1141,13 +1139,13 @@ void ProjectHub::OpenProject(const ProjectInfo& project)
 
 void ProjectHub::RenderHardwareWarningModal()
 {
-    ImGui::OpenPopup("Verificacao de hardware##HW");
+    ImGui::OpenPopup("Hardware check##HW");
     ImGui::SetNextWindowSize({460.f,0.f},ImGuiCond_Always);
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(),ImGuiCond_Always,{0.5f,0.5f});
-    if (!ImGui::BeginPopupModal("Verificacao de hardware##HW",nullptr,ImGuiWindowFlags_AlwaysAutoResize|ImGuiWindowFlags_NoMove)) return;
+    if (!ImGui::BeginPopupModal("Hardware check##HW",nullptr,ImGuiWindowFlags_AlwaysAutoResize|ImGuiWindowFlags_NoMove)) return;
     ImGui::TextWrapped(UI("%s"), m_HardwareDriverRisk
-        ? "GPU Intel integrada com falha critica de driver conhecida. Pode causar tela preta ou crash."
-        : "Hardware abaixo do recomendado para este perfil. O projeto pode ficar lento ou nao abrir.");
+        ? "This integrated Intel GPU has a known critical driver issue that may cause a black screen or crash."
+        : "Hardware is below the recommended requirements for this profile. The project may run slowly or fail to open.");
     ImGui::Dummy({0,6.f});
     if (m_FontSmall) ImGui::PushFont(m_FontSmall);
     ImGui::PushStyleColor(ImGuiCol_Text, C_TXT_D);
@@ -1160,12 +1158,12 @@ void ProjectHub::RenderHardwareWarningModal()
     ImGui::PushStyleColor(ImGuiCol_Button, C_DANGER);
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered,{0.95f,0.25f,0.25f,1.f});
     if (ImGui::Button(UI("Continuar mesmo assim"),{190.f,30.f}))
-    { const ProjectInfo p=m_PendingHardwareProject; m_ShowHardwareWarning=false; m_HardwareDriverRisk=false; ImGui::CloseCurrentPopup(); LaunchProject(p); }
+    { const ProjectInfo p=m_PendingHardwareProject; m_ShowHardwareWarning=false; m_HardwareDriverRisk=false; ImGui::CloseCurrentPopup(); LaunchProject(p, true); }
     ImGui::PopStyleColor(2);
     ImGui::EndPopup();
 }
 
-void ProjectHub::LaunchProject(const ProjectInfo& project)
+void ProjectHub::LaunchProject(const ProjectInfo& project, bool hardwareRiskAccepted)
 {
     const ProjectInfo reg = ProjectManager::RegisterProject(project);
     if (reg.Path.empty()) return;
@@ -1176,13 +1174,14 @@ void ProjectHub::LaunchProject(const ProjectInfo& project)
     m_Result.ScenePath    = reg.ScenePath;
     m_Result.Quality      = reg.Quality;
     m_Result.WorldType    = reg.WorldType;
+    m_Result.HardwareRiskAccepted = hardwareRiskAccepted;
     m_Running = false;
     glfwSetWindowShouldClose(m_Window, GLFW_TRUE);
 }
 
 std::string ProjectHub::BrowseFolder()
 {
-    return ProjectManager::BrowseForProjectFolder("Selecione a pasta do projeto");
+    return ProjectManager::BrowseForProjectFolder("Select project folder");
 }
 
 std::string ProjectHub::GetEditorSettingsPath()

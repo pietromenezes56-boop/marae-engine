@@ -1,8 +1,8 @@
 #pragma once
 
 // Graphics API used for the editor's visible presentation surface.
-// Vulkan is currently experimental and renders Dear ImGui editor UI only;
-// the scene renderer remains OpenGL until its passes are ported.
+// In Vulkan mode the scene is currently rendered by the OpenGL compatibility
+// renderer, uploaded to Vulkan images, and composed with the editor UI.
 enum class GraphicsAPI : int
 {
     OpenGL = 0,
@@ -10,7 +10,8 @@ enum class GraphicsAPI : int
 };
 
 // User preference is kept separate from the backend currently presenting the
-// editor. Vulkan currently presents ImGui while scene passes remain OpenGL.
+// editor. Hybrid presentation is active; native Vulkan scene passes are still
+// a separate migration task.
 enum class RendererMode : int
 {
     Automatic = 0,

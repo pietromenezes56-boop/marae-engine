@@ -2569,6 +2569,8 @@ std::string ScriptingRuntime::CompileProjectScripts()
 {
     if (!m_HostFxrLoaded || !m_ManagedAPI.CompileScriptsFolder)
         return "ERRO: runtime C# (.NET) indisponível. Confira a instalação do runtime da Marae.";
+    if (m_CurrentScene != nullptr)
+        return "ERRO: pare o Play antes de compilar scripts; isso evita trocar assemblies enquanto há instâncias em execução.";
 
     const std::filesystem::path scriptsDir = GetProjectScriptsDirectory(m_ProjectRoot);
     const std::filesystem::path outputDir = GetProjectScriptOutputDirectory(m_ProjectRoot);
@@ -2597,7 +2599,7 @@ std::string ScriptingRuntime::CompileProjectScripts()
     if (result == 0 && output.empty())
         return "OK: compilação concluída sem erros ou avisos.";
     if (result == 0)
-        return "AVISOS DE COMPILAÇÃO:\n" + output;
+        return "OK: " + output;
     if (output.empty())
         output = "O compilador retornou status " + std::to_string(result) +
             " e " + std::to_string(errorCount) + " erro(s), sem detalhes.";

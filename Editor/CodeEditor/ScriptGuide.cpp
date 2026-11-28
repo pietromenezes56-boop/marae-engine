@@ -1,6 +1,7 @@
 #include "ScriptGuide.h"
 
 #include <imgui.h>
+#include "../../Engine/Localization/Localization.h"
 #include <algorithm>
 #include <cctype>
 #include <string>
@@ -118,19 +119,19 @@ void ScriptGuide::Render(bool* open)
     if (!open || !*open) return;
 
     ImGui::SetNextWindowSize(ImVec2(980.0f, 700.0f), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Documentação C# Marae##script-guide", open, ImGuiWindowFlags_NoCollapse))
+    if (!ImGui::Begin(UI("Documentação C# Marae##script-guide"), open, ImGuiWindowFlags_NoCollapse))
     {
         ImGui::End();
         return;
     }
 
-    ImGui::TextWrapped("Referência integrada do SDK de scripting. Os exemplos usam a API MaraeEngine pública; compile no seu projeto para validar o estado exato do runtime.");
+    ImGui::TextWrapped(UI("Referência integrada do SDK de scripting. Os exemplos usam a API MaraeEngine pública; compile no seu projeto para validar o estado exato do runtime."));
     ImGui::Separator();
 
     static int selected = 0;
     static char search[160] = {};
     ImGui::SetNextItemWidth(-1.0f);
-    ImGui::InputTextWithHint("##script-guide-search", "Buscar tópico, API ou erro...", search, sizeof(search));
+    ImGui::InputTextWithHint(UI("##script-guide-search"), UI("Buscar tópico, API ou erro..."), search, sizeof(search));
 
     const auto& pages = Pages();
     const std::string query = Lower(search);
@@ -148,29 +149,29 @@ void ScriptGuide::Render(bool* open)
         selected = visiblePages.front();
 
     const float navWidth = 245.0f;
-    ImGui::BeginChild("##script-guide-nav", ImVec2(navWidth, 0.0f), true);
+    ImGui::BeginChild(UI("##script-guide-nav"), ImVec2(navWidth, 0.0f), true);
     for (int i : visiblePages)
     {
         const auto& page = pages[static_cast<size_t>(i)];
-        if (ImGui::Selectable(page.title, selected == i)) selected = i;
+        if (ImGui::Selectable(UI(page.title), selected == i)) selected = i;
     }
     ImGui::EndChild();
     ImGui::SameLine();
-    ImGui::BeginChild("##script-guide-content", ImVec2(0.0f, 0.0f), true, ImGuiWindowFlags_HorizontalScrollbar);
+    ImGui::BeginChild(UI("##script-guide-content"), ImVec2(0.0f, 0.0f), true, ImGuiWindowFlags_HorizontalScrollbar);
     if (visiblePages.empty())
-        ImGui::TextWrapped("Nenhum tópico corresponde à busca.");
+        ImGui::TextWrapped(UI("Nenhum tópico corresponde à busca."));
     else
     {
         const GuidePage& page = pages[static_cast<size_t>(selected)];
-        ImGui::TextColored(ImVec4(0.35f, 0.72f, 1.0f, 1.0f), "%s", page.title);
-        ImGui::TextWrapped("%s", page.intro);
+        ImGui::TextColored(ImVec4(0.35f, 0.72f, 1.0f, 1.0f), "%s", UI(page.title));
+        ImGui::TextWrapped("%s", UI(page.intro));
         ImGui::Separator();
-        ImGui::TextWrapped("%s", page.details);
+        ImGui::TextWrapped("%s", UI(page.details));
         ImGui::Spacing();
-        ImGui::TextUnformatted("Exemplo");
+        ImGui::TextUnformatted("Example");
         ImGui::SameLine();
-        if (ImGui::SmallButton("Copiar código")) ImGui::SetClipboardText(page.code);
-        ImGui::BeginChild("##script-guide-code", ImVec2(0.0f, 260.0f), true, ImGuiWindowFlags_HorizontalScrollbar);
+        if (ImGui::SmallButton(UI("Copiar código"))) ImGui::SetClipboardText(page.code);
+        ImGui::BeginChild(UI("##script-guide-code"), ImVec2(0.0f, 260.0f), true, ImGuiWindowFlags_HorizontalScrollbar);
         ImGui::TextUnformatted(page.code);
         ImGui::EndChild();
     }

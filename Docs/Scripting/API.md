@@ -1,135 +1,71 @@
-# API C# da Marae Engine
+# Marae Engine C# API
 
-Versão do contrato: **1.0** (`MaraeEngine.MaraeApi.Version`).
+Contract version: **1.0** (`MaraeEngine.MaraeApi.Version`).
 
-No editor integrado, abra **Script Editor → Guia C#** para consultar tópicos
-por busca, ler exemplos e copiar trechos sem sair da Marae. Esta página é a
-referência textual complementar; confira as assinaturas no SDK
-`MaraeEngine.Scripting` e compile o projeto pelo editor.
+In the integrated editor, open **Script Editor → C# Guide** to search topics, read examples, and copy snippets without leaving Marae. This page is the complementary written reference. Check signatures in the `MaraeEngine.Scripting` SDK and compile the project in the editor.
 
-O script é um componente da entidade da cena. A engine cria a instância quando o
-Play começa, injeta `gameObject` e chama o ciclo de vida. O fluxo normal é:
+A script is a component on a scene entity. When Play begins, the engine creates the instance, injects `gameObject`, and calls its lifecycle. The normal flow is:
 
-`OnEnable` → `OnStart`/`Start` → `OnFixedUpdate`/`FixedUpdate` →
-`OnUpdate`/`Update` → eventos de colisão → `OnDisable` → `OnDestroy`.
+`OnEnable` → `OnStart`/`Start` → `OnFixedUpdate`/`FixedUpdate` → `OnUpdate`/`Update` → collision events → `OnDisable` → `OnDestroy`.
 
-O runtime chama os callbacks `On*` e os aliases `Start`, `Update` e
-`FixedUpdate`. Implemente somente um membro de cada par para evitar executar a
-mesma lógica duas vezes. `OnUpdate(float dt)` é por frame;
-`OnFixedUpdate(float fixedDt)` é apropriado para controlar Rigidbody. Use dt
-para movimento independente da taxa de quadros. O gameplay executa em Play.
+The runtime calls the `On*` callbacks and the `Start`, `Update`, and `FixedUpdate` aliases. Implement only one member from each pair to avoid running the same logic twice. `OnUpdate(float dt)` runs once per frame; `OnFixedUpdate(float fixedDt)` is appropriate for Rigidbody control. Use `dt` for frame-rate-independent movement. Gameplay scripts run in Play mode.
 
-## Entidade e transform
+## Entity and transform
 
-Use `gameObject`, `transform`, `Entity.Find`, `Entity.FindWithTag` e
-`Entity.Instantiate`. O `transform` permite posição, rotação, escala, movimento,
-parenting e `LookAt`. O ID `gameObject.id` é estável enquanto a entidade existe.
-`Entity.GetComponent<T>()` e `HasComponent<T>()` funcionam para as fachadas do
-SDK (mesh, áudio, luz, material, script, física, UI, animação, câmera e luz
-global); componente ausente retorna `null`. `Entity.Instantiate` clona entidade
-e componentes; `Destroy` e `DestroyHierarchy` agendam remoção. `Find`,
-`FindWithTag`, `FindGameObjectsWithTag` e `FindEntityByID` localizam entidades.
+Use `gameObject`, `transform`, `Entity.Find`, `Entity.FindWithTag`, and `Entity.Instantiate`. `transform` supports position, rotation, scale, movement, parenting, and `LookAt`. `gameObject.id` remains stable while the entity exists. `Entity.GetComponent<T>()` and `HasComponent<T>()` work with SDK facades for mesh, audio, light, material, script, physics, UI, animation, camera, and global light. A missing component returns `null`. `Entity.Instantiate` clones an entity and its components; `Destroy` and `DestroyHierarchy` schedule removal. `Find`, `FindWithTag`, `FindGameObjectsWithTag`, and `FindEntityByID` locate entities.
 
-## Entrada e tempo
+## Input and time
 
-`Input.GetKey`, `GetKeyDown`, `GetKeyUp`, `GetMouseButton`, `GetAxisRaw` e
-`GetAction`/`GetActionDown` consultam o mapa nativo. `Time.deltaTime`,
-`Time.fixedDeltaTime`, `Time.time` e `Time.timeScale` são a base para movimento
-independente do FPS. Use `Input.BindKey` e `BindMouseButton` para ações próprias.
+`Input.GetKey`, `GetKeyDown`, `GetKeyUp`, `GetMouseButton`, `GetAxisRaw`, and `GetAction`/`GetActionDown` read the native input map. `Time.deltaTime`, `Time.fixedDeltaTime`, `Time.time`, and `Time.timeScale` support frame-rate-independent movement. Use `Input.BindKey` and `BindMouseButton` to define custom actions.
 
-## Física
+## Physics
 
-`gameObject.rigidbody` expõe gravidade, modo estático, colisão contínua,
-congelamento de rotação, massa, restituição, atrito, velocidade e impulso.
-`OnCollisionEnter/Stay/Exit` recebem contato, normal e impulso; triggers usam
-`OnTriggerEnter/Stay/Exit`.
-Os callbacks são encaminhados pelo runtime nativo quando emitidos pela simulação;
-configure os colisores e valide na cena concreta. Trigger detecta sobreposição e
-não aplica resposta sólida. Para corpos dinâmicos, prefira alterar velocidade ou
-impulso no passo fixo em vez de sobrescrever a posição a cada frame.
+`gameObject.rigidbody` exposes gravity, static mode, continuous collision, rotation freeze, mass, restitution, friction, velocity, and impulse. `OnCollisionEnter/Stay/Exit` provide contact, normal, and impulse; triggers use `OnTriggerEnter/Stay/Exit`.
 
-## Áudio, luz e materiais
+Callbacks are forwarded by the native runtime when the simulation emits them. Configure colliders and validate them in the actual scene. Triggers detect overlap without applying solid-body response. For dynamic bodies, prefer changing velocity or applying impulses in the fixed step instead of overwriting position every frame.
 
-`Audio.Play("id_do_audio")` toca uma fonte importada pelo ID do asset.
-`GetComponent<AudioComponent>()` controla a fonte anexada. `LightComponent`
-permite ativação, cor, intensidade, alcance, sombras, temperatura e suavidade.
-`MaterialComponent`/a ponte de componentes permite ajustar albedo, metálico e
-suavidade quando o componente existir na entidade.
+## Audio, lights, and materials
 
-## UI 2D
+`Audio.Play("audio_asset_id")` plays an imported audio asset by ID. `GetComponent<AudioComponent>()` controls an attached source. `LightComponent` supports enabled state, color, intensity, range, shadows, color temperature, and softness. `MaterialComponent` and the component bridge can update albedo, metallic, and smoothness when the component exists on the entity.
 
-Uma entidade UI expõe `gameObject.ui`. A API cobre `rect`, âncora, rotação,
-transparência, raio da borda, fonte, tamanho da fonte, alinhamento, z-index,
-texto, cores, imagem e teste de ponteiro. UI não precisa de mesh 3D.
-Também expõe `enabled`, `type`, `clipsContent`, `isButton` e `IsPointerOver`. A
-API atual não oferece evento `onClick` público no wrapper; combine
-`IsPointerOver` com `Input.GetMouseButtonDown(0)` se precisar de interação por
-polling.
+## 2D UI
 
-## Animação
+A UI entity exposes `gameObject.ui`. The API covers `rect`, anchors, rotation, transparency, corner radius, font, font size, alignment, z-index, text, colors, image, and pointer hit testing. UI does not require a 3D mesh.
 
-`gameObject.animation` expõe `clipId`, `clipName`, estado, tempo, velocidade,
-peso e `Play`, `Pause`, `Stop` e `SetBool`. Use o `clipId` gerado pelo editor,
-não o nome visual, em scripts que precisam sobreviver a renomeações.
+The API also exposes `enabled`, `type`, `clipsContent`, `isButton`, and `IsPointerOver`. The current wrapper does not provide a public `onClick` event; for polling-based interaction, combine `IsPointerOver` with `Input.GetMouseButtonDown(0)`.
 
-## Eventos e cenas
+## Animation
 
-`EventSystem` permite assinar `SceneLoadedEvent`, `PlayStateChangedEvent`,
-`EntityCreatedEvent` e `EntityDestroyedEvent`. A troca de cena é atualmente
-gerenciada pelo editor/runtime nativo; não há uma função C# pública de carregar
-cena arbitrária neste contrato. Não invente `Scene.Load`: assine os eventos e
-use as ferramentas de cena da engine.
+`gameObject.animation` exposes `clipId`, `clipName`, state, time, speed, weight, and `Play`, `Pause`, `Stop`, and `SetBool`. Use the `clipId` generated by the editor, rather than the display name, for scripts that must survive renaming.
 
-## Erros e debugger
+## Events and scenes
 
-Chamadas de ciclo de vida e eventos são protegidas pelo runtime. Uma exceção é
-registrada com tipo, método, stack e campos públicos; por padrão ela não fecha a
-engine. O painel **Debug** pode ativar pausa em exceções e breakpoints por
-`TipoDoScript::Método` (por exemplo `MeuController::OnUpdate`). A primeira
-versão do debugger não oferece stepping por linha nem watch de expressão.
+`EventSystem` supports subscribing to `SceneLoadedEvent`, `PlayStateChangedEvent`, `EntityCreatedEvent`, and `EntityDestroyedEvent`. Scene switching is currently managed by the native editor/runtime; this contract does not include a public C# method for arbitrary scene loading. Do not assume `Scene.Load` exists: subscribe to events and use the engine's scene tools.
 
-## Outros serviços do SDK
+## Errors and debugger
 
-- `Audio.Play(id)` e `PlayById(id)` reproduzem fonte pelo ID; `AudioComponent`
-  controla Play/Stop/volume/loop/pitch.
-- `AnimationComponent` expõe `clipId`, estado e reprodução; `Play(id)` retorna
-  false quando o ID não corresponde ao clip associado.
-- `MeshComponent`, `MaterialComponent`, `LightComponent`, `CameraComponent` e
-  `GlobalLightComponent` editam propriedades de componentes anexados; não criam
-  esses componentes.
-- `Navigation.FindPath(start, destination)` consulta caminho no NavMesh e retorna
-  array vazio se não houver caminho válido.
-- `Random`, `Mathf`, `Vector3`, `Quaternion` e `Color` fornecem utilitários de
-  matemática. Ângulos em `Transform.Rotate`, `Quaternion.Euler` e propriedades
-  angulares de `LightComponent` são em radianos; `Mathf.Deg2Rad`/`Rad2Deg`
-  convertem graus.
-- `MaraeEngine.Events.EventSystem` permite Subscribe/Unsubscribe/Trigger para
-  tipos `IEventData`; eventos incluídos cobrem carga de cena, estado Play e
-  criação/destruição de entidade.
+Lifecycle and event calls are protected by the runtime. Exceptions are logged with type, method, stack, and public fields; by default, an exception does not close the engine. The **Debug** panel can pause on exceptions and supports breakpoints by `ScriptType::Method` (for example, `PlayerController::OnUpdate`). The first debugger version does not support line stepping or expression watches.
 
-## Fluxo de solução de problemas
+## Other SDK services
 
-1. Prefira `Assets/Scripts`. `Scripts` na raiz é usado como fallback quando a
-   pasta preferida não existe; mantenha os fontes numa única pasta ativa e evite
-   duplicar tipos.
-2. Confira `using MaraeEngine;`, classe pública concreta e herança de
-   `ScriptBehaviour`. Ao anexar um `.cs`, a Marae localiza automaticamente a
-   classe declarada naquele arquivo; os nomes do arquivo e da classe podem diferir.
-3. Compile pelo editor e resolva todos os erros antes de iniciar Play.
-4. No Hierarchy, arraste o `.cs` para o objeto ou use **Adicionar filho → Scripts e
-   Animação → Adicionar Script C# ao objeto**. Confira `Enabled` e o estado ativo.
-5. Em Play, confira foco/input do viewport, IDs de áudio/animação e existência
-   dos componentes consultados.
-6. Registre estado com `UnityEngine.Debug.Log/LogWarning/LogError` e veja o
-   painel Debug. CS0101/CS0111 normalmente indicam tipos/métodos duplicados;
-   CS0246/CS1061 normalmente indicam tipo/API inexistente ou namespace incorreto.
+- `Audio.Play(id)` and `PlayById(id)` play a source by asset ID; `AudioComponent` controls Play/Stop/volume/loop/pitch.
+- `AnimationComponent` exposes `clipId`, state, and playback; `Play(id)` returns false if the ID does not match the associated clip.
+- `MeshComponent`, `MaterialComponent`, `LightComponent`, `CameraComponent`, and `GlobalLightComponent` edit attached component properties; they do not create those components.
+- `Navigation.FindPath(start, destination)` queries the NavMesh and returns an empty array if no valid path exists.
+- `Random`, `Mathf`, `Vector3`, `Quaternion`, and `Color` provide math utilities. Angles in `Transform.Rotate`, `Quaternion.Euler`, and angular `LightComponent` properties are in radians; use `Mathf.Deg2Rad`/`Rad2Deg` to convert degrees.
+- `MaraeEngine.Events.EventSystem` supports Subscribe/Unsubscribe/Trigger for `IEventData` types. Built-in events cover scene loading, Play state, and entity creation/destruction.
 
-Compatibilidade Unity é parcial: somente os wrappers presentes no SDK existem.
-Não presuma scene loading arbitrário, coroutines padrão, API integral do Unity,
-criação genérica de componentes ou callback de clique de UI não listado aqui.
+## Troubleshooting workflow
 
-## Regra de compatibilidade
+1. Prefer `Assets/Scripts`. The root `Scripts` folder is used as a fallback only when the preferred folder does not exist. Keep source files in one active folder and avoid duplicate types.
+2. Check for `using MaraeEngine;`, a public concrete class, and inheritance from `ScriptBehaviour`. When a `.cs` file is attached, Marae locates the class declared in it; file and class names may differ.
+3. Compile in the editor and resolve all errors before starting Play.
+4. In the Hierarchy, drag the `.cs` file onto an object or use **Add Child → Scripts and Animation → Add C# Script to Object**. Check `Enabled` and the entity's active state.
+5. In Play, check viewport input focus, audio/animation IDs, and the existence of referenced components.
+6. Log state with `UnityEngine.Debug.Log/LogWarning/LogError` and inspect the Debug panel. CS0101/CS0111 usually indicate duplicate types or methods; CS0246/CS1061 usually indicate a missing type/API or an incorrect namespace.
 
-O contrato 1.x é aditivo: tipos e membros existentes não devem ser renomeados ou
-removidos sem um período de migração. Consulte `COMPATIBILITY.md` antes de
-atualizar scripts de projeto.
+Unity compatibility is partial: only wrappers present in the SDK are available. Do not assume arbitrary scene loading, standard coroutines, the full Unity API, generic component creation, or an unlisted UI click callback.
+
+## Compatibility policy
+
+Contract 1.x is additive: existing types and members must not be renamed or removed without a migration period. Read `COMPATIBILITY.md` before updating project scripts.

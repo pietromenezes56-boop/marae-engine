@@ -31,8 +31,6 @@
 #ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
-#endif
-#ifdef _WIN32
 extern "C" __declspec(dllimport) unsigned long __stdcall GetModuleFileNameW(
     void* module, wchar_t* filename, unsigned long size);
 #endif
@@ -233,7 +231,7 @@ int main(int argc, char** argv)
     {
         if (argc < 3)
         {
-            std::cerr << "Uso: MaraeEngine.exe --mcp-server <pasta-do-projeto>\\n";
+            std::cerr << "Uso: MaraeEngine.exe --mcp-server <pasta-do-projeto>\n";
             return 2;
         }
 #ifdef _WIN32
@@ -553,6 +551,7 @@ int main(int argc, char** argv)
                 config.ScenePath   = result.ScenePath;
                 config.Quality     = result.Quality;
                 config.WorldType   = result.WorldType;
+                config.HardwareRiskAccepted = result.HardwareRiskAccepted;
                 showHub = false;
             }
         }

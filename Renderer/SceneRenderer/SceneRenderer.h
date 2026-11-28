@@ -52,12 +52,17 @@ public:
         const glm::mat4& cameraView,
         const glm::mat4& projection,
         int  reflectionResolution,             // pixels (ex: 256, 512, 1024)
+        float clipOffset = 0.05f,
+        class SkyRenderer* skyRenderer = nullptr,
+        const LightingSettings* skyLightingSettings = nullptr,
         unsigned int whiteTextureID = 0,
         uint64_t mirrorEntityID = 0
     );
 
     // Textura GPU gerada pelo último RenderReflection()
     unsigned int GetReflectionTextureID() const;
+    const glm::mat4& GetReflectionViewProjection() const { return m_ReflectionViewProjection; }
+    void InvalidateReflection(uint64_t entityID) { if (m_ReflectionEntityID == entityID) m_ReflectionEntityID = 0; }
 
     void Render(
         Scene& scene,
@@ -144,6 +149,8 @@ private:
     int    m_ReflectionRes       = 0;
     bool   m_IsRenderingReflection = false;
     uint64_t m_ActiveMirrorEntityID  = 0;
+    uint64_t m_ReflectionEntityID = 0;
+    glm::mat4 m_ReflectionViewProjection{1.0f};
 
     void InitReflectionFBO(int resolution);
     void DestroyReflectionFBO();

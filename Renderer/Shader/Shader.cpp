@@ -1,4 +1,4 @@
-﻿#include "Shader.h"
+#include "Shader.h"
 
 #include <glad/glad.h>
 
@@ -78,6 +78,8 @@ bool Shader::Create()
         "uniform mat4 u_View;\n"
         "uniform mat4 u_Projection;\n"
         "uniform mat4 u_LightSpaceMatrix;\n"
+        "uniform int u_ReflectionClipEnabled;\n"
+        "uniform vec4 u_ReflectionClipPlane;\n"
         "uniform mat4 u_ShadowCascadeMatrices[4];\n"
         "uniform mat4 u_SkinMatrices[48];\n"
         "uniform int u_SkinningEnabled;\n"
@@ -98,6 +100,8 @@ bool Shader::Create()
         "   TexCoord = aTexCoord;\n"
         "   Normal = mat3(transpose(inverse(u_Model * skinMatrix))) * aNormal;\n"
         "   WorldPos = worldPosition.xyz;\n"
+        "   gl_ClipDistance[0] = u_ReflectionClipEnabled != 0 ?\n"
+        "       dot(u_ReflectionClipPlane, worldPosition) : 1.0;\n"
         "   FragPosLightSpace = u_LightSpaceMatrix * worldPosition;\n"
         "   for (int cascade = 0; cascade < 4; ++cascade)\n"
         "       FragPosShadowCascade[cascade] = u_ShadowCascadeMatrices[cascade] * worldPosition;\n"
@@ -122,6 +126,9 @@ bool Shader::Create()
         "uniform float u_Roughness;\n"
         "uniform float u_Specular;\n"
         "uniform float u_EmissionStrength;\n"
+        "uniform int u_MaterialType;\n"
+        "uniform int u_HasDiffuseTexture;\n"
+        "uniform int u_ReflectionDoubleSided;\n"
         "uniform sampler2D u_Diffuse;\n"
         "uniform sampler2D u_NormalMap;\n"
         "uniform sampler2D u_EmissionMap;\n"
@@ -263,6 +270,7 @@ bool Shader::Create()
         "uniform float     u_MirrorIntensity;\n"
         "uniform float     u_MirrorBlur;\n"
         "uniform int       u_MirrorMode;\n"
+        "uniform mat4      u_MirrorViewProjection;\n"
         "uniform int u_ToneMapping;\n"
         "uniform float u_Temperature;\n"
         "uniform float u_Tint;\n"
@@ -708,6 +716,19 @@ bool Shader::Create()
         "        emissionColor = texture(u_EmissionMap, uv).rgb;\n"
         "    vec3 emission = baseColor * emissionColor * max(u_EmissionStrength, 0.0);\n"
         "    vec3 normal = SafeNormalize(Normal, vec3(0.0, 1.0, 0.0));\n"
+        "    if (u_MaterialType == 2 && u_HasDiffuseTexture == 0)\n"
+        "    {\n"
+        "        vec3 axis = abs(normal);\n"
+        "        vec2 woodUV = axis.y >= axis.x && axis.y >= axis.z ? WorldPos.xz :\n"
+        "                      (axis.x >= axis.z ? WorldPos.zy : WorldPos.xy);\n"
+        "        float broadGrain = sin(woodUV.y * 15.0 + sin(woodUV.x * 2.1) * 1.8 +\n"
+        "                              sin(woodUV.y * 3.7 + woodUV.x) * 0.7);\n"
+        "        float fineGrain = sin(woodUV.y * 43.0 + sin(woodUV.x * 5.0) * 2.0);\n"
+        "        float grain = smoothstep(-0.65, 0.78, broadGrain + fineGrain * 0.12);\n"
+        "        float grainAA = max(fwidth(woodUV.y * 15.0), 0.02);\n"
+        "        float grainMix = smoothstep(-grainAA, grainAA, grain - 0.48);\n"
+        "        baseColor *= mix(0.74, 1.08, grainMix);\n"
+        "    }\n"
         "    if (u_HasNormalMap != 0)\n"
         "    {\n"
         "        vec3 dp1 = dFdx(WorldPos);\n"
@@ -730,6 +751,8 @@ bool Shader::Create()
         "            normal = SafeNormalize(mat3(tangent, bitangent, normal) * mappedNormal, normal);\n"
         "        }\n"
         "    }\n"
+        "    if (u_ReflectionDoubleSided != 0 && !gl_FrontFacing)\n"
+        "        normal = -normal;\n"
         "    vec3 lightDir = SafeNormalize(-u_LightDirection, vec3(0.0, 1.0, 0.0));\n"
         "    vec3 viewDir  = SafeNormalize(u_CameraPosition - WorldPos, vec3(0.0, 0.0, 1.0));\n"
         "    float metallic = clamp(u_Metallic, 0.0, 1.0);\n"
@@ -779,8 +802,10 @@ bool Shader::Create()
         "    for (int i = 0; i < u_PointLightCount; ++i)\n"
         "    {\n"
         "        vec3  toLight  = u_PointLights[i].Position - WorldPos;\n"
-        "        float dist     = length(toLight);\n"
         "        float r        = max(u_PointLights[i].Radius, 0.001);\n"
+        "        float distSquared = dot(toLight, toLight);\n"
+        "        if (distSquared >= r * r) continue;\n"
+        "        float dist     = sqrt(max(distSquared, 0.0));\n"
         "        float normDist = clamp(dist / r, 0.0, 1.0);\n"
         "        float window   = clamp(1.0 - normDist * normDist * normDist * normDist, 0.0, 1.0);\n"
         "        // A queda 1/d² original apagava a luz muito antes da borda do\n"
@@ -806,9 +831,13 @@ bool Shader::Create()
         "    for (int i = 0; i < u_SpotLightCount; ++i)\n"
         "    {\n"
         "        vec3  toLight    = u_SpotLights[i].Position - WorldPos;\n"
-        "        float dist       = length(toLight);\n"
-        "        vec3  toLightDir = SafeNormalize(toLight, vec3(0.0, 1.0, 0.0));\n"
         "        float r          = max(u_SpotLights[i].Range, 0.001);\n"
+        "        float distSquared = dot(toLight, toLight);\n"
+        "        if (distSquared >= r * r) continue;\n"
+        "        float dist       = sqrt(max(distSquared, 0.0));\n"
+        "        vec3  toLightDir = SafeNormalize(toLight, vec3(0.0, 1.0, 0.0));\n"
+        "        float cosTheta   = dot(SafeNormalize(-u_SpotLights[i].Direction, vec3(0.0, -1.0, 0.0)), toLightDir);\n"
+        "        if (cosTheta <= u_SpotLights[i].OuterCos) continue;\n"
         "        float normDist   = clamp(dist / r, 0.0, 1.0);\n"
         "        float window     = clamp(1.0 - normDist * normDist * normDist * normDist, 0.0, 1.0);\n"
         "        // Mesma compensação de alcance das point lights (ver acima).\n"
@@ -840,36 +869,48 @@ bool Shader::Create()
         "    vec3 diffuseIndirect = baseColor * (1.0 - metallic) / PI;\n"
         "    vec3 indirect = diffuseIndirect * (skyIrradiance * u_SkyLightIntensity * globalLightEnabled * shadowAmbientOcclusion +\n"
         "        localIndirectRadiance) * u_IndirectIntensity;\n"
+        "    vec3 reflectedEnvironmentDir = reflect(-viewDir, normal);\n"
+        "    float reflectedSky = smoothstep(-0.28, 0.62, reflectedEnvironmentDir.y);\n"
+        "    vec3 environmentColor = mix(vec3(0.055, 0.060, 0.068),\n"
+        "        max(u_AmbientColorNew, vec3(0.035)) * 1.35, reflectedSky);\n"
+        "    float environmentGloss = (1.0 - roughness * 0.78) * u_SkyLightIntensity *\n"
+        "        u_IndirectIntensity * globalLightEnabled * shadowAmbientOcclusion;\n"
         "    vec3 environmentSpecular = FresnelSchlick(max(dot(normal, viewDir), 0.0), F0) *\n"
-        "        skyIrradiance * roughness * u_SkyLightIntensity * u_IndirectIntensity * globalLightEnabled * shadowAmbientOcclusion;\n"
+        "        environmentColor * environmentGloss;\n"
         "    vec3 finalColor = direct + ambient + localDirectContrib + indirect +\n"
         "        environmentSpecular + emission;\n"
         "\n"
         "    // ---- Mirror reflection (suporta UltraPerformance ate Ultra) ----\n"
         "    if (u_MirrorMode == 1 && u_MirrorEnabled != 0)\n"
         "    {\n"
-        "        vec2 screenUV = gl_FragCoord.xy / max(u_ViewportSize, vec2(1.0, 1.0));\n"
-        "        vec2 mirrorUV = vec2(1.0 - screenUV.x, screenUV.y);\n"
-        "        vec3 mirrorSample = vec3(0.0);\n"
-        "        if (u_MirrorBlur > 0.002)\n"
+        "        vec4 reflectedClip = u_MirrorViewProjection * vec4(WorldPos, 1.0);\n"
+        "        vec2 mirrorUV = reflectedClip.xy / max(abs(reflectedClip.w), 0.00001) * 0.5 + 0.5;\n"
+        "        vec3 mirrorSample;\n"
+        "        bool reflectionVisible = reflectedClip.w > 0.0 &&\n"
+        "            reflectedClip.z >= -reflectedClip.w && reflectedClip.z <= reflectedClip.w &&\n"
+        "            all(greaterThanEqual(mirrorUV, vec2(0.0))) &&\n"
+        "            all(lessThanEqual(mirrorUV, vec2(1.0)));\n"
+        "        if (reflectionVisible)\n"
         "        {\n"
-        "            float blurAmt = u_MirrorBlur * 0.02;\n"
-        "            for (int p = 0; p < 16; ++p)\n"
+        "            vec2 blurStep = vec2(u_MirrorBlur * 0.0035);\n"
+        "            mirrorSample = texture(u_MirrorTexture, mirrorUV).rgb;\n"
+        "            if (u_MirrorBlur > 0.002)\n"
         "            {\n"
-        "                vec2 uvOffset = poissonDisk[p] * blurAmt;\n"
-        "                mirrorSample += texture(u_MirrorTexture, clamp(mirrorUV + uvOffset, 0.001, 0.999)).rgb;\n"
+        "                mirrorSample = mirrorSample * 0.40 +\n"
+        "                    (texture(u_MirrorTexture, mirrorUV + vec2(blurStep.x, 0.0)).rgb +\n"
+        "                    texture(u_MirrorTexture, mirrorUV - vec2(blurStep.x, 0.0)).rgb +\n"
+        "                    texture(u_MirrorTexture, mirrorUV + vec2(0.0, blurStep.y)).rgb +\n"
+        "                    texture(u_MirrorTexture, mirrorUV - vec2(0.0, blurStep.y)).rgb) * 0.15;\n"
         "            }\n"
-        "            mirrorSample *= (1.0 / 16.0);\n"
         "        }\n"
         "        else\n"
         "        {\n"
-        "            mirrorSample = texture(u_MirrorTexture, clamp(mirrorUV, 0.001, 0.999)).rgb;\n"
+        "            float reflectedHemi = clamp(reflect(-viewDir, normal).y * 0.5 + 0.5, 0.0, 1.0);\n"
+        "            mirrorSample = mix(vec3(0.12, 0.14, 0.17), max(u_AmbientColorNew, vec3(0.12)), reflectedHemi);\n"
         "        }\n"
-        "        vec3 silverTint = mix(vec3(0.92, 0.95, 0.98), baseColor, 0.35);\n"
-        "        vec3 mirrorTint = mirrorSample * silverTint;\n"
-        "        float mirrorFresnel = clamp(0.35 + 0.65 * pow(1.0 - max(dot(normal, viewDir), 0.0), 3.0), 0.0, 1.0);\n"
+        "        float mirrorFresnel = mix(0.92, 1.0, pow(1.0 - max(dot(normal, viewDir), 0.0), 3.0));\n"
         "        float mirrorAlpha = clamp(u_MirrorIntensity, 0.0, 1.0) * mirrorFresnel;\n"
-        "        finalColor = mix(finalColor, mirrorTint, mirrorAlpha);\n"
+        "        finalColor = mix(finalColor, mirrorSample, mirrorAlpha);\n"
         "    }\n"
         "    else if (u_MirrorMode == 2)\n"
         "    {\n"
@@ -1027,6 +1068,8 @@ bool Shader::Create()
     m_LocRoughness        = glGetUniformLocation(m_ProgramID, "u_Roughness");
     m_LocSpecular         = glGetUniformLocation(m_ProgramID, "u_Specular");
     m_LocEmissionStrength = glGetUniformLocation(m_ProgramID, "u_EmissionStrength");
+    m_LocMaterialType = glGetUniformLocation(m_ProgramID, "u_MaterialType");
+    m_LocHasDiffuseTexture = glGetUniformLocation(m_ProgramID, "u_HasDiffuseTexture");
 
     // Local Light uniforms
     m_LocLocalLightEnabled = glGetUniformLocation(m_ProgramID, "u_LocalLightEnabled");
@@ -1182,6 +1225,10 @@ bool Shader::Create()
     m_LocMirrorIntensity = glGetUniformLocation(m_ProgramID, "u_MirrorIntensity");
     m_LocMirrorBlur      = glGetUniformLocation(m_ProgramID, "u_MirrorBlur");
     m_LocMirrorMode      = glGetUniformLocation(m_ProgramID, "u_MirrorMode");
+    m_LocMirrorViewProjection = glGetUniformLocation(m_ProgramID, "u_MirrorViewProjection");
+    m_LocReflectionClipEnabled = glGetUniformLocation(m_ProgramID, "u_ReflectionClipEnabled");
+    m_LocReflectionClipPlane = glGetUniformLocation(m_ProgramID, "u_ReflectionClipPlane");
+    m_LocReflectionDoubleSided = glGetUniformLocation(m_ProgramID, "u_ReflectionDoubleSided");
     if (m_LocMirrorMode >= 0) glUniform1i(m_LocMirrorMode, 0);
     if (m_LocToneMapping >= 0) glUniform1i(m_LocToneMapping, 2);
     if (m_LocTemperature >= 0) glUniform1f(m_LocTemperature, 0.0f);
@@ -1815,6 +1862,14 @@ void Shader::SetMaterialProperties(
         glUniform1f(m_LocEmissionStrength, emissionStrength);
 }
 
+void Shader::SetMaterialAppearance(int materialType, bool hasDiffuseTexture)
+{
+    if (m_LocMaterialType >= 0)
+        glUniform1i(m_LocMaterialType, materialType);
+    if (m_LocHasDiffuseTexture >= 0)
+        glUniform1i(m_LocHasDiffuseTexture, hasDiffuseTexture ? 1 : 0);
+}
+
 void Shader::SetLocalLightEnabled(bool enabled)
 {
     if (m_LocLocalLightEnabled >= 0)
@@ -1911,6 +1966,26 @@ void Shader::SetMirrorMode(int mode)
 {
     if (m_LocMirrorMode >= 0)
         glUniform1i(m_LocMirrorMode, mode);
+}
+
+void Shader::SetMirrorViewProjection(const glm::mat4& viewProjection)
+{
+    if (m_LocMirrorViewProjection >= 0)
+        glUniformMatrix4fv(m_LocMirrorViewProjection, 1, GL_FALSE, &viewProjection[0][0]);
+}
+
+void Shader::SetReflectionClipPlane(bool enabled, const glm::vec4& plane)
+{
+    if (m_LocReflectionClipEnabled >= 0)
+        glUniform1i(m_LocReflectionClipEnabled, enabled ? 1 : 0);
+    if (m_LocReflectionClipPlane >= 0)
+        glUniform4fv(m_LocReflectionClipPlane, 1, &plane[0]);
+}
+
+void Shader::SetReflectionDoubleSided(bool enabled)
+{
+    if (m_LocReflectionDoubleSided >= 0)
+        glUniform1i(m_LocReflectionDoubleSided, enabled ? 1 : 0);
 }
 
 void Shader::SetPointLightCount(int count)

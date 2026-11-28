@@ -91,6 +91,9 @@ Localization::Localization()
     // 2) Lê configuração salva (idioma escolhido pelo usuário)
     Load();
 
+    // English is the default and the fallback for incomplete locale catalogs.
+    LoadLangFile("en");
+
     // 3) Carrega arquivo do idioma ativo (se não for PT)
     const EditorLanguage resolved = GetResolvedLanguage();
     const std::string code = LangCodeFromEnum(resolved);
@@ -133,7 +136,7 @@ EditorLanguage Localization::DetectSystemLanguage()
     if (primary == LANG_SPANISH)    return EditorLanguage::Spanish;
     return EditorLanguage::English;
 #else
-    return EditorLanguage::Portuguese;
+    return EditorLanguage::English;
 #endif
 }
 
@@ -185,12 +188,12 @@ const char* Localization::T(const char* key) const
             return it->second.c_str();
     }
 
-    // Fallback para PT
-    auto ptIt = m_Tables.find("pt");
-    if (ptIt != m_Tables.end())
+    // Fall back to English so missing entries do not unexpectedly appear in PT.
+    auto enIt = m_Tables.find("en");
+    if (enIt != m_Tables.end())
     {
-        auto it = ptIt->second.find(key);
-        if (it != ptIt->second.end())
+        auto it = enIt->second.find(key);
+        if (it != enIt->second.end())
             return it->second.c_str();
     }
 
@@ -234,6 +237,19 @@ bool Localization::LoadLangFile(const std::string& langCode)
             if (it.value().is_string())
                 table[it.key()] = it.value().get<std::string>();
         }
+        if (langCode == "en")
+        {
+            const auto pt = m_Tables.find("pt");
+            if (pt != m_Tables.end())
+            {
+                for (const auto& entry : pt->second)
+                {
+                    const auto translated = table.find(entry.first);
+                    if (translated != table.end())
+                        m_EnglishUiTranslations.emplace(entry.second, translated->second);
+                }
+            }
+        }
         if (!table.empty())
         {
             std::lock_guard<std::mutex> lk(m_GenMutex);
@@ -263,7 +279,7 @@ void Localization::GenerateLangFileAsync(const std::string& langCode)
 
     {
         std::lock_guard<std::mutex> lk(m_GenMutex);
-        m_GenStatus = "Gerando traducao para " + langCode + "...";
+        m_GenStatus = "Generating translation for " + langCode + "...";
     }
 
     if (m_GenThread.joinable()) m_GenThread.join();
@@ -280,7 +296,7 @@ void Localization::GenerateLangFileWorker(const std::string& langCode)
     if (ptIt == m_Tables.end())
     {
         std::lock_guard<std::mutex> lk(m_GenMutex);
-        m_GenStatus = "Erro: pt.json nao carregado.";
+        m_GenStatus = "Error: pt.json was not loaded.";
         return;
     }
 
@@ -306,7 +322,7 @@ void Localization::GenerateLangFileWorker(const std::string& langCode)
 
         {
             std::lock_guard<std::mutex> lk(m_GenMutex);
-            m_GenStatus = "Traduzindo " + langCode + ": " +
+            m_GenStatus = "Translating " + langCode + ": " +
                           std::to_string(i) + "/" + std::to_string(sources.size()) + " strings...";
         }
 
@@ -314,7 +330,7 @@ void Localization::GenerateLangFileWorker(const std::string& langCode)
         if (!ok || translated.size() != srcBatch.size())
         {
             std::lock_guard<std::mutex> lk(m_GenMutex);
-            m_GenStatus = "Erro na traducao para " + langCode + ": " + error;
+            m_GenStatus = "Translation error for " + langCode + ": " + error;
             return;
         }
 
@@ -335,7 +351,7 @@ void Localization::GenerateLangFileWorker(const std::string& langCode)
         if (!out.is_open())
         {
             std::lock_guard<std::mutex> lk(m_GenMutex);
-            m_GenStatus = "Erro: nao foi possivel salvar " + outPath;
+            m_GenStatus = "Error: could not save " + outPath;
             return;
         }
         out << j.dump(2) << '\n';
@@ -343,7 +359,7 @@ void Localization::GenerateLangFileWorker(const std::string& langCode)
     catch (const std::exception& e)
     {
         std::lock_guard<std::mutex> lk(m_GenMutex);
-        m_GenStatus = std::string("Erro ao salvar: ") + e.what();
+        m_GenStatus = std::string("Save error: ") + e.what();
         return;
     }
 
@@ -352,7 +368,7 @@ void Localization::GenerateLangFileWorker(const std::string& langCode)
 
     {
         std::lock_guard<std::mutex> lk(m_GenMutex);
-        m_GenStatus = "Traducao para " + langCode + " concluida!";
+        m_GenStatus = "Translation for " + langCode + " completed.";
     }
 }
 
@@ -376,11 +392,27 @@ const char* Localization::TranslateUI(const char* sourceText) const
     const std::string cacheKey = target + "\n" + visible;
     {
         std::lock_guard<std::mutex> lock(m_TranslationMutex);
+        if (target == "en")
+        {
+            const auto catalog = m_EnglishUiTranslations.find(visible);
+            if (catalog != m_EnglishUiTranslations.end())
+            {
+                auto resolved = m_ResolvedUiTranslations.find(fullText);
+                if (resolved == m_ResolvedUiTranslations.end())
+                    resolved = m_ResolvedUiTranslations.emplace(fullText, catalog->second + suffix).first;
+                return resolved->second.c_str();
+            }
+        }
         if (!m_AutoTranslationEnabled)
             return sourceText;
         auto cached = m_AutoTranslations.find(cacheKey);
         if (cached != m_AutoTranslations.end())
-            return cached->second.c_str();
+        {
+            auto resolved = m_ResolvedUiTranslations.find(fullText);
+            if (resolved == m_ResolvedUiTranslations.end())
+                resolved = m_ResolvedUiTranslations.emplace(fullText, cached->second + suffix).first;
+            return resolved->second.c_str();
+        }
         m_KnownUiStrings.insert(visible);
         QueueTranslation(visible, target);
     }
@@ -410,12 +442,12 @@ std::string Localization::GetAutoTranslationStatus() const
 {
     std::lock_guard<std::mutex> lock(m_TranslationMutex);
     if (!m_AutoTranslationEnabled)
-        return "A traducao automatica da interface esta desativada.";
+        return "Automatic UI translation is disabled.";
     if (!m_TranslationError.empty())
-        return "Servico de traducao indisponivel; exibindo texto original.";
+        return "Translation service unavailable; showing the original text.";
     if (!m_TranslationQueue.empty() || !m_PendingTranslations.empty())
-        return "Traduzindo textos da interface em segundo plano...";
-    return "Apenas textos fixos da interface sao enviados ao tradutor.";
+        return "Translating UI text in the background...";
+    return "Only fixed UI text is sent to the translation service.";
 }
 
 void Localization::RetryAutoTranslation()
@@ -461,8 +493,11 @@ void Localization::Load()
                 else if (line.find("\"auto\"") != std::string::npos ||
                          line.find("\"AUTO\"") != std::string::npos)
                     m_Language = EditorLanguage::Auto;
-                else
+                else if (line.find("\"pt\"") != std::string::npos ||
+                         line.find("\"PT\"") != std::string::npos)
                     m_Language = EditorLanguage::Portuguese;
+                else
+                    m_Language = EditorLanguage::English;
             }
             if (line.find("\"autoTranslateUI\"") != std::string::npos)
             {
