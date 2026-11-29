@@ -1,0 +1,53 @@
+name: Bug report
+description: Report a Marae Engine problem to the maintainer.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Bug reports are public. Do not include passwords, API keys, private project files, or other sensitive information.
+        Screenshots or a short recording are welcome when they help show the problem. You can attach them after opening the issue.
+  - type: input
+    id: version
+    attributes:
+      label: Marae Engine version
+      description: The release/build number, if known.
+      placeholder: "For example: Windows x64 preview 2026.11.28"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system and relevant hardware
+      description: Include OS version and, if relevant, CPU, GPU, or renderer (OpenGL/Vulkan).
+      placeholder: "For example: Windows 11, Intel UHD Graphics, OpenGL"
+    validations:
+      required: false
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: What did you click or do before the problem appeared?
+      placeholder: |
+        1. Open...
+        2. Select...
+        3. Click...
+    validations:
+      required: true
+  - type: textarea
+    id: expected-actual
+    attributes:
+      label: What happened, and what did you expect?
+      description: Add any useful context. Paste the relevant error or debug output if available.
+      placeholder: Describe the actual result and the expected result.
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshot or recording (optional)
+      description: Attach an image or short video if it helps explain the issue. A screenshot is not required when it would not add useful context.
+      placeholder: Add a brief note about what the image or recording shows, if needed.
+    validations:
+      required: false
