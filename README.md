@@ -31,8 +31,8 @@ The source includes an opt-in local MCP server for AI clients. It runs over `std
 
 Marae is a Windows-first, C++ game-engine project with 2D and 3D editor workflows, C# scripting, scene and hierarchy editing, physics, lighting, materials, animation, UI, audio, and local asset management. The project is under active development, and feature completeness varies by subsystem. OpenGL is the established renderer; Vulkan remains experimental and may fall back according to hardware and driver compatibility.
 
-## License and brand
+## Source license and brand
 
-Original Marae Engine source code is licensed under the MIT License in LICENSE, except where a file or directory states otherwise. Third-party components retain their own licenses. The Marae name, logos, and other brand assets are not licensed by the MIT grant.
+New source distributions are available under the custom personal-use license in LICENSE. You may modify the code for personal, non-commercial use and share source copies publicly at no charge. Derivatives must use a distinct identity and may not use Marae Engine branding or imply association. Games made with an official, unmodified release may be published and sold, subject to third-party licenses. Earlier copies distributed under MIT remain under their original MIT grant. Third-party components retain their own licenses; see THIRD_PARTY_NOTICES.md. This is source-available under a custom license, not an OSI-approved open-source license.
 
 Project website: [Marae Engine](https://pietromenezes56-boop.github.io/marae-engine/)

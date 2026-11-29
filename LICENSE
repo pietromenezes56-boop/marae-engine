@@ -1,21 +1,72 @@
-MIT License
+Marae Engine Personal-Use Source License v1.0
 
 Copyright (c) 2026 Marae Engine
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+Effective date: 2026-11-29
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+IMPORTANT: This license applies only to source copies first distributed under
+this license on or after the effective date. It does not revoke or change any
+license previously granted for an earlier copy. In particular, copies and
+versions previously distributed under the MIT License remain governed by that
+MIT License.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+1. Permission for personal use
+
+For source code in a copy governed by this license, the copyright holder grants
+you a worldwide, non-exclusive, royalty-free permission to download, run, study,
+and modify the source code for your own personal, non-commercial use. You may
+publish and share original or modified source copies at no charge, provided
+that you include this license and the required copyright notices.
+
+"Personal, non-commercial use" means use by an individual for private,
+educational, hobby, or other non-commercial purposes. It does not include
+selling, licensing, hosting as a paid service, or otherwise commercially
+exploiting the engine, editor, or a source-code derivative.
+
+2. Names, marks, and affiliation
+
+This license does not grant permission to use the Marae Engine name, logos,
+marks, visual identity, product names, or other branding to identify, promote,
+package, or distribute a modified or independently maintained version. A
+modified version must use a distinct name and remove Marae branding from its
+interface, source code (including namespaces, identifiers, and comments),
+filenames, package identifiers, project metadata, source presentation, and
+promotional material.
+You must not suggest that a modified version is official, sponsored by, or
+associated with Marae Engine.
+
+The name "Marae Engine" and the copyright notice may be retained only where
+needed inside this license and historical notices to identify the original
+copyright holder and the source of the licensed code. This narrow attribution
+is not permission to brand a fork or derivative.
+
+3. Games made with the official engine
+
+This source license does not claim ownership of your games or original project
+content. You may publish and sell games made with an official, unmodified
+Marae Engine release, including the runtime files required to run those games,
+subject to the separate licenses and notices for bundled components. This
+permission does not authorize commercial distribution of the engine source,
+editor, or a modified engine derivative.
+
+4. Third-party components
+
+Third-party libraries, assets, and other components are not relicensed by this
+license. Their original licenses control, and this license does not reduce any
+rights those licenses grant. Preserve and comply with all notices and
+conditions required for those components.
+
+5. Conditions and limitations
+
+You may not impose terms on copies of the covered Marae Engine source or its
+engine-code derivatives that grant commercial-use rights beyond this license.
+You may not remove this license or the required copyright notices from shared
+source copies. Rights not expressly granted here are reserved by the copyright
+holder, subject always to applicable third-party licenses and non-waivable law.
+
+6. Warranty
+
+The source is provided "AS IS", without warranty of any kind, express or
+implied, to the fullest extent permitted by applicable law. Nothing in this
+license excludes or limits a right or responsibility that applicable law does
+not allow to be excluded or limited.

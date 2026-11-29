@@ -1,5 +1,7 @@
 # MARAE ENGINE — TERMS OF USE, LICENSE, AND PRIVACY NOTICE
 
+> Historical archive only. This version accompanied the earlier MIT-licensed source distribution. It remains relevant to copies distributed under that version and is not retroactively replaced. For current distributions, see [TERMS_OF_USE.md](TERMS_OF_USE.md) and [LICENSE](LICENSE).
+
 **Version 1.4**
 **Updated:** November 28, 2026
 **Contact:** maraeengine@gmail.com

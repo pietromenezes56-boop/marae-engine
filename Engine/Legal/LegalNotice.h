@@ -9,10 +9,10 @@ public:
     // Renderiza o painel de Termos de Uso e Direitos Comerciais embutido (ex: no Project Hub)
     static void DrawPanel();
 
-    // Cria/atualiza os arquivos markdown na raiz do projeto
+    // Keeps the informational notice available without locking or rewriting files.
     static void EnsureLegalFilesExist();
 
-    // Verifica se os arquivos externos correspondem à versão oficial.
+    // Legacy availability check; no integrity gate is applied.
     static bool IsIntegrityValid();
 
 };

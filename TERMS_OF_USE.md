@@ -1,70 +1,69 @@
-# MARAE ENGINE — TERMS OF USE, LICENSE, AND PRIVACY NOTICE
+# MARAE ENGINE — TERMS OF USE, SOURCE LICENSE, AND PRIVACY NOTICE
 
-**Version 1.4**
-**Updated:** November 28, 2026
+**Version 1.5**
+**Effective:** November 29, 2026
 **Contact:** maraeengine@gmail.com
 
-This document explains the Marae Engine source license, user projects, third-party components, and privacy-related behavior. It is available from the editor's **Help** menu. Reading or accepting a startup dialog is not required to open or use the editor; Marae Engine does not record a click-through acceptance for this document. Consent that may be required for a particular optional online feature is handled separately by that feature.
+This notice explains the current source license, game-project rights, third-party components, and privacy behavior. It is informational and available from the editor's Help menu. The editor does not require a startup click-through acceptance to run. Consent required by an optional online feature is handled by that feature.
 
-## 1. What these terms cover
+## 1. Scope and effective date
 
-These terms describe the Marae Engine editor, runtime, documentation, and project workflow. They are supplementary to the license file distributed with the source code. If this document conflicts with a license covering a particular source file, library, runtime, asset, or other component, the applicable component license controls that component.
+The current source terms are in `LICENSE`. They apply to copies first distributed under the personal-use source license on or after November 29, 2026. They do not retroactively revoke or alter a license already granted for an earlier copy. In particular, source copies and versions previously distributed under the MIT License remain governed by that MIT License.
 
-## 2. Marae Engine source license
+If a source file, library, runtime component, asset, or other item carries a separate license, that license controls that item. Third-party terms are not replaced by this notice.
 
-The Marae Engine source repository is distributed under the **MIT License**, as stated in its `LICENSE` file. For files covered by that license, recipients may use, copy, modify, merge, publish, distribute, sublicense, and sell copies, subject to retaining the copyright and permission notice in copies or substantial portions of the software.
+## 2. Source use and sharing
 
-Nothing in these supplementary terms prohibits, limits, or revokes permissions granted by the MIT License. This includes the rights to publish or distribute original or modified copies of MIT-licensed source code. The MIT License does not itself grant rights to Marae Engine names, logos, or trademarks, nor does it change licenses for files that carry separate terms.
+The current Marae Engine source is available under a custom personal-use license; it is not an OSI-approved open-source license. You may use, study, and modify covered source for personal, non-commercial purposes. You may publish or share original or modified source copies at no charge, provided you retain the required license and copyright notices.
 
-## 3. Projects and creator ownership
+Commercial exploitation of the covered engine, editor, or a modified engine derivative is not granted. A public source repository may be used to share a non-commercial personal fork, but that fork must have a distinct identity and comply with the no-branding conditions in `LICENSE`.
 
-You retain the rights you hold in original games, scripts, scenes, models, textures, audio, and other material you create. Marae Engine does not acquire ownership of your projects merely because you create or open them with the editor. You are responsible for obtaining rights to third-party content included in a project.
+## 3. Projects and games
 
-You may create, publish, and sell games made with Marae Engine. Marae Engine does not charge royalties on your game revenue. This does not cover fees or obligations imposed by stores, payment processors, third-party services, or applicable law.
+You retain the rights you hold in original games, scripts, scenes, models, textures, audio, and other material you create. Marae Engine does not acquire ownership of your project merely because you create or open it with the editor. You are responsible for obtaining rights to third-party content included in a project.
 
-## 4. Game builds and runtime components
+You may publish and sell games made with an official, unmodified Marae Engine release. No Marae Engine royalty is charged on your game revenue. You may distribute the runtime files required for such a game when the applicable component licenses permit it. Store fees, payment services, third-party services, taxes, and legal obligations remain separate. This game-distribution permission does not grant commercial rights to the engine source, editor, or a modified engine derivative.
 
-You may distribute executable games and the runtime files needed to run them when the applicable licenses permit it. Some runtime libraries or bundled components may require retaining notices, supplying license texts, or meeting other redistribution conditions. Check the license accompanying each component and include required notices with your distribution. These terms do not override those obligations.
+## 4. Name and brand
+
+The source license does not grant branding rights. A fork or modified engine must not use the Marae Engine name, logos, marks, product identity, or other brand assets in its interface, source code (including namespaces, identifiers, and comments), filenames, package identifiers, project metadata, or promotion, and must not imply affiliation, sponsorship, or endorsement. The limited retention of the original copyright holder's name inside the license and historical notices is only for attribution and does not permit branding a derivative.
+
+Factual references in reviews, compatibility statements, or historical discussion must not imply that an independent product is official or affiliated.
 
 ## 5. Third-party software and content
 
-Marae Engine includes or may use software and materials from third parties, including libraries and tools. Those components remain under their own licenses. The MIT License for Marae Engine source does not relicense third-party components, and these terms do not impose Marae Engine restrictions on rights granted by a third-party license. When redistributing a component, follow its license and preserve required notices.
+Marae Engine includes or may use software and materials from third parties. Those components remain under their own licenses. Follow each component's redistribution conditions and preserve any required notices. Nothing here narrows rights granted directly by a third-party license.
 
-## 6. Name and brand
+## 6. Privacy and connected features
 
-The MIT License covers copyright permissions for licensed code; it does not grant trademark rights. You may accurately identify Marae Engine as the tool used to create a project and may publish reviews, tutorials, demonstrations, and screenshots. Do not imply that an independent product, fork, or service is an official Marae Engine release or is sponsored or endorsed by Marae Engine unless authorized.
+Projects are handled locally unless you use a feature that exchanges data with an external service. Examples can include an AI provider, online translation provider, or another integration you configure. The data sent depends on the feature and the content you submit or select. The external provider's terms and privacy policy also apply.
 
-## 7. Privacy and connected features
+Review the provider and payload before using a connected feature. Do not send passwords, API keys, confidential material, or personal data unless you intend to share it with that provider and have the necessary authorization. Consult the provider's policy for its retention and handling practices.
 
-Projects are handled locally by the editor unless you use a feature that sends or receives data through an external service. Examples can include an AI provider, online translation provider, or another integration configured by you. The data sent depends on the feature and the content you submit or select. The external provider's terms and privacy policy also apply to its processing.
+## 7. Your responsibilities
 
-Review the provider and payload before using a connected feature. Do not send passwords, API keys, confidential material, or personal data unless you intend to share it with that provider and have the necessary authorization. Optional online features should be disabled or left unused when you do not want their requests to be sent.
+You are responsible for your projects, backups, scripts, imported assets, and compliance with the licenses and laws that apply to them. Keep copies of important project files and review third-party license requirements before publishing a build.
 
-Marae Engine does not obtain ownership of your project by processing it locally. This notice does not claim that third-party providers retain no data; consult each provider's policy for its retention and handling practices.
+## 8. Warranty and liability
 
-## 8. Your responsibilities
+The warranty terms for covered source code are stated in `LICENSE`. Other components may carry separate terms. Nothing in this notice excludes or limits a right or responsibility that applicable law does not allow to be excluded or limited.
 
-You are responsible for your projects, backups, scripts, imported assets, and compliance with the licenses and laws that apply to them. You must not use the engine to violate another person's rights or to carry out unlawful activity. Keep copies of important project files and review third-party license requirements before publishing a build.
+## 9. Updates and history
 
-## 9. Warranty and liability
+This notice may be updated to reflect product or legal changes. No update retroactively removes permissions already granted under a prior license. `TERMS_OF_USE_v1.4.md` is retained as a historical record of the terms accompanying earlier MIT-licensed copies; it does not replace the current `LICENSE` for new distributions.
 
-The MIT License provides the warranty and liability terms for source code it covers. The editor and other components may also be subject to their own license terms. Nothing in this notice excludes or limits a right or responsibility that applicable law does not allow to be excluded or limited.
-
-## 10. Updates
-
-Marae Engine may update this notice to reflect product or legal changes. A new notice does not retroactively remove permissions already granted under the MIT License for copies received under that license. The current version is available in the editor's **Help** menu and with the source distribution.
-
-## 11. Applicable law and contact
+## 10. Applicable law and contact
 
 Applicable mandatory law governs questions not resolved by the relevant software license. For questions about Marae Engine, licensing, or privacy, contact **maraeengine@gmail.com**. This notice is general product information and is not a substitute for advice from a qualified legal professional.
 
 ## Version history
 
-Version 1.4 removes mandatory startup acceptance, aligns the supplementary terms with the repository's MIT License, and clarifies third-party and runtime redistribution requirements.
+- **1.5 — November 29, 2026:** Introduces personal, non-commercial terms for newly distributed engine source; permits free sharing of source copies; prohibits branding or implying association for derivatives; preserves commercial game distribution using official unmodified releases; clarifies third-party licenses and prior MIT grants.
+- **1.4 — November 28, 2026:** Historical notice aligned with the MIT-licensed source distribution at that time and clarified project, runtime, and third-party terms.
 
 ## References
 
-- [Marae Engine source license — MIT License](LICENSE)
-- [Open Source Initiative: The MIT License](https://opensource.org/license/mit/)
+- [Current source license](LICENSE)
+- [Third-party notices](THIRD_PARTY_NOTICES.md)
 - [Brazilian Software Law, Law No. 9,609/1998](https://www.planalto.gov.br/ccivil_03/leis/l9609.htm)
 - [Brazilian Copyright Law, Law No. 9,610/1998](https://www.planalto.gov.br/ccivil_03/leis/l9610.htm)

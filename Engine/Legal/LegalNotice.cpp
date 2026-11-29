@@ -21,48 +21,6 @@ static void OpenUrl(const char* url);
 
 namespace
 {
-    // Fingerprint estável, usado para detectar alterações acidentais ou não
-    // autorizadas no documento oficial distribuído com a engine.
-    std::string FileFingerprint(const fs::path& path)
-    {
-        std::ifstream file(path, std::ios::binary);
-        if (!file.is_open()) return {};
-
-        uint64_t hash = 1469598103934665603ULL;
-        char byte = 0;
-        while (file.get(byte))
-        {
-            hash ^= static_cast<unsigned char>(byte);
-            hash *= 1099511628211ULL;
-        }
-
-        std::ostringstream result;
-        result << std::hex << std::uppercase << std::setfill('0')
-               << std::setw(16) << hash;
-        return result.str();
-    }
-
-    void MakeReadOnly(const fs::path& path)
-    {
-        std::error_code error;
-        fs::permissions(path,
-            fs::perms::owner_read | fs::perms::group_read | fs::perms::others_read,
-            fs::perm_options::replace, error);
-
-#ifdef _WIN32
-        // O atributo do Windows complementa as permissões portáveis acima.
-        SetFileAttributesA(path.string().c_str(), FILE_ATTRIBUTE_READONLY);
-#endif
-    }
-
-    bool IsOfficialFile(const fs::path& path, const char* expectedFingerprint)
-    {
-        return fs::exists(path) && FileFingerprint(path) == expectedFingerprint;
-    }
-
-    constexpr const char* kLegalVersion = "1.4";
-    constexpr const char* kOfficialFingerprint = "6730E1845767ADB9";
-
     fs::path FindLegalDocumentPath()
     {
         std::vector<fs::path> starts;
@@ -80,12 +38,12 @@ namespace
             fs::path candidate = start;
             for (int level = 0; level < 8; ++level)
             {
-                const fs::path projectCopy = candidate / "MaraeEngine" / "TERMS_OF_USE_v1.4.md";
-                if (IsOfficialFile(projectCopy, kOfficialFingerprint))
+                const fs::path projectCopy = candidate / "MaraeEngine" / "TERMS_OF_USE.md";
+                if (fs::exists(projectCopy))
                     return projectCopy;
 
-                const fs::path officialCopy = candidate / "TERMS_OF_USE_v1.4.md";
-                if (IsOfficialFile(officialCopy, kOfficialFingerprint))
+                const fs::path officialCopy = candidate / "TERMS_OF_USE.md";
+                if (fs::exists(officialCopy))
                     return officialCopy;
 
                 if (candidate == candidate.parent_path())
@@ -94,7 +52,7 @@ namespace
             }
         }
 
-        return fs::current_path() / "TERMS_OF_USE_v1.4.md";
+        return fs::current_path() / "TERMS_OF_USE.md";
     }
     fs::path CopyTermsToExternalFile()
     {
@@ -102,7 +60,7 @@ namespace
         const fs::path directory = fs::path(ProjectManager::GetUserDocumentsPath()) / "MaraeEngine";
         std::error_code error;
         fs::create_directories(directory, error);
-        const fs::path target = directory / "TERMS_OF_USE_v1.4_COPY.md";
+        const fs::path target = directory / "TERMS_OF_USE_v1.5_COPY.md";
         std::ifstream input(source, std::ios::binary);
         std::ofstream output(target, std::ios::binary | std::ios::trunc);
         if (!input.is_open() || !output.is_open()) return {};
@@ -201,7 +159,6 @@ namespace
 
     bool RenderConsolidatedDocument(float reservedBottom = 0.0f)
     {
-        const bool integrityValid = LegalNotice::IsIntegrityValid();
         std::ifstream file(FindLegalDocumentPath());
         std::ostringstream content;
         if (file.is_open())
@@ -211,17 +168,9 @@ namespace
 
         ImGui::BeginChild("##ConsolidatedTermsDocument", ImVec2(0.0f, reservedBottom), true,
             ImGuiWindowFlags_HorizontalScrollbar);
-        if (!integrityValid)
-        {
-            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.35f, 0.25f, 1.0f));
-            ImGui::TextWrapped(UI("The terms document does not match this build. It remains available for reference; application use is not blocked."));
-            ImGui::PopStyleColor();
-            ImGui::Separator();
-        }
         RenderLegalMarkdown(content.str());
-        const bool reachedEnd = integrityValid &&
-            (ImGui::GetScrollMaxY() <= 1.0f ||
-             ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 2.0f);
+        const bool reachedEnd = ImGui::GetScrollMaxY() <= 1.0f ||
+            ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 2.0f;
         ImGui::EndChild();
         return reachedEnd;
     }
@@ -237,15 +186,12 @@ static void OpenUrl(const char* url)
 
 void LegalNotice::EnsureLegalFilesExist()
 {
-    // A privacidade integra o documento consolidado; não é criado um segundo
-    // arquivo legal separado. O documento oficial deve ser distribuído
-    // junto com a engine e nunca é recriado com conteúdo antigo.
-    MakeReadOnly(FindLegalDocumentPath());
+    // The notice is informational. Do not fingerprint, lock, or rewrite it.
 }
 
 bool LegalNotice::IsIntegrityValid()
 {
-    return IsOfficialFile(FindLegalDocumentPath(), kOfficialFingerprint);
+    return fs::exists(FindLegalDocumentPath());
 }
 
 void LegalNotice::DrawModal(bool* p_open)
@@ -261,26 +207,15 @@ void LegalNotice::DrawModal(bool* p_open)
     if (ImGui::Begin(isPT ? "Marae Engine — Termos de Uso, Licença & Contato" : "Marae Engine — Terms of Service, License & Contact", p_open,
         ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings))
     {
-        // Os documentos são exibidos pela própria engine e não podem ser
-        // abertos por este painel em um editor externo.
         ImGui::TextDisabled("%s", isPT
-            ? "Documentos oficiais protegidos contra edição não autorizada"
-            : "Official documents protected against unauthorized editing");
+            ? "Licença e aviso de privacidade atuais"
+            : "Current license and privacy notice");
         ImGui::SameLine();
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.35f, 0.85f, 0.45f, 1.0f));
         ImGui::TextDisabled("%s", "0% Royalties • 100% Creator Ownership");
         ImGui::PopStyleColor();
         ImGui::SameLine();
         ImGui::TextDisabled("%s", "• maraeengine@gmail.com");
-
-        if (!LegalNotice::IsIntegrityValid())
-        {
-            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.35f, 0.25f, 1.0f));
-            ImGui::TextWrapped(UI("%s"), isPT
-                ? "Atenção: a cópia externa de um documento legal não corresponde à versão oficial. O conteúdo oficial exibido acima permanece protegido e embutido na Marae Engine."
-                : "Warning: an external legal document does not match the official version. The official content shown above remains protected and embedded in Marae Engine.");
-            ImGui::PopStyleColor();
-        }
 
         ImGui::Separator();
         ImGui::Spacing();
@@ -331,22 +266,12 @@ void LegalNotice::DrawPanel()
     ImGui::Separator();
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 8.0f);
 
-    // Estado de proteção — não há edição ou abertura externa por este painel.
     ImGui::SetCursorPosX(20.0f);
     ImGui::TextDisabled("%s", isPT
-        ? "Termos e privacidade: somente leitura / alteração oficial via atualização da engine"
-        : "Terms and privacy: read-only / official changes require an engine update");
+        ? "Licença e aviso de privacidade atuais"
+        : "Current license and privacy notice");
     ImGui::SameLine();
     ImGui::TextDisabled("%s", "0% Royalties • 100% Creator Ownership • maraeengine@gmail.com");
-
-    if (!LegalNotice::IsIntegrityValid())
-    {
-        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.35f, 0.25f, 1.0f));
-        ImGui::TextWrapped(UI("%s"), isPT
-            ? "Atenção: foi detectada uma alteração ou ausência em um arquivo legal externo. A versão oficial continua sendo exibida pela engine."
-            : "Warning: a change or missing external legal file was detected. The official version remains displayed by the engine.");
-        ImGui::PopStyleColor();
-    }
 
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 8.0f);
     ImGui::SetCursorPosX(20.0f);
