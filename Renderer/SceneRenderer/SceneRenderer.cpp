@@ -1922,10 +1922,6 @@ void SceneRenderer::Render(
                 const float clearOpacity[] = { 1.0f, 1.0f, 1.0f, 1.0f };
                 glClearBufferfv(GL_COLOR, 0, clearOpacity);
                 glClear(GL_DEPTH_BUFFER_BIT);
-                const bool faceIntersectsSpotCone = !source.IsSpot ||
-                    glm::dot(source.Direction, kPointShadowFaceDirections[face]) >= minSpotFaceDot;
-                if (!faceIntersectsSpotCone)
-                    continue;
                 shader.SetPointShadowLightSpaceMatrix(faceMatrices[face]);
 
                 FrustumPlanes faceFrustum;
