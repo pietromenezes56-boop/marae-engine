@@ -2,14 +2,14 @@
 
 Marae Engine is a Windows game engine project with an integrated editor, 2D and 3D workflows, C# scripting, scene tools, audio, physics, lighting, and asset management.
 
-This repository contains the source code and build dependencies. It does not include a ready-to-run installer or prebuilt editor. The project is under active development; expect incomplete features and compatibility changes.
+This repository contains the source code and build dependencies. It also provides two Windows x64 editor executables in the repository root: `MaraeEngine-Windows-x64-Console.exe` (with console output) and `MaraeEngine-Windows-x64.exe` (without a console window), plus the managed scripting API in `ScriptRuntime/`. These are direct editor builds, not an installer or a self-contained runtime bundle. The project remains under active development; expect incomplete features and compatibility changes.
 
 ## Build on Windows
 
-1. Install Visual Studio with the C++ desktop workload and the MSVC toolset selected by MaraeEngine.vcxproj.
-2. Install the .NET 8 SDK.
-3. Open MaraeEngine.slnx or build MaraeEngine.vcxproj for x64.
-4. Restore the C# scripting project when prompted by MSBuild.
+1. Install the Microsoft Visual C++ x64 Redistributable.
+2. Install the .NET 8 runtime to execute C# scripts. Install the .NET 8 SDK to compile or edit scripts.
+3. To build from source, install Visual Studio with the C++ desktop workload and the MSVC toolset selected by MaraeEngine.vcxproj.
+4. Open MaraeEngine.slnx or build MaraeEngine.vcxproj for x64, then build `MaraeEngine.Scripting/MaraeEngine.Scripting.csproj`; its outputs belong in the repository's `ScriptRuntime/` directory.
 
 The solution is currently configured for the v145 MSVC toolset. If that toolset is unavailable, install it or change the project to a toolset available on your machine.
 
@@ -21,7 +21,7 @@ User projects, scenes, settings, generated scripts, and build output are intenti
 
 ## Rendering status
 
-OpenGL is the established renderer. Vulkan support is experimental and may fall back to OpenGL based on the detected GPU and driver. This source snapshot does not claim full Vulkan parity or a packaged release build.
+OpenGL is the established renderer. Vulkan support is experimental and may fall back to OpenGL based on the detected GPU and driver. The checked-in executables are editor builds, not a signed installer or a claim of full Vulkan parity.
 
 ## Local AI integration (MCP)
 

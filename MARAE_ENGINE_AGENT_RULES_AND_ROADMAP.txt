@@ -1078,6 +1078,23 @@ Build compila o shader C++ embutido, mas o GLSL e a aparência não foram verifi
 em runtime porque o renderer não foi aberto.
 
 ================================================================================
+Windows GitHub distribution review — 2026-11-30
+================================================================================
+
+The repository-root Console and no-console x64 executables were rebuilt from the
+published source base. The duplicate Spot shadow declaration was removed. The
+Release build completed with standard Release optimization and Whole Program
+Optimization disabled to avoid the observed MSVC link-time memory exhaustion.
+PE inspection confirmed x64 architecture and distinct Console/GUI subsystem
+flags. The C# project now writes to the repository's ScriptRuntime directory and
+generates its HostFxr runtimeconfig. The repository includes the managed API,
+Roslyn assemblies, .NET 8 nethost.dll, and related license notices.
+
+Runtime startup and visual rendering were not attempted due to the documented
+Intel OpenGL crash risk. The build and package layout are verified; successful
+startup on a compatible machine remains open and must not be described as tested.
+
+================================================================================
 10. CHECKLIST FINAL OBRIGATÓRIO DO AGENTE
 ================================================================================
 

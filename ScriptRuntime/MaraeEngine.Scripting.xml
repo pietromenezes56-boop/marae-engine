@@ -1,0 +1,1926 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>MaraeEngine.Scripting</name>
+    </assembly>
+    <members>
+        <member name="T:MaraeEngine.MaraeApi">
+            <summary>Contrato público de compatibilidade do SDK C# da Marae Engine.</summary>
+        </member>
+        <member name="F:MaraeEngine.MaraeApi.Major">
+            <summary>Versão major do contrato. Mudanças incompatíveis incrementam este número.</summary>
+        </member>
+        <member name="F:MaraeEngine.MaraeApi.Minor">
+            <summary>Versão minor do contrato. Recursos aditivos incrementam este número.</summary>
+        </member>
+        <member name="F:MaraeEngine.MaraeApi.Version">
+            <summary>Versão textual do contrato, útil para diagnósticos e scripts.</summary>
+        </member>
+        <member name="F:MaraeEngine.MaraeApi.CompatibilityPolicy">
+            <summary>Política: membros existentes permanecem compatíveis durante a mesma major.</summary>
+        </member>
+        <member name="T:MaraeEngine.Color">
+            <summary>
+            Estrutura de cor RGBA de ponto flutuante. Cada componente está no intervalo [0, 1].
+            Usada para tintas, cores de luz, albedo de materiais e cores de UI.
+            </summary>
+        </member>
+        <member name="F:MaraeEngine.Color.R">
+            <summary>Componente vermelho [0, 1].</summary>
+        </member>
+        <member name="F:MaraeEngine.Color.G">
+            <summary>Componente verde [0, 1].</summary>
+        </member>
+        <member name="F:MaraeEngine.Color.B">
+            <summary>Componente azul [0, 1].</summary>
+        </member>
+        <member name="F:MaraeEngine.Color.A">
+            <summary>Componente alfa (opacidade) [0, 1]. 0 = totalmente transparente.</summary>
+        </member>
+        <member name="F:MaraeEngine.Color.White">
+            <summary>Cor branca (1, 1, 1, 1).</summary>
+        </member>
+        <member name="F:MaraeEngine.Color.Black">
+            <summary>Cor preta (0, 0, 0, 1).</summary>
+        </member>
+        <member name="F:MaraeEngine.Color.Red">
+            <summary>Cor vermelha (1, 0, 0, 1).</summary>
+        </member>
+        <member name="F:MaraeEngine.Color.Green">
+            <summary>Cor verde (0, 1, 0, 1).</summary>
+        </member>
+        <member name="F:MaraeEngine.Color.Blue">
+            <summary>Cor azul (0, 0, 1, 1).</summary>
+        </member>
+        <member name="F:MaraeEngine.Color.Yellow">
+            <summary>Cor amarela (1, 1, 0, 1).</summary>
+        </member>
+        <member name="F:MaraeEngine.Color.Cyan">
+            <summary>Cor ciano (0, 1, 1, 1).</summary>
+        </member>
+        <member name="F:MaraeEngine.Color.Magenta">
+            <summary>Cor magenta (1, 0, 1, 1).</summary>
+        </member>
+        <member name="F:MaraeEngine.Color.Gray">
+            <summary>Cor cinza (0.5, 0.5, 0.5, 1).</summary>
+        </member>
+        <member name="F:MaraeEngine.Color.LightGray">
+            <summary>Cor cinza claro (0.75, 0.75, 0.75, 1).</summary>
+        </member>
+        <member name="F:MaraeEngine.Color.DarkGray">
+            <summary>Cor cinza escuro (0.25, 0.25, 0.25, 1).</summary>
+        </member>
+        <member name="F:MaraeEngine.Color.Clear">
+            <summary>Transparente total (0, 0, 0, 0).</summary>
+        </member>
+        <member name="F:MaraeEngine.Color.Orange">
+            <summary>Cor laranja (1, 0.5, 0, 1).</summary>
+        </member>
+        <member name="F:MaraeEngine.Color.Purple">
+            <summary>Cor roxa (0.5, 0, 0.5, 1).</summary>
+        </member>
+        <member name="M:MaraeEngine.Color.#ctor(System.Single,System.Single,System.Single)">
+            <summary>
+            Inicializa uma nova cor RGB com alpha = 1 (totalmente opaca).
+            </summary>
+            <param name="r">Vermelho [0, 1].</param>
+            <param name="g">Verde [0, 1].</param>
+            <param name="b">Azul [0, 1].</param>
+        </member>
+        <member name="M:MaraeEngine.Color.#ctor(System.Single,System.Single,System.Single,System.Single)">
+            <summary>
+            Inicializa uma nova cor RGBA.
+            </summary>
+            <param name="r">Vermelho [0, 1].</param>
+            <param name="g">Verde [0, 1].</param>
+            <param name="b">Azul [0, 1].</param>
+            <param name="a">Alfa [0, 1].</param>
+        </member>
+        <member name="M:MaraeEngine.Color.op_Multiply(MaraeEngine.Color,MaraeEngine.Color)">
+            <summary>
+            Multiplica duas cores componente a componente (tintagem).
+            </summary>
+        </member>
+        <member name="M:MaraeEngine.Color.op_Multiply(MaraeEngine.Color,System.Single)">
+            <summary>Multiplica a cor por um escalar (escurece/clareia).</summary>
+        </member>
+        <member name="M:MaraeEngine.Color.op_Multiply(System.Single,MaraeEngine.Color)">
+            <summary>Multiplica um escalar por uma cor (comutatividade).</summary>
+        </member>
+        <member name="M:MaraeEngine.Color.op_Addition(MaraeEngine.Color,MaraeEngine.Color)">
+            <summary>Soma duas cores componente a componente.</summary>
+        </member>
+        <member name="M:MaraeEngine.Color.op_Subtraction(MaraeEngine.Color,MaraeEngine.Color)">
+            <summary>Subtrai duas cores componente a componente.</summary>
+        </member>
+        <member name="M:MaraeEngine.Color.op_Equality(MaraeEngine.Color,MaraeEngine.Color)">
+            <summary>Compara duas cores por igualdade exata de bits (epsilon baixo).</summary>
+        </member>
+        <member name="M:MaraeEngine.Color.op_Inequality(MaraeEngine.Color,MaraeEngine.Color)">
+            <summary>Compara duas cores por diferença.</summary>
+        </member>
+        <member name="M:MaraeEngine.Color.FromByte(System.Byte,System.Byte,System.Byte,System.Byte)">
+            <summary>Constrói uma cor a partir de componentes em byte [0,255].</summary>
+        </member>
+        <member name="M:MaraeEngine.Color.Lerp(MaraeEngine.Color,MaraeEngine.Color,System.Single)">
+            <summary>
+            Interpola linearmente entre duas cores.
+            </summary>
+            <param name="a">Cor inicial.</param>
+            <param name="b">Cor final.</param>
+            <param name="t">Fator de interpolação [0, 1].</param>
+        </member>
+        <member name="M:MaraeEngine.Color.Equals(MaraeEngine.Color)">
+            <inheritdoc/>
+        </member>
+        <member name="M:MaraeEngine.Color.Equals(System.Object)">
+            <inheritdoc/>
+        </member>
+        <member name="M:MaraeEngine.Color.GetHashCode">
+            <inheritdoc/>
+        </member>
+        <member name="M:MaraeEngine.Color.ToString">
+            <inheritdoc/>
+        </member>
+        <member name="T:MaraeEngine.Quaternion">
+            <summary>
+            Estrutura de quatérnio para representar rotações 3D livres de gimbal-lock.
+            Componentes x, y, z, w (parte imaginária e parte real).
+            </summary>
+        </member>
+        <member name="F:MaraeEngine.Quaternion.x">
+            <summary>Componente X (imaginário i).</summary>
+        </member>
+        <member name="F:MaraeEngine.Quaternion.y">
+            <summary>Componente Y (imaginário j).</summary>
+        </member>
+        <member name="F:MaraeEngine.Quaternion.z">
+            <summary>Componente Z (imaginário k).</summary>
+        </member>
+        <member name="F:MaraeEngine.Quaternion.w">
+            <summary>Componente W (real, cosseno de meio ângulo).</summary>
+        </member>
+        <member name="F:MaraeEngine.Quaternion.identity">
+            <summary>Quatérnio identidade (sem rotação).</summary>
+        </member>
+        <member name="F:MaraeEngine.Quaternion.K_EPSILON">
+            <summary>Tolerância para comparações de igualdade.</summary>
+        </member>
+        <member name="M:MaraeEngine.Quaternion.#ctor(System.Single,System.Single,System.Single,System.Single)">
+            <summary>
+            Inicializa um novo quatérnio com os componentes especificados.
+            </summary>
+            <param name="x">X.</param>
+            <param name="y">Y.</param>
+            <param name="z">Z.</param>
+            <param name="w">W.</param>
+        </member>
+        <member name="P:MaraeEngine.Quaternion.eulerAngles">
+            <summary>Número de Euler (ângulos de rotação em radianos XYZ) correspondente ao quatérnio.</summary>
+        </member>
+        <member name="P:MaraeEngine.Quaternion.normalized">
+            <summary>Retorna o quatérnio normalizado.</summary>
+        </member>
+        <member name="M:MaraeEngine.Quaternion.Normalize">
+            <summary>Normaliza o quatérnio in-place.</summary>
+        </member>
+        <member name="M:MaraeEngine.Quaternion.Normalize(MaraeEngine.Quaternion)">
+            <summary>Normaliza um quatérnio.</summary>
+        </member>
+        <member name="M:MaraeEngine.Quaternion.Euler(System.Single,System.Single,System.Single)">
+            <summary>
+            Cria um quatérnio a partir de ângulos de Euler (em radianos, ordem Z-X-Y / roll-pitch-yaw).
+            </summary>
+            <param name="x">Rotação no eixo X (pitch, radianos).</param>
+            <param name="y">Rotação no eixo Y (yaw, radianos).</param>
+            <param name="z">Rotação no eixo Z (roll, radianos).</param>
+        </member>
+        <member name="M:MaraeEngine.Quaternion.Euler(MaraeEngine.Vector3)">
+            <summary>Cria quatérnio a partir de vetor ângulo-euler (radianos).</summary>
+        </member>
+        <member name="M:MaraeEngine.Quaternion.AngleAxis(System.Single,MaraeEngine.Vector3)">
+            <summary>
+            Cria um quatérnio a partir de um eixo unitário e ângulo em radianos.
+            </summary>
+            <param name="angle">Ângulo em radianos.</param>
+            <param name="axis">Eixo unitário de rotação.</param>
+        </member>
+        <member name="M:MaraeEngine.Quaternion.LookRotation(MaraeEngine.Vector3,System.Nullable{MaraeEngine.Vector3})">
+            <summary>
+            Cria um quatérnio que olha na direção do vetor forward, com up sugerido.
+            </summary>
+            <param name="forward">Direção para frente (não precisa ser normalizado).</param>
+            <param name="up">Direção para cima do mundo.</param>
+        </member>
+        <member name="M:MaraeEngine.Quaternion.ToEulerAngles(MaraeEngine.Quaternion)">
+            <summary>
+            Extrai os ângulos de Euler (em radianos) de um quatérnio normalizado.
+            Ordem: X (pitch), Y (yaw), Z (roll).
+            </summary>
+            <param name="q">Quatérnio (preferencialmente normalizado).</param>
+            <returns>Vetor com ângulos em radianos (X=pitch, Y=yaw, Z=roll).</returns>
+        </member>
+        <member name="M:MaraeEngine.Quaternion.Slerp(MaraeEngine.Quaternion,MaraeEngine.Quaternion,System.Single)">
+            <summary>
+            Interpolação esférica entre dois quaternions (preserva velocidade angular, caminho mais curto).
+            </summary>
+            <param name="a">Rotação inicial.</param>
+            <param name="b">Rotação final.</param>
+            <param name="t">Parâmetro [0, 1].</param>
+        </member>
+        <member name="M:MaraeEngine.Quaternion.op_Multiply(MaraeEngine.Quaternion,MaraeEngine.Quaternion)">
+            <summary>
+            Combina duas rotações (aplica q1 depois q2, matematicamente q2 * q1).
+            </summary>
+        </member>
+        <member name="M:MaraeEngine.Quaternion.op_Multiply(MaraeEngine.Quaternion,MaraeEngine.Vector3)">
+            <summary>
+            Rotaciona um vetor por um quatérnio.
+            </summary>
+        </member>
+        <member name="M:MaraeEngine.Quaternion.Inverse(MaraeEngine.Quaternion)">
+            <summary>Retorna o inverso da rotação (conjugado, para quatérnios unitários).</summary>
+        </member>
+        <member name="M:MaraeEngine.Quaternion.op_Equality(MaraeEngine.Quaternion,MaraeEngine.Quaternion)">
+            <summary>Compara dois quaternions (considera o duplo-revestimento: q == -q).</summary>
+        </member>
+        <member name="M:MaraeEngine.Quaternion.op_Inequality(MaraeEngine.Quaternion,MaraeEngine.Quaternion)">
+            <summary>Compara dois quaternions por diferença.</summary>
+        </member>
+        <member name="M:MaraeEngine.Quaternion.Equals(MaraeEngine.Quaternion)">
+            <inheritdoc/>
+        </member>
+        <member name="M:MaraeEngine.Quaternion.Equals(System.Object)">
+            <inheritdoc/>
+        </member>
+        <member name="M:MaraeEngine.Quaternion.GetHashCode">
+            <inheritdoc/>
+        </member>
+        <member name="M:MaraeEngine.Quaternion.ToString">
+            <inheritdoc/>
+        </member>
+        <member name="T:MaraeEngine.Space">
+            <summary>
+            Define o espaço de referência para operações de transform (rotação, translação).
+            </summary>
+        </member>
+        <member name="F:MaraeEngine.Space.Self">
+            <summary>
+            Operação aplicada no espaço local do próprio objeto (relativo ao seu transform).
+            </summary>
+        </member>
+        <member name="F:MaraeEngine.Space.World">
+            <summary>
+            Operação aplicada no espaço mundial (absoluto da cena).
+            </summary>
+        </member>
+        <member name="T:MaraeEngine.Vector3">
+            <summary>
+            Estrutura de vetor 3D com componentes X, Y e Z de ponto flutuante.
+            Usada para posições, direções, escalas e operações geométricas na engine.
+            </summary>
+        </member>
+        <member name="F:MaraeEngine.Vector3.X">
+            <summary>Componente X do vetor.</summary>
+        </member>
+        <member name="F:MaraeEngine.Vector3.Y">
+            <summary>Componente Y do vetor.</summary>
+        </member>
+        <member name="F:MaraeEngine.Vector3.Z">
+            <summary>Componente Z do vetor.</summary>
+        </member>
+        <member name="F:MaraeEngine.Vector3.zero">
+            <summary>Vetor (0, 0, 0).</summary>
+        </member>
+        <member name="F:MaraeEngine.Vector3.one">
+            <summary>Vetor (1, 1, 1).</summary>
+        </member>
+        <member name="F:MaraeEngine.Vector3.up">
+            <summary>Vetor direção para cima (0, 1, 0).</summary>
+        </member>
+        <member name="F:MaraeEngine.Vector3.forward">
+            <summary>Vetor direção para frente (0, 0, 1).</summary>
+        </member>
+        <member name="F:MaraeEngine.Vector3.right">
+            <summary>Vetor direção para a direita (1, 0, 0).</summary>
+        </member>
+        <member name="M:MaraeEngine.Vector3.#ctor(System.Single,System.Single,System.Single)">
+            <summary>
+            Inicializa uma nova instância de <see cref="T:MaraeEngine.Vector3"/> com os componentes especificados.
+            </summary>
+            <param name="x">Componente X.</param>
+            <param name="y">Componente Y.</param>
+            <param name="z">Componente Z.</param>
+        </member>
+        <member name="M:MaraeEngine.Vector3.#ctor(System.Single,System.Single)">
+            <summary>
+            Inicializa uma nova instância de <see cref="T:MaraeEngine.Vector3"/> com X e Y especificados e Z = 0.
+            </summary>
+            <param name="x">Componente X.</param>
+            <param name="y">Componente Y.</param>
+        </member>
+        <member name="P:MaraeEngine.Vector3.magnitude">
+            <summary>Magnitude (comprimento) do vetor.</summary>
+        </member>
+        <member name="M:MaraeEngine.Vector3.Length">
+            <summary>Alias em PascalCase para magnitude.</summary>
+        </member>
+        <member name="P:MaraeEngine.Vector3.sqrMagnitude">
+            <summary>Quadrado da magnitude do vetor (evita raiz quadrada, útil para comparações).</summary>
+        </member>
+        <member name="P:MaraeEngine.Vector3.normalized">
+            <summary>Retorna uma cópia normalizada do vetor (magnitude = 1).</summary>
+        </member>
+        <member name="M:MaraeEngine.Vector3.Normalized">
+            <summary>Retorna uma cópia normalizada, em formato de método.</summary>
+        </member>
+        <member name="M:MaraeEngine.Vector3.Normalize">
+            <summary>Normaliza o vetor atual in-place.</summary>
+        </member>
+        <member name="M:MaraeEngine.Vector3.Dot(MaraeEngine.Vector3,MaraeEngine.Vector3)">
+            <summary>
+            Calcula o produto escalar (dot product) entre dois vetores.
+            </summary>
+            <param name="a">Primeiro vetor.</param>
+            <param name="b">Segundo vetor.</param>
+            <returns>Produto escalar como float.</returns>
+        </member>
+        <member name="M:MaraeEngine.Vector3.Cross(MaraeEngine.Vector3,MaraeEngine.Vector3)">
+            <summary>
+            Calcula o produto vetorial (cross product) entre dois vetores.
+            </summary>
+            <param name="a">Primeiro vetor.</param>
+            <param name="b">Segundo vetor.</param>
+            <returns>Vetor perpendicular a ambos os vetores de entrada.</returns>
+        </member>
+        <member name="M:MaraeEngine.Vector3.Normalize(MaraeEngine.Vector3)">
+            <summary>
+            Normaliza um vetor.
+            </summary>
+            <param name="value">Vetor a normalizar.</param>
+            <returns>Vetor normalizado.</returns>
+        </member>
+        <member name="M:MaraeEngine.Vector3.Lerp(MaraeEngine.Vector3,MaraeEngine.Vector3,System.Single)">
+            <summary>
+            Interpola linearmente entre dois vetores.
+            </summary>
+            <param name="a">Vetor inicial (t = 0).</param>
+            <param name="b">Vetor final (t = 1).</param>
+            <param name="t">Parâmetro de interpolação [0, 1].</param>
+            <returns>Vetor interpolado.</returns>
+        </member>
+        <member name="M:MaraeEngine.Vector3.LerpUnclamped(MaraeEngine.Vector3,MaraeEngine.Vector3,System.Single)">
+            <summary>
+            Interpola linearmente sem limitar t ao intervalo [0, 1].
+            </summary>
+        </member>
+        <member name="M:MaraeEngine.Vector3.Distance(MaraeEngine.Vector3,MaraeEngine.Vector3)">
+            <summary>
+            Calcula a distância entre dois pontos.
+            </summary>
+            <param name="a">Ponto A.</param>
+            <param name="b">Ponto B.</param>
+            <returns>Distância entre A e B.</returns>
+        </member>
+        <member name="M:MaraeEngine.Vector3.op_Addition(MaraeEngine.Vector3,MaraeEngine.Vector3)">
+            <summary>Soma dois vetores componente a componente.</summary>
+        </member>
+        <member name="M:MaraeEngine.Vector3.op_Subtraction(MaraeEngine.Vector3,MaraeEngine.Vector3)">
+            <summary>Subtrai dois vetores componente a componente.</summary>
+        </member>
+        <member name="M:MaraeEngine.Vector3.op_UnaryNegation(MaraeEngine.Vector3)">
+            <summary>Nega o vetor (inverte o sinal de todos os componentes).</summary>
+        </member>
+        <member name="M:MaraeEngine.Vector3.op_Multiply(MaraeEngine.Vector3,System.Single)">
+            <summary>Multiplica o vetor por um escalar.</summary>
+        </member>
+        <member name="M:MaraeEngine.Vector3.op_Multiply(System.Single,MaraeEngine.Vector3)">
+            <summary>Multiplica um escalar por um vetor (comutatividade).</summary>
+        </member>
+        <member name="M:MaraeEngine.Vector3.op_Multiply(MaraeEngine.Vector3,MaraeEngine.Vector3)">
+            <summary>Multiplica dois vetores componente a componente (Hadamard).</summary>
+        </member>
+        <member name="M:MaraeEngine.Vector3.op_Division(MaraeEngine.Vector3,System.Single)">
+            <summary>Divide o vetor por um escalar.</summary>
+        </member>
+        <member name="M:MaraeEngine.Vector3.op_Equality(MaraeEngine.Vector3,MaraeEngine.Vector3)">
+            <summary>Compara se dois vetores são aproximadamente iguais.</summary>
+        </member>
+        <member name="M:MaraeEngine.Vector3.op_Inequality(MaraeEngine.Vector3,MaraeEngine.Vector3)">
+            <summary>Compara se dois vetores são diferentes.</summary>
+        </member>
+        <member name="M:MaraeEngine.Vector3.Equals(MaraeEngine.Vector3)">
+            <inheritdoc/>
+        </member>
+        <member name="M:MaraeEngine.Vector3.Equals(System.Object)">
+            <inheritdoc/>
+        </member>
+        <member name="M:MaraeEngine.Vector3.GetHashCode">
+            <inheritdoc/>
+        </member>
+        <member name="M:MaraeEngine.Vector3.ToString">
+            <inheritdoc/>
+        </member>
+        <member name="M:MaraeEngine.Vector3.ToString(System.String)">
+            <summary>
+            Retorna a representação de string formatada do vetor.
+            </summary>
+            <param name="format">Formato numérico para cada componente.</param>
+        </member>
+        <member name="M:MaraeEngine.Vector3.op_Implicit(System.ValueTuple{System.Single,System.Single,System.Single})~MaraeEngine.Vector3">
+            <summary>Conversão implícita de tuple (x, y, z) para Vector3.</summary>
+        </member>
+        <member name="M:MaraeEngine.Vector3.op_Explicit(MaraeEngine.Vector3)~System.ValueTuple{System.Single,System.Single,System.Single}">
+            <summary>Conversão explícita de Vector3 para tuple.</summary>
+        </member>
+        <member name="T:MaraeEngine.Attributes.EditorStubAttribute">
+            <summary>
+            Marca um membro ou tipo como implementação "stub" (apenas fachada) no contexto do editor.
+            O IntelliSense e ferramentas do editor podem exibir a mensagem informando que a
+            funcionalidade completa será adicionada posteriormente.
+            </summary>
+        </member>
+        <member name="P:MaraeEngine.Attributes.EditorStubAttribute.Message">
+            <summary>Mensagem explicativa exibida no editor.</summary>
+        </member>
+        <member name="M:MaraeEngine.Attributes.EditorStubAttribute.#ctor(System.String)">
+            <summary>Inicializa uma nova instância do atributo stub.</summary>
+            <param name="message">Mensagem descritiva do status de implementação.</param>
+        </member>
+        <member name="T:MaraeEngine.Audio">
+            <summary>
+            Reprodução de fontes de áudio identificadas pelo ID exibido no Inspector.
+            </summary>
+        </member>
+        <member name="M:MaraeEngine.Audio.Play(System.String)">
+            <summary>
+            Toca a fonte cujo campo ID do som corresponde a sourceId.
+            Exemplo: Audio.Play("audio_12");
+            </summary>
+        </member>
+        <member name="M:MaraeEngine.Audio.PlayById(System.String)">
+            <summary>Alias explícito para facilitar leitura em scripts.</summary>
+        </member>
+        <member name="T:MaraeEngine.AnimationComponent">
+            <summary>Controla a reprodução do AnimationClip associado à entidade.</summary>
+        </member>
+        <member name="P:MaraeEngine.AnimationComponent.clipId">
+            <summary>ID estável do clip, copiável no Inspector e salvo com a cena.</summary>
+        </member>
+        <member name="P:MaraeEngine.AnimationComponent.currentState">
+            <summary>Nome do estado ativo do controller; vazio se a máquina estiver desativada.</summary>
+        </member>
+        <member name="M:MaraeEngine.AnimationComponent.Play(System.String)">
+            <summary>Executa o clip anexado se o ID informado corresponder a ele.</summary>
+        </member>
+        <member name="M:MaraeEngine.AnimationComponent.SetBool(System.String,System.Boolean)">
+            <summary>Define um parâmetro bool usado nas transições da máquina de estados.</summary>
+        </member>
+        <member name="T:MaraeEngine.AudioComponent">
+            <summary>
+            Componente de áudio 3D anexado a uma entidade. Permite iniciar/parar playback, ajustar
+            volume, pitch e habilitar looping.
+            </summary>
+        </member>
+        <member name="M:MaraeEngine.AudioComponent.Play">
+            <summary>Inicia o playback do áudio anexado.</summary>
+        </member>
+        <member name="M:MaraeEngine.AudioComponent.Stop">
+            <summary>Interrompe o playback imediatamente.</summary>
+        </member>
+        <member name="P:MaraeEngine.AudioComponent.isPlaying">
+            <summary>Indica se o áudio está sendo reproduzido atualmente.</summary>
+        </member>
+        <member name="P:MaraeEngine.AudioComponent.volume">
+            <summary>Volume do playback [0, 1]. Valores acima de 1 amplificam (causa clipping).</summary>
+        </member>
+        <member name="P:MaraeEngine.AudioComponent.loop">
+            <summary>Se o áudio deve repetir indefinidamente após chegar ao fim.</summary>
+        </member>
+        <member name="P:MaraeEngine.AudioComponent.pitch">
+            <summary>Tom (pitch) do áudio. 1.0 = original, 2.0 = uma oitava acima.</summary>
+        </member>
+        <member name="T:MaraeEngine.CameraComponent">
+            <summary>Parâmetros da câmera de cena, distintos da câmera de navegação do editor.</summary>
+        </member>
+        <member name="T:MaraeEngine.GlobalLightComponent">
+            <summary>Configurações ambientais e de névoa do componente Global Light da cena.</summary>
+        </member>
+        <member name="T:MaraeEngine.LightType">
+            <summary>Tipo de luz emitida por um <see cref="T:MaraeEngine.LightComponent"/>.</summary>
+        </member>
+        <member name="F:MaraeEngine.LightType.Directional">
+            <summary>Luz direcional (ex: sol), sem posição, só direção.</summary>
+        </member>
+        <member name="F:MaraeEngine.LightType.Point">
+            <summary>Luz pontual omnidirecional com alcance finito.</summary>
+        </member>
+        <member name="F:MaraeEngine.LightType.Spot">
+            <summary>Luz em formato de cone (projetor).</summary>
+        </member>
+        <member name="F:MaraeEngine.LightType.Area">
+            <summary>Fonte de área, aproximada pelo renderer atual.</summary>
+        </member>
+        <member name="T:MaraeEngine.LightComponent">
+            <summary>
+            Componente que representa uma fonte de luz na cena. Suporta luzes Direcional, Pontual e Spot.
+            </summary>
+        </member>
+        <member name="P:MaraeEngine.LightComponent.type">
+            <summary>Tipo geométrico da fonte de luz.</summary>
+        </member>
+        <member name="P:MaraeEngine.LightComponent.intensity">
+            <summary>Intensidade da luz (Lúmens para físicos, ou escala arbitrária).</summary>
+        </member>
+        <member name="P:MaraeEngine.LightComponent.color">
+            <summary>Cor da luz (RGB). Alfa é ignorado.</summary>
+        </member>
+        <member name="P:MaraeEngine.LightComponent.range">
+            <summary>
+            Alcance máximo da luz (em unidades de cena). Apenas válido para Point e Spot.
+            </summary>
+        </member>
+        <member name="P:MaraeEngine.LightComponent.spotAngle">
+            <summary>Ângulo interno do cone Spot (radianos). 0 = ponto, até PI = 180°.</summary>
+        </member>
+        <member name="T:MaraeEngine.MaterialComponent">
+            <summary>
+            Componente de material padrão (PBR) associado à malha de uma entidade. Permite ajustar
+            albedo, metalicidade e suavidade (smoothness) em tempo de execução.
+            </summary>
+        </member>
+        <member name="P:MaraeEngine.MaterialComponent.albedo">
+            <summary>Cor albedo (cor difusa) base do material.</summary>
+        </member>
+        <member name="P:MaraeEngine.MaterialComponent.metallic">
+            <summary>Metalicidade [0, 1]. 0 = dielétrico (borracha/plástico), 1 = metal.</summary>
+        </member>
+        <member name="P:MaraeEngine.MaterialComponent.smoothness">
+            <summary>Suavidade [0, 1]. 0 = totalmente rugoso, 1 = espelho perfeito.</summary>
+        </member>
+        <member name="T:MaraeEngine.MeshComponent">
+            <summary>
+            Componente que representa uma malha renderizável (Mesh) anexada a uma entidade.
+            Controla o nome do asset, visibilidade e cor base (tint) da malha.
+            </summary>
+        </member>
+        <member name="P:MaraeEngine.MeshComponent.meshName">
+            <summary>Nome ou caminho do asset de malha associado.</summary>
+        </member>
+        <member name="P:MaraeEngine.MeshComponent.visible">
+            <summary>Se a malha está visível no pipeline de renderização.</summary>
+        </member>
+        <member name="P:MaraeEngine.MeshComponent.color">
+            <summary>Cor (tint) aplicada à malha antes da iluminação.</summary>
+        </member>
+        <member name="T:MaraeEngine.ScriptComponent">
+            <summary>
+            Componente que anexa um script C# (herdado de <see cref="T:MaraeEngine.ScriptBehaviour"/>) a uma entidade.
+            Carrega o tipo gerenciado e gerencia o ciclo de vida do script.
+            </summary>
+        </member>
+        <member name="P:MaraeEngine.ScriptComponent.enabled">
+            <summary>Se o script está habilitado (roda OnUpdate e dispara eventos).</summary>
+        </member>
+        <member name="P:MaraeEngine.ScriptComponent.typeName">
+            <summary>Nome do assembly-qualified type do script (ex: "Namespace.Tipo, Assembly").</summary>
+        </member>
+        <member name="P:MaraeEngine.ScriptComponent.serializedFieldsJson">
+            <summary>Campos públicos serializados como JSON (para hot-reload e persistência).</summary>
+        </member>
+        <member name="T:MaraeEngine.Entity">
+            <summary>
+            Representa um objeto na cena (entidade ECS). Encapsula um handle opaco para o lado nativo
+            e expõe propriedades e operações comuns (nome, tag, ativo, camada, componentes, etc.).
+            </summary>
+        </member>
+        <member name="P:MaraeEngine.Entity.id">
+            <summary>Identificador único 64-bit da entidade.</summary>
+        </member>
+        <member name="P:MaraeEngine.Entity.name">
+            <summary>Nome da entidade visível no editor.</summary>
+        </member>
+        <member name="P:MaraeEngine.Entity.activeSelf">
+            <summary>Se a entidade está ativa (processada no pipeline de update/render).</summary>
+        </member>
+        <member name="P:MaraeEngine.Entity.tag">
+            <summary>Tag textual usada para busca e categorização.</summary>
+        </member>
+        <member name="P:MaraeEngine.Entity.layer">
+            <summary>
+            Camada de profundidade/z-order da entidade.
+            Valores menores = mais ao fundo (renderizado primeiro); maiores = mais na frente.
+            Aceita qualquer valor inteiro (infinitas camadas).
+            </summary>
+        </member>
+        <member name="P:MaraeEngine.Entity.transform">
+            <summary>Componente transform da entidade (todas as entidades têm, não pode ser nulo).</summary>
+        </member>
+        <member name="P:MaraeEngine.Entity.HasUI">
+            <summary>Indica se esta entidade possui um elemento UI 2D real da cena.</summary>
+        </member>
+        <member name="P:MaraeEngine.Entity.ui">
+            <summary>Acesso ao componente UI 2D desta entidade.</summary>
+        </member>
+        <member name="P:MaraeEngine.Entity.rigidbody">
+            <summary>Física da entidade. O wrapper existe mesmo quando a simulação está desativada.</summary>
+        </member>
+        <member name="P:MaraeEngine.Entity.camera">
+            <summary>Câmera de cena anexada, se houver.</summary>
+        </member>
+        <member name="P:MaraeEngine.Entity.animation">
+            <summary>Estado de animação da entidade.</summary>
+        </member>
+        <member name="P:MaraeEngine.Entity.globalLight">
+            <summary>Configurações de iluminação global, somente em entidades Global Light.</summary>
+        </member>
+        <member name="M:MaraeEngine.Entity.#ctor(System.UInt64)">
+            <summary>Construtor interno.</summary>
+            <param name="handle">Handle nativo da entidade.</param>
+        </member>
+        <member name="M:MaraeEngine.Entity.HasComponent``1">
+            <summary>
+            Verifica se a entidade possui um componente do tipo T.
+            </summary>
+            <typeparam name="T">Componente suportado pelo SDK Marae.</typeparam>
+        </member>
+        <member name="M:MaraeEngine.Entity.GetComponent``1">
+            <summary>
+            Obtém o componente T anexado à entidade, ou null se não existir.
+            </summary>
+            <typeparam name="T">Tipo do componente.</typeparam>
+        </member>
+        <member name="M:MaraeEngine.Entity.Find(System.String)">
+            <summary>Encontra a primeira entidade com o nome especificado (case-sensitive).</summary>
+        </member>
+        <member name="M:MaraeEngine.Entity.FindWithTag(System.String)">
+            <summary>Encontra a primeira entidade com a tag especificada.</summary>
+        </member>
+        <member name="M:MaraeEngine.Entity.FindGameObjectsWithTag(System.String)">
+            <summary>Encontra todas as entidades que contêm a tag especificada.</summary>
+        </member>
+        <member name="M:MaraeEngine.Entity.FindEntityByID(System.UInt64)">
+            <summary>Encontra uma entidade por seu ID único 64-bit.</summary>
+        </member>
+        <member name="M:MaraeEngine.Entity.Destroy(MaraeEngine.Entity)">
+            <summary>Destrói uma entidade na cena no final do frame corrente.</summary>
+        </member>
+        <member name="M:MaraeEngine.Entity.Destroy">
+            <summary>Destrói esta entidade.</summary>
+        </member>
+        <member name="M:MaraeEngine.Entity.DestroyHierarchy">
+            <summary>Destrói esta entidade e todos os descendentes no fim do frame.</summary>
+        </member>
+        <member name="M:MaraeEngine.Entity.Instantiate(MaraeEngine.Entity)">
+            <summary>Clona uma entidade (incluindo seus componentes) e retorna a nova instância.</summary>
+        </member>
+        <member name="M:MaraeEngine.Entity.Equals(MaraeEngine.Entity)">
+            <inheritdoc/>
+        </member>
+        <member name="M:MaraeEngine.Entity.Equals(System.Object)">
+            <inheritdoc/>
+        </member>
+        <member name="M:MaraeEngine.Entity.GetHashCode">
+            <inheritdoc/>
+        </member>
+        <member name="M:MaraeEngine.Entity.op_Equality(MaraeEngine.Entity,MaraeEngine.Entity)">
+            <summary>Compara se duas entidades representam o mesmo objeto nativo.</summary>
+        </member>
+        <member name="M:MaraeEngine.Entity.op_Inequality(MaraeEngine.Entity,MaraeEngine.Entity)">
+            <summary>Compara desigualdade entre entidades.</summary>
+        </member>
+        <member name="M:MaraeEngine.Entity.ToString">
+            <inheritdoc/>
+        </member>
+        <member name="T:MaraeEngine.ComponentTypeMap`1">
+            <summary>
+            Mapeia tipos de componente C# para o inteiro esperado pelo binding nativo (ComponentType enum no C++).
+            </summary>
+            <typeparam name="T">Tipo do componente.</typeparam>
+        </member>
+        <member name="T:MaraeEngine.ComponentFactory`1">
+            <summary>
+            Cria uma instância da fachada gerenciada T para o componente identificado pelo handle nativo.
+            </summary>
+        </member>
+        <member name="T:MaraeEngine.Events.IEventData">
+            <summary>Interface marcadora para qualquer tipo de dado de evento customizado.</summary>
+        </member>
+        <member name="T:MaraeEngine.Events.EventSystem">
+            <summary>
+            Barramento de eventos genérico e fracamente acoplado. Scripts podem subscrever,
+            desubscrever e disparar eventos de qualquer tipo que implemente <see cref="T:MaraeEngine.Events.IEventData"/>.
+            </summary>
+        </member>
+        <member name="M:MaraeEngine.Events.EventSystem.Subscribe``1(System.Action{``0})">
+            <summary>
+            Subscreve um handler a um evento de tipo T.
+            </summary>
+            <typeparam name="T">Tipo de dados do evento.</typeparam>
+            <param name="handler">Função a ser chamada quando o evento for disparado.</param>
+        </member>
+        <member name="M:MaraeEngine.Events.EventSystem.Unsubscribe``1(System.Action{``0})">
+            <summary>Remove uma assinatura previamente registrada.</summary>
+        </member>
+        <member name="M:MaraeEngine.Events.EventSystem.Trigger``1(``0)">
+            <summary>
+            Dispara um evento, chamando todos os handlers subsccritos na ordem de inscrição.
+            Exceções em handlers individuais são capturadas e não cancelam a propagação.
+            </summary>
+        </member>
+        <member name="M:MaraeEngine.Events.EventSystem.ClearAll">
+            <summary>Remove todos os handlers de todos os eventos.</summary>
+        </member>
+        <member name="T:MaraeEngine.Events.SceneLoadedEvent">
+            <summary>Evento disparado após uma cena ser totalmente carregada.</summary>
+        </member>
+        <member name="P:MaraeEngine.Events.SceneLoadedEvent.ScenePath">
+            <summary>Nome ou caminho da cena carregada.</summary>
+        </member>
+        <member name="M:MaraeEngine.Events.SceneLoadedEvent.#ctor(System.String)">
+            <summary>Cria um novo evento de cena carregada.</summary>
+        </member>
+        <member name="T:MaraeEngine.Events.PlayStateChangedEvent">
+            <summary>Evento disparado quando o estado Play é ligado ou desligado.</summary>
+        </member>
+        <member name="P:MaraeEngine.Events.PlayStateChangedEvent.IsPlaying">
+            <summary>True se entrou em Play, false se saiu.</summary>
+        </member>
+        <member name="M:MaraeEngine.Events.PlayStateChangedEvent.#ctor(System.Boolean)">
+            <summary>Cria um novo evento de PlayState.</summary>
+        </member>
+        <member name="T:MaraeEngine.Events.EntityCreatedEvent">
+            <summary>Evento disparado logo após uma nova entidade ser criada na cena.</summary>
+        </member>
+        <member name="P:MaraeEngine.Events.EntityCreatedEvent.EntityId">
+            <summary>ID 64-bit da entidade criada.</summary>
+        </member>
+        <member name="M:MaraeEngine.Events.EntityCreatedEvent.#ctor(System.UInt64)">
+            <summary>Cria um novo evento de entidade criada.</summary>
+        </member>
+        <member name="T:MaraeEngine.Events.EntityDestroyedEvent">
+            <summary>Evento disparado imediatamente antes de uma entidade ser destruída.</summary>
+        </member>
+        <member name="P:MaraeEngine.Events.EntityDestroyedEvent.EntityId">
+            <summary>ID 64-bit da entidade a ser destruída.</summary>
+        </member>
+        <member name="M:MaraeEngine.Events.EntityDestroyedEvent.#ctor(System.UInt64)">
+            <summary>Cria um novo evento de destruição.</summary>
+        </member>
+        <member name="T:MaraeEngine.GameObject">
+            <summary>
+            Fachada estática estilo Unity com métodos utilitários para busca, criação e destruição de
+            entidades. Espelha os membros estáticos equivalentes de <see cref="T:MaraeEngine.Entity"/>.
+            </summary>
+        </member>
+        <member name="M:MaraeEngine.GameObject.Find(System.String)">
+            <summary>Encontra a primeira entidade com o nome especificado.</summary>
+            <param name="name">Nome da entidade a buscar.</param>
+            <returns>Entidade encontrada ou null.</returns>
+        </member>
+        <member name="M:MaraeEngine.GameObject.FindWithTag(System.String)">
+            <summary>Encontra a primeira entidade com a tag especificada.</summary>
+            <param name="tag">Tag a buscar.</param>
+            <returns>Entidade ou null.</returns>
+        </member>
+        <member name="M:MaraeEngine.GameObject.FindGameObjectsWithTag(System.String)">
+            <summary>Retorna todas as entidades com a tag informada.</summary>
+            <param name="tag">Tag a buscar.</param>
+            <returns>Array (possivelmente vazio) de entidades correspondentes.</returns>
+        </member>
+        <member name="M:MaraeEngine.GameObject.FindEntityByID(System.UInt64)">
+            <summary>Busca uma entidade por seu identificador 64-bit único.</summary>
+            <param name="id">ID da entidade.</param>
+            <returns>Entidade ou null.</returns>
+        </member>
+        <member name="M:MaraeEngine.GameObject.Instantiate(MaraeEngine.Entity)">
+            <summary>Cria uma cópia da entidade fornecida e retorna a nova instância.</summary>
+            <param name="source">Entidade fonte a ser clonada.</param>
+            <returns>Clone da entidade.</returns>
+        </member>
+        <member name="M:MaraeEngine.GameObject.Destroy(MaraeEngine.Entity)">
+            <summary>Destrói a entidade especificada no final do frame corrente.</summary>
+            <param name="entity">Entidade a ser destruída.</param>
+        </member>
+        <member name="M:MaraeEngine.GameObject.DestroyHierarchy(MaraeEngine.Entity)">
+            <summary>Destrói a entidade e toda a hierarquia de descendentes.</summary>
+        </member>
+        <member name="T:MaraeEngine.Input">
+            <summary>
+            API estática de entrada (teclado e mouse). Todos os valores são lidos diretamente do lado
+            nativo via bindings C++. Valores de eixo são normalizados [-1, 1] com deadzone padrão.
+            </summary>
+        </member>
+        <member name="M:MaraeEngine.Input.GetKey(MaraeEngine.KeyCode)">
+            <summary>Retorna true enquanto a tecla <paramref name="key"/> está pressionada.</summary>
+        </member>
+        <member name="M:MaraeEngine.Input.GetKeyDown(MaraeEngine.KeyCode)">
+            <summary>Retorna true EXATAMENTE no frame em que a tecla foi pressionada.</summary>
+        </member>
+        <member name="M:MaraeEngine.Input.GetKeyUp(MaraeEngine.KeyCode)">
+            <summary>Retorna true EXATAMENTE no frame em que a tecla foi solta.</summary>
+        </member>
+        <member name="M:MaraeEngine.Input.IsKeyDown(MaraeEngine.KeyCode)">
+            <summary>Alias de gameplay para GetKey.</summary>
+        </member>
+        <member name="M:MaraeEngine.Input.IsKeyPressed(MaraeEngine.KeyCode)">
+            <summary>Alias de gameplay para GetKeyDown.</summary>
+        </member>
+        <member name="M:MaraeEngine.Input.IsKeyReleased(MaraeEngine.KeyCode)">
+            <summary>Alias de gameplay para GetKeyUp.</summary>
+        </member>
+        <member name="M:MaraeEngine.Input.GetMouseButton(System.Int32)">
+            <summary>Retorna true enquanto o botão do mouse está pressionado.</summary>
+            <param name="button">0 = esquerdo, 1 = direito, 2 = meio, 3-7 = botões extra.</param>
+        </member>
+        <member name="M:MaraeEngine.Input.GetMouseButtonDown(System.Int32)">
+            <summary>Retorna true no frame exato em que o botão do mouse foi pressionado.</summary>
+        </member>
+        <member name="M:MaraeEngine.Input.GetMouseButtonUp(System.Int32)">
+            <summary>Retorna true no frame exato em que o botão do mouse foi solto.</summary>
+        </member>
+        <member name="P:MaraeEngine.Input.mousePosition">
+            <summary>
+            Posição do cursor do mouse em pixels de tela (origem no canto superior-esquerdo).
+            A componente Z é sempre 0.
+            </summary>
+        </member>
+        <member name="M:MaraeEngine.Input.GetAxis(System.String)">
+            <summary>
+            Retorna os eixos de teclado no intervalo [-1, 1]. Eixos suportados:
+            <c>"Horizontal"</c> (A/D ou setas), <c>"Vertical"</c> (W/S ou setas),
+            e <c>"Mouse X"</c>/<c>"Mouse Y"</c> (delta do cursor em pixels no frame).
+            </summary>
+            <param name="axisName">Nome do eixo.</param>
+        </member>
+        <member name="M:MaraeEngine.Input.GetAxisRaw(System.String)">
+            <summary>Valor bruto do eixo, sem aplicar deadzone.</summary>
+        </member>
+        <member name="M:MaraeEngine.Input.GetMappedAction(System.String)">
+            <summary>Consulta uma ação do mapa de entrada do projeto.</summary>
+        </member>
+        <member name="M:MaraeEngine.Input.GetMappedActionDown(System.String)">
+            <summary>Consulta a borda de pressionamento de uma ação mapeada.</summary>
+        </member>
+        <member name="M:MaraeEngine.Input.GetMappedActionUp(System.String)">
+            <summary>Consulta a borda de soltura de uma ação mapeada.</summary>
+        </member>
+        <member name="M:MaraeEngine.Input.BindKey(System.String,MaraeEngine.KeyCode,System.Single)">
+            <summary>Adiciona uma tecla ao mapa persistente do projeto.</summary>
+        </member>
+        <member name="M:MaraeEngine.Input.BindMouseButton(System.String,System.Int32,System.Single)">
+            <summary>Adiciona um botão de mouse ao mapa persistente do projeto.</summary>
+        </member>
+        <member name="M:MaraeEngine.Input.ClearBindings(System.String)">
+            <summary>Remove todos os bindings de uma ação.</summary>
+        </member>
+        <member name="M:MaraeEngine.Input.SetAxisDeadZone(System.String,System.Single)">
+            <summary>Define a dead zone de um eixo entre 0 e 0,99.</summary>
+        </member>
+        <member name="M:MaraeEngine.Input.GetActionDown(System.String)">
+            <summary>
+            Ação de gameplay para protótipos 2D. Jump/Flap/Submit aceitam
+            Espaço, Enter, seta para cima ou clique esquerdo; Cancel aceita Escape.
+            </summary>
+        </member>
+        <member name="M:MaraeEngine.Input.GetAction(System.String)">
+            <summary>Versão contínua de GetActionDown para ações mantidas.</summary>
+        </member>
+        <member name="P:MaraeEngine.Input.leftMouse">
+            <summary>Botão esquerdo do mouse pressionado.</summary>
+        </member>
+        <member name="P:MaraeEngine.Input.rightMouse">
+            <summary>Botão direito do mouse pressionado.</summary>
+        </member>
+        <member name="P:MaraeEngine.Input.middleMouse">
+            <summary>Botão do meio pressionado.</summary>
+        </member>
+        <member name="T:MaraeEngine.Key">
+            <summary>
+            Alias de conveniência para scripts de gameplay. Os valores são compatíveis
+            com GLFW e podem ser usados diretamente com Input.IsKeyDown.
+            </summary>
+        </member>
+        <member name="T:MaraeEngine.KeyCode">
+            <summary>
+            Códigos de tecla compatíveis com GLFW usados pelo <see cref="T:MaraeEngine.Input"/>.
+            Valores numéricos seguem estritamente a enumeração GLFW_KEY_*.
+            </summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Unknown">
+            <summary>Tecla desconhecida.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Space">
+            <summary>Espaço (GLFW_KEY_SPACE = 32).</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Apostrophe">
+            <summary>Aspas simples / apóstrofo.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Comma">
+            <summary>Vírgula.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Minus">
+            <summary>Sinal de menos / hífen.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Period">
+            <summary>Ponto / ponto final.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Slash">
+            <summary>Barra / divisão.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.D0">
+            <summary>Dígito 0.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.D1">
+            <summary>Dígito 1.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.D2">
+            <summary>Dígito 2.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.D3">
+            <summary>Dígito 3.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.D4">
+            <summary>Dígito 4.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.D5">
+            <summary>Dígito 5.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.D6">
+            <summary>Dígito 6.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.D7">
+            <summary>Dígito 7.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.D8">
+            <summary>Dígito 8.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.D9">
+            <summary>Dígito 9.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Semicolon">
+            <summary>Ponto e vírgula.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Equal">
+            <summary>Sinal de igual.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.A">
+            <summary>Letra A.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.B">
+            <summary>Letra B.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.C">
+            <summary>Letra C.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.D">
+            <summary>Letra D.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.E">
+            <summary>Letra E.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.F">
+            <summary>Letra F.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.G">
+            <summary>Letra G.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.H">
+            <summary>Letra H.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.I">
+            <summary>Letra I.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.J">
+            <summary>Letra J.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.K">
+            <summary>Letra K.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.L">
+            <summary>Letra L.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.M">
+            <summary>Letra M.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.N">
+            <summary>Letra N.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.O">
+            <summary>Letra O.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.P">
+            <summary>Letra P.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Q">
+            <summary>Letra Q.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.R">
+            <summary>Letra R.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.S">
+            <summary>Letra S.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.T">
+            <summary>Letra T.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.U">
+            <summary>Letra U.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.V">
+            <summary>Letra V.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.W">
+            <summary>Letra W.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.X">
+            <summary>Letra X.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Y">
+            <summary>Letra Y.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Z">
+            <summary>Letra Z.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.LeftBracket">
+            <summary>Colchete esquerdo.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Backslash">
+            <summary>Barra invertida.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.RightBracket">
+            <summary>Colchete direito.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.GraveAccent">
+            <summary>Acento grave / crase.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Escape">
+            <summary>Escape.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Enter">
+            <summary>Enter / Return.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Tab">
+            <summary>Tab.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Backspace">
+            <summary>Backspace.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Insert">
+            <summary>Insert.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Delete">
+            <summary>Delete.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.ArrowRight">
+            <summary>Seta para a direita.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.ArrowLeft">
+            <summary>Seta para a esquerda.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.ArrowDown">
+            <summary>Seta para baixo.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.ArrowUp">
+            <summary>Seta para cima.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.PageUp">
+            <summary>Page Up.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.PageDown">
+            <summary>Page Down.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Home">
+            <summary>Home.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.End">
+            <summary>End.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.CapsLock">
+            <summary>Caps Lock.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.ScrollLock">
+            <summary>Scroll Lock.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.NumLock">
+            <summary>Num Lock.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.PrintScreen">
+            <summary>Print Screen.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Pause">
+            <summary>Pause.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.F1">
+            <summary>Tecla de função F1.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.F2">
+            <summary>F2.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.F3">
+            <summary>F3.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.F4">
+            <summary>F4.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.F5">
+            <summary>F5.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.F6">
+            <summary>F6.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.F7">
+            <summary>F7.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.F8">
+            <summary>F8.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.F9">
+            <summary>F9.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.F10">
+            <summary>F10.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.F11">
+            <summary>F11.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.F12">
+            <summary>F12.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Keypad0">
+            <summary>Tecla 0 do teclado numérico.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Keypad1">
+            <summary>Tecla 1 do teclado numérico.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Keypad2">
+            <summary>Tecla 2 do teclado numérico.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Keypad3">
+            <summary>Tecla 3 do teclado numérico.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Keypad4">
+            <summary>Tecla 4 do teclado numérico.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Keypad5">
+            <summary>Tecla 5 do teclado numérico.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Keypad6">
+            <summary>Tecla 6 do teclado numérico.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Keypad7">
+            <summary>Tecla 7 do teclado numérico.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Keypad8">
+            <summary>Tecla 8 do teclado numérico.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Keypad9">
+            <summary>Tecla 9 do teclado numérico.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.KeypadDecimal">
+            <summary>Ponto decimal do teclado numérico.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.KeypadDivide">
+            <summary>Divisão do teclado numérico.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.KeypadMultiply">
+            <summary>Multiplicação do teclado numérico.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.KeypadSubtract">
+            <summary>Subtração do teclado numérico.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.KeypadAdd">
+            <summary>Adição do teclado numérico.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.KeypadEnter">
+            <summary>Enter do teclado numérico.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.KeypadEqual">
+            <summary>Igual do teclado numérico.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.LeftShift">
+            <summary>Shift esquerdo.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.LeftControl">
+            <summary>Control esquerdo.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.LeftAlt">
+            <summary>Alt esquerdo.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.LeftSuper">
+            <summary>Super / Windows esquerdo.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.RightShift">
+            <summary>Shift direito.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.RightControl">
+            <summary>Control direito.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.RightAlt">
+            <summary>Alt direito.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.RightSuper">
+            <summary>Super / Windows direito.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Menu">
+            <summary>Menu de contexto.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.MouseLeft">
+            <summary>Botão esquerdo do mouse (pseudo-código usado por GetMouseButton).</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.MouseRight">
+            <summary>Botão direito do mouse.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.MouseMiddle">
+            <summary>Botão do meio (scroll).</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.MouseButton1">
+            <summary>Botão extra 1 do mouse.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.MouseButton2">
+            <summary>Botão extra 2 do mouse.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.MouseButton3">
+            <summary>Botão extra 3 do mouse.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.MouseButton4">
+            <summary>Botão extra 4 do mouse.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.MouseButton5">
+            <summary>Botão extra 5 do mouse.</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Mouse1">
+            <summary>Botão 1 (alias para Left).</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Mouse2">
+            <summary>Botão 2 (alias para Right).</summary>
+        </member>
+        <member name="F:MaraeEngine.KeyCode.Mouse3">
+            <summary>Botão 3 (alias para Middle).</summary>
+        </member>
+        <member name="T:MaraeEngine.Internal.CollectibleLoadContext">
+            <summary>
+            Contexto de carga de assembly colecionável usado para hot-reload. Ao invés de descarregar
+            domínios inteiros, descarregamos apenas este ALC (mantendo a engine intacta).
+            </summary>
+        </member>
+        <member name="M:MaraeEngine.Internal.CollectibleLoadContext.#ctor(System.String)">
+            <summary>Cria um novo ALC coletável.</summary>
+        </member>
+        <member name="M:MaraeEngine.Internal.CollectibleLoadContext.Load(System.Reflection.AssemblyName)">
+            <inheritdoc/>
+        </member>
+        <member name="M:MaraeEngine.Internal.CollectibleLoadContext.LoadUnmanagedDll(System.String)">
+            <inheritdoc/>
+        </member>
+        <member name="T:MaraeEngine.Internal.AssemblyManager">
+            <summary>
+            Responsável por compilar dinamicamente todos os arquivos .cs de uma pasta usando Roslyn,
+            carregar o assembly resultante em um <see cref="T:MaraeEngine.Internal.CollectibleLoadContext"/> e providenciar
+            os hooks necessários para hot-reload.
+            </summary>
+        </member>
+        <member name="P:MaraeEngine.Internal.AssemblyManager.ScriptsAssembly">
+            <summary>Assembly de scripts atualmente carregado (null se nenhum).</summary>
+        </member>
+        <member name="M:MaraeEngine.Internal.AssemblyManager.CompileScriptsFolder(System.String,System.String,System.IntPtr@,System.Int32@)">
+            <summary>
+            Compila todos os arquivos *.cs em <paramref name="scriptsFolder"/> com referências a
+            <c>MaraeEngine.Scripting.dll</c> e às referências padrão net8.0.
+            Retorna 0 se deu certo, 1 se aviso, != 0 se erro.
+            </summary>
+        </member>
+        <member name="M:MaraeEngine.Internal.AssemblyManager.ReloadScripts(System.String,System.String)">
+            <summary>
+            Hook de conveniência chamado pelo Runtime nativo: compila + recarrega assembly e
+            retorna 0 em sucesso.
+            </summary>
+        </member>
+        <member name="M:MaraeEngine.Internal.AssemblyManager.DiscoverScriptBehaviourTypes">
+            <summary>
+            Descobre todos os ScriptBehaviour no assembly atualmente carregado.
+            </summary>
+        </member>
+        <member name="M:MaraeEngine.Internal.AssemblyManager.ResolveScriptTypeForFile(System.String)">
+            <summary>
+            Resolve a ScriptBehaviour using the source file it came from. This lets users
+            attach a .cs asset without requiring its filename to match its class name.
+            </summary>
+        </member>
+        <member name="M:MaraeEngine.Internal.AssemblyManager.UnloadCurrent">
+            <summary>Descarrega o assembly de scripts atual (se houver), permitindo hot-reload.</summary>
+        </member>
+        <member name="T:MaraeEngine.Internal.Bootstrap">
+            <summary>
+            Classe estática de inicialização: copia ponteiros de função nativos (struct NativeAPI do C++)
+            para <see cref="T:MaraeEngine.Internal.NativeDelegates"/> e retorna ponteiro para <c>ManagedAPI</c> com os
+            callbacks usados pelo runtime C++ (OnStart, OnUpdate, etc.).
+            </summary>
+        </member>
+        <member name="T:MaraeEngine.Internal.Bootstrap.NativeApiTable">
+            <summary>
+            Estrutura não-gerenciada que aponta para todas as funções nativas a serem chamadas
+            a partir do lado C#. Cada campo é um ponteiro de função do C++ e sua ordem DEVE
+            corresponder exatamente ao struct NativeAPI declarado no lado C++ (ScriptingRuntime.h).
+            </summary>
+        </member>
+        <member name="T:MaraeEngine.Internal.Bootstrap.ManagedApiTable">
+            <summary>
+            Struct alocado em memória não-gerenciada que contém ponteiros para todas as funções
+            gerenciadas (C#) que devem ser chamadas pelo runtime nativo.
+            </summary>
+        </member>
+        <member name="M:MaraeEngine.Internal.Bootstrap.InitializeBootstrap(System.IntPtr)">
+            <summary>
+            Ponto de entrada chamado pelo lado C++ via nethost. Copia os ponteiros nativos para
+            os delegates gerenciados e retorna o endereço da tabela ManagedAPI.
+            </summary>
+        </member>
+        <member name="T:MaraeEngine.Internal.NativeDelegates">
+            <summary>
+            ContÃ©m todos os delegates gerenciados que mapeiam para ponteiros de funÃ§Ã£o nativos (C++),
+            recebidos no bootstrap. Os tipos seguem a convenÃ§Ã£o Cdecl para interoperabilidade com a engine nativa.
+            </summary>
+        </member>
+        <member name="T:MaraeEngine.Internal.ScriptInvoker">
+            <summary>
+            Classe estática de invocação segura dos métodos de ciclo de vida de <see cref="T:MaraeEngine.ScriptBehaviour"/>.
+            Todas as chamadas são envolvidas em try/catch para evitar que um script com erro crashe a engine.
+            Mantém um cache GCHandle para evitar que o GC colete instâncias ainda ativas no C++.
+            </summary>
+        </member>
+        <member name="M:MaraeEngine.Internal.ScriptInvoker.CreateScriptInstance(System.UInt64,System.String)">
+            <summary>
+            Cria uma instância do tipo especificado, injeta a entidade correspondente e retorna
+            um ponteiro estável (GCHandle) para uso pelo lado C++.
+            </summary>
+        </member>
+        <member name="M:MaraeEngine.Internal.ScriptInvoker.DestroyScriptInstance(System.IntPtr)">
+            <summary>Libera uma instância de script e chama OnDestroy antes de liberar.</summary>
+        </member>
+        <member name="M:MaraeEngine.Internal.ScriptInvoker.CallOnStart(System.IntPtr)">
+            <summary>Chama <see cref="M:MaraeEngine.ScriptBehaviour.OnStart"/> e <see cref="M:MaraeEngine.ScriptBehaviour.Start"/> de forma segura.</summary>
+        </member>
+        <member name="M:MaraeEngine.Internal.ScriptInvoker.CallOnUpdate(System.IntPtr,System.Single)">
+            <summary>Chama <see cref="M:MaraeEngine.ScriptBehaviour.OnUpdate(System.Single)"/> e <see cref="M:MaraeEngine.ScriptBehaviour.Update"/> de forma segura.</summary>
+        </member>
+        <member name="M:MaraeEngine.Internal.ScriptInvoker.CallOnFixedUpdate(System.IntPtr,System.Single)">
+            <summary>Executa o ciclo fixo dos scripts antes de cada passo da simulação física.</summary>
+        </member>
+        <member name="M:MaraeEngine.Internal.ScriptInvoker.CallOnEnable(System.IntPtr)">
+            <summary>Chama <see cref="M:MaraeEngine.ScriptBehaviour.OnEnable"/> de forma segura.</summary>
+        </member>
+        <member name="M:MaraeEngine.Internal.ScriptInvoker.CallOnDisable(System.IntPtr)">
+            <summary>Chama <see cref="M:MaraeEngine.ScriptBehaviour.OnDisable"/> de forma segura.</summary>
+        </member>
+        <member name="M:MaraeEngine.Internal.ScriptInvoker.CallOnDestroy(System.IntPtr)">
+            <summary>Chama <see cref="M:MaraeEngine.ScriptBehaviour.OnDestroy"/> de forma segura (sem liberar).</summary>
+        </member>
+        <member name="M:MaraeEngine.Internal.ScriptInvoker.GetPublicFieldsJson(System.IntPtr)">
+            <summary>Extrai os valores dos campos serializáveis como JSON string.</summary>
+        </member>
+        <member name="M:MaraeEngine.Internal.ScriptInvoker.SetFieldJson(System.IntPtr,System.String,System.String)">
+            <summary>Aplica um valor JSON a um campo nomeado.</summary>
+        </member>
+        <member name="T:MaraeEngine.Internal.ScriptTypeBinder">
+            <summary>
+            Alias interno para <see cref="T:MaraeEngine.Serialization.TypeBinder"/>, mantendo a consistência do namespace
+            esperado por <c>Bootstrap.cs</c> quando ele resolve nomes de tipo.
+            </summary>
+        </member>
+        <member name="M:MaraeEngine.Internal.ScriptTypeBinder.Discover(System.Reflection.Assembly)">
+            <inheritdoc cref="M:MaraeEngine.Serialization.TypeBinder.DiscoverScriptBehaviourTypes(System.Reflection.Assembly)"/>
+        </member>
+        <member name="M:MaraeEngine.Internal.ScriptTypeBinder.Extract(System.Object)">
+            <inheritdoc cref="M:MaraeEngine.Serialization.TypeBinder.ExtractPublicFieldsAsJson(System.Object)"/>
+        </member>
+        <member name="M:MaraeEngine.Internal.ScriptTypeBinder.Apply(System.Object,System.String,System.String)">
+            <inheritdoc cref="M:MaraeEngine.Serialization.TypeBinder.ApplySingleFieldFromJson(System.Object,System.String,System.String)"/>
+        </member>
+        <member name="T:MaraeEngine.Navigation">
+            <summary>Consulta caminhos no NavMesh criado ao iniciar o Play.</summary>
+        </member>
+        <member name="M:MaraeEngine.Navigation.FindPath(MaraeEngine.Vector3,MaraeEngine.Vector3)">
+            <summary>
+            Encontra um caminho sobre colisores estáticos. Retorna vazio se não houver
+            NavMesh válido ou se os pontos não forem conectáveis.
+            </summary>
+        </member>
+        <member name="T:MaraeEngine.ColliderShape">
+            <summary>Formas de collider suportadas pela física nativa.</summary>
+        </member>
+        <member name="T:MaraeEngine.Rigidbody">
+            <summary>Configuração e estado físico nativo da entidade.</summary>
+        </member>
+        <member name="P:MaraeEngine.Rigidbody.isTrigger">
+            <summary>Detecta sobreposições sem aplicar resposta física e dispara OnTrigger callbacks.</summary>
+        </member>
+        <member name="M:MaraeEngine.Rigidbody.AddImpulse(MaraeEngine.Vector3)">
+            <summary>Aplica um impulso instantâneo; altera a velocidade conforme a massa.</summary>
+        </member>
+        <member name="T:MaraeEngine.ScriptBehaviour">
+            <summary>
+            Classe base abstrata para scripts de usuÃ¡rio. HerdÃ¡-la para criar comportamentos customizados
+            e anexar a entidades via <c>ScriptComponent</c>. ExpÃµe ciclo de vida estilo MonoBehaviour.
+            </summary>
+        </member>
+        <member name="F:MaraeEngine.ScriptBehaviour.gameObject">
+            <summary>Entidade Ã  qual este script estÃ¡ anexado.</summary>
+        </member>
+        <member name="P:MaraeEngine.ScriptBehaviour.GameObject">
+            <summary>Entidade Ã  qual este script estÃ¡ anexado (alias para gameObject).</summary>
+        </member>
+        <member name="P:MaraeEngine.ScriptBehaviour.transform">
+            <summary>Transform da entidade associada (atalho).</summary>
+        </member>
+        <member name="M:MaraeEngine.ScriptBehaviour.#ctor">
+            <summary>Construtor protegido (classe abstrata).</summary>
+        </member>
+        <member name="M:MaraeEngine.ScriptBehaviour.OnEnable">
+            <summary>Chamado imediatamente apÃ³s o script ser habilitado ou a entidade ser ativada.</summary>
+        </member>
+        <member name="M:MaraeEngine.ScriptBehaviour.OnDisable">
+            <summary>Chamado imediatamente antes do script ser desabilitado ou a entidade desativada.</summary>
+        </member>
+        <member name="M:MaraeEngine.ScriptBehaviour.OnStart">
+            <summary>Chamado uma Ãºnica vez, antes do primeiro <see cref="M:MaraeEngine.ScriptBehaviour.OnUpdate(System.Single)"/>.</summary>
+        </member>
+        <member name="M:MaraeEngine.ScriptBehaviour.Start">
+            <summary>Chamado uma Ãºnica vez (estilo Unity Start).</summary>
+        </member>
+        <member name="M:MaraeEngine.ScriptBehaviour.OnUpdate(System.Single)">
+            <summary>Chamado a cada frame enquanto o script estÃ¡ habilitado e no modo Play.</summary>
+            <param name="dt">Delta time decorrido desde o Ãºltimo frame (segundos).</param>
+        </member>
+        <member name="M:MaraeEngine.ScriptBehaviour.OnFixedUpdate(System.Single)">
+            <summary>Chamado no passo fixo da física (padrão: 60 Hz), antes da simulação física.</summary>
+        </member>
+        <member name="M:MaraeEngine.ScriptBehaviour.FixedUpdate">
+            <summary>Alias sem parâmetro para scripts que preferem consultar Time.fixedDeltaTime.</summary>
+        </member>
+        <member name="M:MaraeEngine.ScriptBehaviour.Update">
+            <summary>Chamado a cada frame (estilo Unity Update).</summary>
+        </member>
+        <member name="M:MaraeEngine.ScriptBehaviour.OnDestroy">
+            <summary>Chamado ao destruir a instÃ¢ncia do script (sair do Play ou destruir entidade).</summary>
+        </member>
+        <member name="M:MaraeEngine.ScriptBehaviour.OnCollisionEnter(MaraeEngine.Collision.Stubs.Collision)">
+            <summary>Chamado quando o collider deste objeto comeÃ§a a colidir com outro collider.</summary>
+            <param name="collision">InformaÃ§Ãµes sobre a colisÃ£o.</param>
+        </member>
+        <member name="M:MaraeEngine.ScriptBehaviour.OnCollisionStay(MaraeEngine.Collision.Stubs.Collision)">
+            <summary>Chamado a cada frame enquanto o collider permanece colidindo.</summary>
+        </member>
+        <member name="M:MaraeEngine.ScriptBehaviour.OnCollisionExit(MaraeEngine.Collision.Stubs.Collision)">
+            <summary>Chamado quando a colisÃ£o termina.</summary>
+        </member>
+        <member name="M:MaraeEngine.ScriptBehaviour.OnTriggerEnter(MaraeEngine.Collision.Stubs.Collider)">
+            <summary>Chamado quando um trigger comeÃ§a a sobrepor este objeto.</summary>
+        </member>
+        <member name="M:MaraeEngine.ScriptBehaviour.OnTriggerStay(MaraeEngine.Collision.Stubs.Collider)">
+            <summary>Chamado a cada frame enquanto a sobreposiÃ§Ã£o de trigger permanece.</summary>
+        </member>
+        <member name="M:MaraeEngine.ScriptBehaviour.OnTriggerExit(MaraeEngine.Collision.Stubs.Collider)">
+            <summary>Chamado quando a sobreposiÃ§Ã£o do trigger termina.</summary>
+        </member>
+        <member name="M:MaraeEngine.ScriptBehaviour.OnUIClicked(MaraeEngine.UIElement)">
+            <summary>Chamado quando um elemento de UI (botão) anexado a este script recebe um clique.</summary>
+            <param name="element">Elemento de UI que disparou o evento.</param>
+        </member>
+        <member name="M:MaraeEngine.ScriptBehaviour.OnUIValueChanged(MaraeEngine.UIElement,System.Single)">
+            <summary>Chamado quando um Slider/Checkbox/Dropdown anexado altera seu valor.</summary>
+            <param name="element">Elemento de UI que disparou o evento.</param>
+            <param name="value">Novo valor do elemento.</param>
+        </member>
+        <member name="M:MaraeEngine.ScriptBehaviour.OnUITextChanged(MaraeEngine.UIElement,System.String)">
+            <summary>Chamado quando um TextBox anexado tem seu texto alterado.</summary>
+            <param name="element">Elemento de UI que disparou o evento.</param>
+            <param name="text">Novo texto do elemento.</param>
+        </member>
+        <member name="M:MaraeEngine.ScriptBehaviour.Invoke(System.String,System.Single)">
+            <summary>Invoca um mÃ©todo do script apÃ³s <paramref name="time"/> segundos.</summary>
+            <param name="methodName">Nome do mÃ©todo a invocar.</param>
+            <param name="time">Atraso em segundos.</param>
+        </member>
+        <member name="M:MaraeEngine.ScriptBehaviour.InvokeRepeating(System.String,System.Single,System.Single)">
+            <summary>Invoca repetidamente um mÃ©todo a cada <paramref name="repeatRate"/> segundos, apÃ³s um atraso inicial.</summary>
+        </member>
+        <member name="M:MaraeEngine.ScriptBehaviour.CancelInvoke">
+            <summary>Cancela todas as invocaÃ§Ãµes pendentes deste script.</summary>
+        </member>
+        <member name="M:MaraeEngine.ScriptBehaviour.CancelInvoke(System.String)">
+            <summary>Cancela as invocaÃ§Ãµes pendentes de um mÃ©todo especÃ­fico.</summary>
+        </member>
+        <member name="M:MaraeEngine.ScriptBehaviour.IsInvoking">
+            <summary>Retorna verdadeiro se existe alguma invocaÃ§Ã£o pendente.</summary>
+        </member>
+        <member name="M:MaraeEngine.ScriptBehaviour.IsInvoking(System.String)">
+            <summary>Retorna verdadeiro se o mÃ©todo especÃ­fico tem invocaÃ§Ã£o pendente.</summary>
+        </member>
+        <member name="M:MaraeEngine.ScriptBehaviour.Call(System.String,System.Object[])">
+            <summary>
+            Invoca explicitamente qualquer método de instância do script, inclusive métodos
+            personalizados que não fazem parte do ciclo de vida. Métodos podem ter parâmetros
+            compatíveis com os argumentos fornecidos e retornar qualquer valor.
+            </summary>
+        </member>
+        <member name="T:MaraeEngine.Serialization.SerializeFieldAttribute">
+            <summary>
+            Marca um campo como serializável pelo engine, mesmo que seja privado. Usado para exibir campos
+            no Inspector e preservar seus valores durante hot-reload. Campos públicos já são serializados
+            por padrão; esse atributo só é necessário para campos privados ou protected.
+            </summary>
+        </member>
+        <member name="M:MaraeEngine.Serialization.SerializeFieldAttribute.#ctor">
+            <summary>Inicializa uma nova instância do atributo.</summary>
+        </member>
+        <member name="T:MaraeEngine.Serialization.TypeBinder">
+            <summary>
+            Serviço auxiliar para descoberta e serialização de campos públicos (ou com [SerializeField])
+            de instâncias de <see cref="T:MaraeEngine.ScriptBehaviour"/>. Usado pelo Inspector e pelo hot-reload.
+            </summary>
+        </member>
+        <member name="M:MaraeEngine.Serialization.TypeBinder.DiscoverScriptBehaviourTypes(System.Reflection.Assembly)">
+            <summary>
+            Descobre todos os tipos de um assembly que herdam de <see cref="T:MaraeEngine.ScriptBehaviour"/>.
+            </summary>
+            <param name="assembly">Assembly a varrer.</param>
+            <returns>Lista (nunca nula) dos tipos concretos que herdam ScriptBehaviour.</returns>
+        </member>
+        <member name="M:MaraeEngine.Serialization.TypeBinder.ExtractPublicFieldsAsJson(System.Object)">
+            <summary>
+            Extrai todos os campos serializáveis de uma instância em formato JSON (objeto { nome: valor }).
+            </summary>
+            <param name="instance">Instância de ScriptBehaviour.</param>
+            <returns>String JSON compacta com os valores dos campos.</returns>
+        </member>
+        <member name="M:MaraeEngine.Serialization.TypeBinder.ApplyFieldsFromJson(System.Object,System.String)">
+            <summary>
+            Aplica um dicionário de campos (JSON) na instância alvo. Campos não reconhecidos são ignorados.
+            </summary>
+            <param name="instance">Instância alvo.</param>
+            <param name="jsonFields">JSON no formato { "FieldName": value, ... }</param>
+        </member>
+        <member name="M:MaraeEngine.Serialization.TypeBinder.ApplySingleFieldFromJson(System.Object,System.String,System.String)">
+            <summary>
+            Aplica um único campo a partir de um valor JSON.
+            </summary>
+        </member>
+        <member name="M:MaraeEngine.Serialization.TypeBinder.EnumerateSerializableFields(System.Type)">
+            <summary>
+            Enumera todos os campos serializáveis de um tipo (públicos OU com [SerializeField]).
+            </summary>
+        </member>
+        <member name="M:MaraeEngine.Serialization.TypeBinder.DescribeFields(System.Type)">
+            <summary>Retorna uma representação leve dos metadados de campo (nome + tag de tipo).</summary>
+        </member>
+        <member name="M:MaraeEngine.Serialization.TypeBinder.TypeTagFor(System.Type)">
+            <summary>Tag de tipo usada pelo Inspector para selecionar o widget adequado.</summary>
+        </member>
+        <member name="T:MaraeEngine.Serialization.FieldMetadata">
+            <summary>
+            Metadados leves de campo serializável.
+            </summary>
+        </member>
+        <member name="P:MaraeEngine.Serialization.FieldMetadata.Name">
+            <summary>Nome do campo (identificador C#).</summary>
+        </member>
+        <member name="P:MaraeEngine.Serialization.FieldMetadata.TypeTag">
+            <summary>Tag de tipo (int/float/bool/string/Vector3/Color/etc.).</summary>
+        </member>
+        <member name="M:MaraeEngine.Serialization.FieldMetadata.#ctor(System.String,System.String)">
+            <summary>Cria novos metadados.</summary>
+        </member>
+        <member name="T:MaraeEngine.Collision.Stubs.Collider">
+            <summary>
+            Representa um collider (forma de colisão) anexado a uma entidade. Usado nos callbacks de
+            trigger (<c>OnTriggerEnter/Stay/Exit</c>).
+            </summary>
+        </member>
+        <member name="P:MaraeEngine.Collision.Stubs.Collider.attachedEntity">
+            <summary>Entidade dona deste collider.</summary>
+        </member>
+        <member name="M:MaraeEngine.Collision.Stubs.Collider.#ctor(MaraeEngine.Entity)">
+            <summary>Cria um novo collider stub.</summary>
+        </member>
+        <member name="T:MaraeEngine.Collision.Stubs.Collision">
+            <summary>
+            Dados de uma colisão física enviados aos callbacks de script.
+            </summary>
+        </member>
+        <member name="F:MaraeEngine.Collision.Stubs.Collision.other">
+            <summary>Entidade com a qual colidimos.</summary>
+        </member>
+        <member name="F:MaraeEngine.Collision.Stubs.Collision.contactPoint">
+            <summary>Ponto de contato no mundo (posição da colisão).</summary>
+        </member>
+        <member name="F:MaraeEngine.Collision.Stubs.Collision.normal">
+            <summary>Normal da superfície de colisão (direção da resposta).</summary>
+        </member>
+        <member name="F:MaraeEngine.Collision.Stubs.Collision.impulse">
+            <summary>Magnitude do impulso aplicado (força da colisão).</summary>
+        </member>
+        <member name="M:MaraeEngine.Collision.Stubs.Collision.#ctor(MaraeEngine.Entity,MaraeEngine.Vector3,MaraeEngine.Vector3,System.Single)">
+            <summary>Cria uma nova estrutura de colisão.</summary>
+        </member>
+        <member name="T:MaraeEngine.UI.Stubs.UIButton">
+            <summary>
+            Botão clicável de UI com evento <see cref="E:MaraeEngine.UI.Stubs.UIButton.onClick"/> disparado quando o usuário interage.
+            </summary>
+        </member>
+        <member name="P:MaraeEngine.UI.Stubs.UIButton.text">
+            <summary>Texto mostrado no centro do botão.</summary>
+        </member>
+        <member name="P:MaraeEngine.UI.Stubs.UIButton.textColor">
+            <summary>Cor do texto do botão.</summary>
+        </member>
+        <member name="E:MaraeEngine.UI.Stubs.UIButton.onClick">
+            <summary>Evento disparado quando o botão é clicado (pressionado + solto).</summary>
+        </member>
+        <member name="E:MaraeEngine.UI.Stubs.UIButton.onEnter">
+            <summary>Evento disparado quando o mouse entra no botão (hover start).</summary>
+        </member>
+        <member name="E:MaraeEngine.UI.Stubs.UIButton.onExit">
+            <summary>Evento disparado quando o mouse sai do botão (hover end).</summary>
+        </member>
+        <member name="M:MaraeEngine.UI.Stubs.UIButton.#ctor">
+            <summary>Cria um novo botão com tamanho default 120x32.</summary>
+        </member>
+        <member name="M:MaraeEngine.UI.Stubs.UIButton.SimulateClick">
+            <summary>
+            Método interno usado pelo host de UI para disparar o evento onClick (chame de scripts
+            para simular clique em testes).
+            </summary>
+        </member>
+        <member name="T:MaraeEngine.UI.Stubs.UIElement">
+            <summary>
+            Classe base stub para qualquer elemento scriptável de UI. Armazena posição, tamanho,
+            visibilidade e cor de fundo. Renderização real pelo C++ ainda não está implementada.
+            </summary>
+        </member>
+        <member name="P:MaraeEngine.UI.Stubs.UIElement.position">
+            <summary>Posição do canto superior-esquerdo, em pixels relativos ao painel pai.</summary>
+        </member>
+        <member name="P:MaraeEngine.UI.Stubs.UIElement.size">
+            <summary>Largura e altura do elemento, em pixels.</summary>
+        </member>
+        <member name="P:MaraeEngine.UI.Stubs.UIElement.visible">
+            <summary>Se o elemento está visível.</summary>
+        </member>
+        <member name="P:MaraeEngine.UI.Stubs.UIElement.backgroundColor">
+            <summary>Cor de fundo do elemento.</summary>
+        </member>
+        <member name="P:MaraeEngine.UI.Stubs.UIElement.tooltip">
+            <summary>Texto de tooltip exibido ao passar o mouse (opcional).</summary>
+        </member>
+        <member name="P:MaraeEngine.UI.Stubs.UIElement.parent">
+            <summary>Painel pai ao qual este elemento pertence, se houver.</summary>
+        </member>
+        <member name="M:MaraeEngine.UI.Stubs.UIElement.#ctor">
+            <summary>Cria um novo elemento UI com tamanho 100x100 na origem.</summary>
+        </member>
+        <member name="T:MaraeEngine.UI.Stubs.UILabel">
+            <summary>
+            Elemento de texto não interativo (rótulo/label).
+            </summary>
+        </member>
+        <member name="P:MaraeEngine.UI.Stubs.UILabel.text">
+            <summary>Conteúdo textual exibido.</summary>
+        </member>
+        <member name="P:MaraeEngine.UI.Stubs.UILabel.fontSize">
+            <summary>Tamanho da fonte em pontos.</summary>
+        </member>
+        <member name="P:MaraeEngine.UI.Stubs.UILabel.textColor">
+            <summary>Cor do texto (RGBA).</summary>
+        </member>
+        <member name="M:MaraeEngine.UI.Stubs.UILabel.#ctor">
+            <summary>Cria um novo label vazio.</summary>
+        </member>
+        <member name="M:MaraeEngine.UI.Stubs.UILabel.#ctor(System.String,System.Numerics.Vector2,System.Int32)">
+            <summary>Cria um novo label com texto e posição inicial.</summary>
+        </member>
+        <member name="T:MaraeEngine.UI.Stubs.UIPanel">
+            <summary>
+            Container hierárquico de UI: pode conter outros <see cref="T:MaraeEngine.UI.Stubs.UIElement"/> incluindo
+            outros paineis, botões e labels.
+            </summary>
+        </member>
+        <member name="P:MaraeEngine.UI.Stubs.UIPanel.Children">
+            <summary>Elementos filhos deste painel.</summary>
+        </member>
+        <member name="P:MaraeEngine.UI.Stubs.UIPanel.childCount">
+            <summary>Número de filhos imediatos.</summary>
+        </member>
+        <member name="M:MaraeEngine.UI.Stubs.UIPanel.#ctor">
+            <summary>Cria um novo painel vazio.</summary>
+        </member>
+        <member name="M:MaraeEngine.UI.Stubs.UIPanel.Add(MaraeEngine.UI.Stubs.UIElement)">
+            <summary>Adiciona um elemento como filho deste painel.</summary>
+        </member>
+        <member name="M:MaraeEngine.UI.Stubs.UIPanel.Remove(MaraeEngine.UI.Stubs.UIElement)">
+            <summary>Remove um elemento filho, se presente.</summary>
+        </member>
+        <member name="M:MaraeEngine.UI.Stubs.UIPanel.GetChild(System.Int32)">
+            <summary>Retorna o filho no índice especificado.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Se o índice for inválido.</exception>
+        </member>
+        <member name="M:MaraeEngine.UI.Stubs.UIPanel.Clear">
+            <summary>Remove todos os filhos do painel.</summary>
+        </member>
+        <member name="M:MaraeEngine.UI.Stubs.UIPanel.CreateButton(System.String,System.Numerics.Vector2,System.Action)">
+            <summary>Cria e adiciona um novo botão como filho (método de conveniência).</summary>
+        </member>
+        <member name="M:MaraeEngine.UI.Stubs.UIPanel.CreateLabel(System.String,System.Numerics.Vector2,System.Int32)">
+            <summary>Cria e adiciona um novo label como filho.</summary>
+        </member>
+        <member name="M:MaraeEngine.UI.Stubs.UIPanel.GetEnumerator">
+            <inheritdoc/>
+        </member>
+        <member name="T:MaraeEngine.Time">
+            <summary>
+            API estática para métricas de tempo. Todos os valores são atualizados a cada frame
+            pelo runtime nativo. A propriedade <see cref="P:MaraeEngine.Time.timeScale"/> pode ser usada para pausar
+            ou desacelerar o jogo.
+            </summary>
+        </member>
+        <member name="P:MaraeEngine.Time.deltaTime">
+            <summary>Tempo em segundos decorrido desde o último frame, considerando timeScale.</summary>
+        </member>
+        <member name="P:MaraeEngine.Time.unscaledDeltaTime">
+            <summary>Delta time SEM considerar timeScale (tempo real).</summary>
+        </member>
+        <member name="P:MaraeEngine.Time.time">
+            <summary>Tempo total em segundos desde o início da sessão de Play (considera timeScale).</summary>
+        </member>
+        <member name="P:MaraeEngine.Time.fixedDeltaTime">
+            <summary>Passo de tempo usado em FixedUpdate (padrão: 0.02s / 50 Hz).</summary>
+        </member>
+        <member name="P:MaraeEngine.Time.timeScale">
+            <summary>
+            Escala de tempo global. 1.0 = velocidade normal, 0.5 = metade, 0 = pausado.
+            Afeta <see cref="P:MaraeEngine.Time.deltaTime"/> e todos os timers/invokes do runtime.
+            </summary>
+        </member>
+        <member name="P:MaraeEngine.Time.isPaused">
+            <summary>Atalho: retorna true se timeScale é zero (jogo pausado via tempo).</summary>
+        </member>
+        <member name="T:MaraeEngine.Transform">
+            <summary>
+            Representa a transformação 3D (posição, rotação, escala) de uma entidade.
+            Todos os getters/setters delegam para o lado nativo C++ via <see cref="T:MaraeEngine.Internal.NativeDelegates"/>.
+            </summary>
+        </member>
+        <member name="M:MaraeEngine.Transform.#ctor(System.UInt64)">
+            <summary>Construtor interno chamado apenas pelo runtime nativo.</summary>
+            <param name="handle">Handle nativo do transform (entityId no C++).</param>
+        </member>
+        <member name="P:MaraeEngine.Transform.localPosition">
+            <summary>Posição local relativa ao transform pai.</summary>
+        </member>
+        <member name="P:MaraeEngine.Transform.position">
+            <summary>Posição mundial (absoluta na cena).</summary>
+        </member>
+        <member name="P:MaraeEngine.Transform.localRotation">
+            <summary>Rotação local relativa ao transform pai (quatérnio).</summary>
+        </member>
+        <member name="P:MaraeEngine.Transform.rotation">
+            <summary>Rotação mundial (absoluta na cena, quatérnio).</summary>
+        </member>
+        <member name="P:MaraeEngine.Transform.localScale">
+            <summary>Escala local relativa ao transform pai.</summary>
+        </member>
+        <member name="P:MaraeEngine.Transform.localEulerAngles">
+            <summary>Ângulos de Euler locais (radianos).</summary>
+        </member>
+        <member name="P:MaraeEngine.Transform.eulerAngles">
+            <summary>Ângulos de Euler mundiais (radianos).</summary>
+        </member>
+        <member name="P:MaraeEngine.Transform.forward">
+            <summary>Direção "frente" mundial (eixo Z positivo rotacionado).</summary>
+        </member>
+        <member name="P:MaraeEngine.Transform.right">
+            <summary>Direção "direita" mundial (eixo X positivo rotacionado).</summary>
+        </member>
+        <member name="P:MaraeEngine.Transform.up">
+            <summary>Direção "cima" mundial (eixo Y positivo rotacionado).</summary>
+        </member>
+        <member name="M:MaraeEngine.Transform.Translate(MaraeEngine.Vector3,MaraeEngine.Space)">
+            <summary>
+            Translada o transform por um delta. Aplica em <see cref="F:MaraeEngine.Space.Self"/> por padrão.
+            </summary>
+            <param name="delta">Vetor de deslocamento.</param>
+            <param name="relativeTo">Se aplicar em espaço local ou mundial.</param>
+        </member>
+        <member name="M:MaraeEngine.Transform.Translate(System.Single,System.Single,System.Single,MaraeEngine.Space)">
+            <summary>Sobrecarga de Translate com componentes separados.</summary>
+        </member>
+        <member name="M:MaraeEngine.Transform.Rotate(MaraeEngine.Vector3,MaraeEngine.Space)">
+            <summary>
+            Rotaciona o transform por ângulos de Euler (radianos) no espaço especificado.
+            </summary>
+            <param name="eulerAngles">Rotação por eixo em radianos.</param>
+            <param name="relativeTo">Espaço Self ou World.</param>
+        </member>
+        <member name="M:MaraeEngine.Transform.Rotate(System.Single,System.Single,System.Single,MaraeEngine.Space)">
+            <summary>Sobrecarga de Rotate com componentes separados.</summary>
+        </member>
+        <member name="M:MaraeEngine.Transform.RotateAround(MaraeEngine.Vector3,MaraeEngine.Vector3,System.Single)">
+            <summary>
+            Rotaciona o transform ao redor de um ponto/arbitrário no mundo, com um eixo e ângulo (radianos).
+            </summary>
+            <param name="point">Ponto de pivô no mundo.</param>
+            <param name="axis">Eixo de rotação.</param>
+            <param name="angle">Ângulo em radianos.</param>
+        </member>
+        <member name="M:MaraeEngine.Transform.LookAt(MaraeEngine.Vector3)">
+            <summary>
+            Faz o transform "olhar" para um alvo (eixo forward alinhado com alvo).
+            </summary>
+            <param name="target">Ponto alvo no mundo.</param>
+        </member>
+        <member name="M:MaraeEngine.Transform.SetParent(MaraeEngine.Entity,System.Boolean)">
+            <summary>
+            Define o pai da entidade, opcionalmente preservando a transformação mundial.
+            </summary>
+            <param name="parent">Entidade pai (valor nulo remove o pai).</param>
+            <param name="worldPositionStays">Se true, preserva posição/rotação/escala mundial.</param>
+        </member>
+        <member name="P:MaraeEngine.Transform.childCount">
+            <summary>Número de filhos diretos.</summary>
+        </member>
+        <member name="M:MaraeEngine.Transform.GetChild(System.Int32)">
+            <summary>
+            Retorna o transform de um filho por índice.
+            </summary>
+            <param name="index">Índice do filho [0, childCount-1].</param>
+            <exception cref="T:System.ArgumentOutOfRangeException">Se índice fora do intervalo.</exception>
+        </member>
+        <member name="M:MaraeEngine.Transform.GetChildEntity(System.Int32)">
+            <summary>Retorna o filho como Entity, permitindo operar em sua hierarquia via C#.</summary>
+        </member>
+        <member name="P:MaraeEngine.Transform.parent">
+            <summary>Transform pai, ou null se for raiz da cena.</summary>
+        </member>
+        <member name="P:MaraeEngine.Transform.layer">
+            <summary>
+            Camada de profundidade/z-order da entidade dono deste transform.
+            Valores menores são renderizados mais ao fundo; valores maiores ficam na frente.
+            Aceita qualquer valor inteiro (infinitas camadas).
+            </summary>
+        </member>
+        <member name="T:MaraeEngine.UIElementType">
+            <summary>Tipos de elementos UI 2D da cena.</summary>
+        </member>
+        <member name="T:MaraeEngine.UIElement">
+            <summary>Ponte gerenciada para o UIComponent nativo da Marae.</summary>
+        </member>
+        <member name="P:MaraeEngine.UIElement.useResponsiveAnchors">
+            <summary>Ativa layout relativo ao canvas (960×540) com âncoras e offsets responsivos.</summary>
+        </member>
+        <member name="P:MaraeEngine.UIElement.anchorOffsets">
+            <summary>Offsets do retângulo relativos às âncoras, em pixels do canvas de referência.</summary>
+        </member>
+        <member name="P:MaraeEngine.UIElement.IsPointerOver">
+            <summary>True quando o cursor está dentro de um TextButton/ImageButton.</summary>
+        </member>
+        <member name="P:MaraeEngine.UIElement.normalizedValue">
+            <summary>Valor normalizado em [0,1] dentro do intervalo MinValue..MaxValue.</summary>
+        </member>
+        <member name="P:MaraeEngine.UIElement.isHovered">
+            <summary>True enquanto o ponteiro está sobre o elemento.</summary>
+        </member>
+        <member name="P:MaraeEngine.UIElement.isPressed">
+            <summary>True enquanto o elemento está pressionado.</summary>
+        </member>
+        <member name="P:MaraeEngine.UIElement.isFocused">
+            <summary>True quando um TextBox está com foco de teclado.</summary>
+        </member>
+        <member name="P:MaraeEngine.UIElement.hoverOptionIndex">
+            <summary>Índice da opção sob o cursor quando um Dropdown está aberto (-1 caso contrário).</summary>
+        </member>
+        <member name="P:MaraeEngine.UIElement.caretIndex">
+            <summary>Posição do cursor de texto (em caracteres) do TextBox.</summary>
+        </member>
+        <member name="T:MaraeEngine.MonoBehaviour">
+            <summary>
+            Alias opcional de MonoBehaviour dentro do namespace MaraeEngine.
+            </summary>
+        </member>
+        <member name="T:UnityEngine.MonoBehaviour">
+            <summary>
+            Classe de compatibilidade para scripts no estilo Unity.
+            Herda diretamente do ScriptBehaviour da Marae Engine.
+            </summary>
+        </member>
+        <member name="T:UnityEngine.Time">
+            <summary>
+            Fornece acesso a delta time e tempo de jogo para scripts que utilizam a sintaxe do Unity.
+            </summary>
+        </member>
+        <member name="T:UnityEngine.Debug">
+            <summary>
+            Redireciona chamadas de Debug.Log do Unity para o console e log da Marae Engine.
+            </summary>
+        </member>
+    </members>
+</doc>

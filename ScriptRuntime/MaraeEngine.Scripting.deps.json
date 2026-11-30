@@ -1,0 +1,23 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v8.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v8.0": {
+      "MaraeEngine.Scripting/1.0.0": {
+        "runtime": {
+          "MaraeEngine.Scripting.dll": {}
+        }
+      }
+    }
+  },
+  "libraries": {
+    "MaraeEngine.Scripting/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}

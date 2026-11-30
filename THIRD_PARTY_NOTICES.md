@@ -14,5 +14,7 @@ Marae Engine bundles or uses the third-party components listed below. Their auth
 | nlohmann/json | MIT, notice in the single header | ThirdParty/json/json.hpp |
 | miniaudio | Public Domain or MIT-0, notice in header | ThirdParty/miniaudio/miniaudio.h |
 | stb_image | Public Domain or MIT, notice in header | ThirdParty/stb/stb_image.h |
+| Microsoft.CodeAnalysis 4.8.0 | MIT; package notice included | ThirdParty/microsoft-codeanalysis/ThirdPartyNotices.rtf |
+| .NET 8 native host (`nethost.dll`) | MIT; package notices included | ThirdParty/dotnet-host/ |
 
 When redistributing binaries, include the notices required by the applicable component licenses.
