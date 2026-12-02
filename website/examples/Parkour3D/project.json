@@ -1,0 +1,9 @@
+{
+  "name": "Parkour3D",
+  "version": "1.0.0",
+  "description": "Skyline Protocol — Parkour 3D showcase construido com fisica, raycast, PBR, luzes, particulas, audio 3D, UI responsiva e scripting C# da Marae Engine.",
+  "worldType": "World3D",
+  "quality": "Balanced",
+  "startScene": "Assets/Scenes/Parkour.scene",
+  "assetsPath": "Assets"
+}

@@ -187,6 +187,13 @@ h1 span, .section-heading h2 span { color: var(--blue-bright); }
   .license-section { padding-block: 60px; }
   .footer-inner { align-items: flex-start; flex-direction: column; justify-content: center; padding-block: 18px; gap: 8px; }
 }
+.sample-drawer { margin-top: 20px; border: 1px solid var(--line); border-radius: 12px; background: rgba(16, 21, 31, .72); }
+.sample-drawer summary { cursor: pointer; list-style: none; padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 14px; font-weight: 600; color: var(--text); }
+.sample-drawer summary::-webkit-details-marker { display: none; }
+.sample-drawer summary span { color: var(--blue-bright); font-weight: 500; font-size: 13px; }
+.sample-drawer-body { padding: 16px 20px 20px; border-top: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
+.sample-drawer-body p { margin: 4px 0 0; color: var(--muted); font-size: 13px; max-width: 560px; }
+.sample-drawer-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }

@@ -1,0 +1,1310 @@
+Player
+0 1.85000002 2
+0 0 0 1
+0.649999976 0.850000024 0.649999976
+0.939999998 0.959999979 0.99000001
+
+@primitive "Capsule"
+@physics 1 1 0 1 2 1 0 0 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.349999994 0.100000001 0.5 0 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Player" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@script 1 "Assets/Scripts/ParkourPlayerController.cs"
+@entity_id 7
+PlayerVisor
+0 0.360000014 0.439999998
+0 0 0 1
+0.680000007 0.219999999 0.360000014
+0.100000001 0.879999995 1
+
+@primitive "Cube"
+@physics 0 0 1 0 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 3 1 0.150000006 0 0.5 1.60000002 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "PlayerVisual" 0 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@parent 7
+@entity_id 8
+PlayerPack
+0 0.0500000007 -0.479999989
+0 0 0 1
+0.540000021 0.560000002 0.340000004
+0.119999997 0.449999988 0.949999988
+
+@primitive "Cube"
+@physics 0 0 1 0 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 1 1 0.25 0.75 0.5 0 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "PlayerVisual" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@parent 7
+@entity_id 9
+MainCamera
+0 4.19999981 9.19999981
+0 0 0 1
+1 1 1
+1 1 1
+
+@primitive "None"
+@physics 0 0 1 0 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.449999988 0 0.5 0 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Camera" 0 0
+@camera 1 1 0 62.0000076 0.100000001 600 10 1
+@script 1 "Assets/Scripts/ThirdPersonCamera.cs"
+@entity_id 10
+GameManager
+0 12 0
+0 0 0 1
+1 1 1
+1 1 1
+
+@primitive "None"
+@physics 0 0 1 0 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.449999988 0 0.5 0 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Manager" 0 0
+@script 1 "Assets/Scripts/ParkourManager.cs"
+@entity_id 11
+SfxJump
+0 5 0
+0 0 0 1
+1 1 1
+1 1 1
+
+@primitive "None"
+@physics 0 0 1 0 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.449999988 0 0.5 0 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Audio" 0 0
+@audio 1 0 0 0.75 1 1 100 0 0 2 sfx "Assets/Audio/jump.wav" "sfx_jump"
+@audio_acoustic 1 1 1 1 1 1 1 1 0.349999994 0.0500000007
+@entity_id 12
+SfxDoubleJump
+0 5 0
+0 0 0 1
+1 1 1
+1 1 1
+
+@primitive "None"
+@physics 0 0 1 0 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.449999988 0 0.5 0 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Audio" 0 0
+@audio 1 0 0 0.75 1 1 100 0 0 2 sfx "Assets/Audio/double_jump.wav" "sfx_double_jump"
+@audio_acoustic 1 1 1 1 1 1 1 1 0.349999994 0.0500000007
+@entity_id 13
+SfxDash
+0 5 0
+0 0 0 1
+1 1 1
+1 1 1
+
+@primitive "None"
+@physics 0 0 1 0 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.449999988 0 0.5 0 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Audio" 0 0
+@audio 1 0 0 0.75 1 1 100 0 0 2 sfx "Assets/Audio/dash.wav" "sfx_dash"
+@audio_acoustic 1 1 1 1 1 1 1 1 0.349999994 0.0500000007
+@entity_id 14
+SfxBounce
+0 5 0
+0 0 0 1
+1 1 1
+1 1 1
+
+@primitive "None"
+@physics 0 0 1 0 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.449999988 0 0.5 0 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Audio" 0 0
+@audio 1 0 0 0.850000024 1 1 100 0 0 2 sfx "Assets/Audio/bounce.wav" "sfx_bounce"
+@audio_acoustic 1 1 1 1 1 1 1 1 0.349999994 0.0500000007
+@entity_id 15
+SfxOrb
+0 5 0
+0 0 0 1
+1 1 1
+1 1 1
+
+@primitive "None"
+@physics 0 0 1 0 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.449999988 0 0.5 0 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Audio" 0 0
+@audio 1 0 0 0.850000024 1 1 100 0 0 2 sfx "Assets/Audio/orb.wav" "sfx_orb"
+@audio_acoustic 1 1 1 1 1 1 1 1 0.349999994 0.0500000007
+@entity_id 16
+SfxCheckpoint
+0 5 0
+0 0 0 1
+1 1 1
+1 1 1
+
+@primitive "None"
+@physics 0 0 1 0 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.449999988 0 0.5 0 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Audio" 0 0
+@audio 1 0 0 0.899999976 1 1 100 0 0 2 sfx "Assets/Audio/checkpoint.wav" "sfx_checkpoint"
+@audio_acoustic 1 1 1 1 1 1 1 1 0.349999994 0.0500000007
+@entity_id 17
+SfxFall
+0 5 0
+0 0 0 1
+1 1 1
+1 1 1
+
+@primitive "None"
+@physics 0 0 1 0 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.449999988 0 0.5 0 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Audio" 0 0
+@audio 1 0 0 0.75 1 1 100 0 0 2 sfx "Assets/Audio/fall.wav" "sfx_fall"
+@audio_acoustic 1 1 1 1 1 1 1 1 0.349999994 0.0500000007
+@entity_id 18
+SfxVictory
+0 5 0
+0 0 0 1
+1 1 1
+1 1 1
+
+@primitive "None"
+@physics 0 0 1 0 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.449999988 0 0.5 0 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Audio" 0 0
+@audio 1 0 0 0.949999988 1 1 100 0 0 2 sfx "Assets/Audio/victory.wav" "sfx_victory"
+@audio_acoustic 1 1 1 1 1 1 1 1 0.349999994 0.0500000007
+@entity_id 19
+Courtyard_Floor
+0 -0.5 0
+0 0 0 1
+12 1 12
+0.920000017 0.949999988 0.980000019
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.5 0.0500000007 0.5 0 1 1 3 0.5 1 "" "Assets/Textures/parkour_tile.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 20
+Courtyard_TrimL
+-5.5999999 0.150000006 0
+0 0 0 1
+0.800000012 0.400000006 12
+0.140000001 0.479999989 0.959999979
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 1 1 0.300000012 0.649999976 0.5 0 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Decor" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 21
+Courtyard_TrimR
+5.5999999 0.150000006 0
+0 0 0 1
+0.800000012 0.400000006 12
+0.140000001 0.479999989 0.959999979
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 1 1 0.300000012 0.649999976 0.5 0 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Decor" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 22
+SpawnPad
+0 0.0599999987 2
+0 0 0 1
+3 0.119999997 3
+0.150000006 0.779999971 1
+
+@primitive "Cube"
+@physics 0 0 1 0 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 3 1 0.449999988 0 0.5 0.899999976 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Decor" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 23
+StartArch_L
+-3.5 2.5 4.80000019
+0 0 0 1
+0.899999976 5 0.899999976
+0.159999996 0.219999999 0.319999993
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 1 1 0.349999994 0.600000024 0.5 0 1 1 3 1 1 "" "Assets/Textures/trim_dark.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 24
+StartArch_R
+3.5 2.5 4.80000019
+0 0 0 1
+0.899999976 5 0.899999976
+0.159999996 0.219999999 0.319999993
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 1 1 0.349999994 0.600000024 0.5 0 1 1 3 1 1 "" "Assets/Textures/trim_dark.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 25
+StartArch_Top
+0 5.30000019 4.80000019
+0 0 0 1
+8.19999981 0.800000012 1.10000002
+0.119999997 0.75999999 1
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 3 1 0.200000003 0 0.5 1.20000005 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 26
+Ramp_Stage1
+0 1 -8.80000019
+0 0 0 1
+4.80000019 2 6
+0.219999999 0.579999983 0.959999979
+
+@primitive "Wedge"
+@physics 1 0 1 1 6 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.400000006 0.150000006 0.5 0 1 1 3 0.5 1 "" "Assets/Textures/parkour_tile.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 27
+Deck_1B
+0 1.5 -14.8000002
+0 0 0 1
+7 1 6.19999981
+0.920000017 0.949999988 0.980000019
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.479999989 0 0.5 0 1 1 3 0.5 1 "" "Assets/Textures/parkour_tile.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 28
+Step_1A
+-1.79999995 2 -21.5
+0 0 0 1
+3.4000001 0.800000012 3.5999999
+0.850000024 0.899999976 0.959999979
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.449999988 0 0.5 0 1 1 3 0.5 1 "" "Assets/Textures/parkour_tile.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 29
+Step_1B
+1.79999995 2.5 -26.5
+0 0 0 1
+3.4000001 0.800000012 3.5999999
+0.850000024 0.899999976 0.959999979
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.449999988 0 0.5 0 1 1 3 0.5 1 "" "Assets/Textures/parkour_tile.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 30
+Deck_CP1
+0 2.5 -33
+0 0 0 1
+7.5 1 6.19999981
+0.920000017 0.949999988 0.980000019
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.479999989 0 0.5 0 1 1 3 0.5 1 "" "Assets/Textures/parkour_tile.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 31
+Checkpoint1
+0 4.0999999 -33
+0 0 0 1
+0.75 2.20000005 0.75
+1 0.649999976 0.119999997
+
+@primitive "Cylinder"
+@physics 1 0 1 1 3 1 0.0500000007 0.649999976 1 0 0 0 1 1 1
+@physics_filter 0 4294967295
+@material 3 1 0.449999988 0 0.5 1.39999998 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Checkpoint" 1 0
+@light 1 1 1 0.649999976 0.119999997 45 14 0 -1 0 30 45 0 0 6500 0.25 0.349999994 0.349999994 1 1 1
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@particles 1 32 14 1.29999995 1.79999995 0.400000006 0.180000007 0.0299999993 0 0.600000024 0 1 0.75 0.200000003 1 0.200000003 0.949999988 1 0 0 1.39999998 "" 1 1 0.25 0.200000003 0.200000003 0 0 0 0.400000006 0 2 0.119999997 1 1 1 1 0 0
+@script 1 "Assets/Scripts/CheckpointTrigger.cs"
+@entity_id 32
+Moving_Horiz_1
+0 2.79999995 -40.5
+0 0 0 1
+4.4000001 0.699999988 3.79999995
+0.959999979 0.699999988 0.159999996
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 1 1 0.319999993 0.600000024 0.5 0 1 1 3 1 1 "" "Assets/Textures/trim_dark.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@script 1 "Assets/Scripts/MovingPlatform.cs"
+@entity_id 33
+Island_Mid2
+0 3 -47
+0 0 0 1
+5.4000001 1 4.19999981
+0.920000017 0.949999988 0.980000019
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.479999989 0 0.5 0 1 1 3 0.5 1 "" "Assets/Textures/parkour_tile.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 34
+Moving_Bridge_2
+0 3.29999995 -54.5
+0 0 0 1
+4.4000001 0.699999988 4.4000001
+0.959999979 0.699999988 0.159999996
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 1 1 0.319999993 0.600000024 0.5 0 1 1 3 1 1 "" "Assets/Textures/trim_dark.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@script 1 "Assets/Scripts/MovingPlatform.cs"
+@entity_id 35
+Bounce_Plaza
+0 3.20000005 -64
+0 0 0 1
+6.80000019 1 6.19999981
+0.920000017 0.949999988 0.980000019
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.479999989 0 0.5 0 1 1 3 0.5 1 "" "Assets/Textures/parkour_tile.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 36
+BouncePad_1
+0 3.8499999 -64
+0 0 0 1
+2.5999999 0.319999993 2.5999999
+0.100000001 0.959999979 0.720000029
+
+@primitive "Cylinder"
+@physics 1 0 1 1 3 1 0.0500000007 0.649999976 1 0 0 0 1 1 1
+@physics_filter 0 4294967295
+@material 3 1 0.449999988 0 0.5 1.70000005 1 1 0 1 1 "" "Assets/Textures/bounce_pad.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "BouncePad" 1 0
+@light 1 1 0.100000001 0.959999979 0.720000029 45 12 0 -1 0 30 45 0 0 6500 0.25 0.349999994 0.349999994 1 1 1
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@particles 1 40 22 1.10000002 3.5999999 0.300000012 0.159999996 0.0199999996 0 0.400000006 0 0.100000001 1 0.800000012 1 0.400000006 0.899999976 1 0 0 1.79999995 "" 1 1 0.300000012 0.200000003 0.200000003 0 0 0 0.200000003 0 1 0.100000001 1 1 1 1 0 0
+@script 1 "Assets/Scripts/BouncePad.cs"
+@entity_id 37
+Deck_CP2
+0 10 -72
+0 0 0 1
+8.19999981 1 7
+0.920000017 0.949999988 0.980000019
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.479999989 0 0.5 0 1 1 3 0.5 1 "" "Assets/Textures/parkour_tile.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 38
+Checkpoint2
+0 11.6000004 -72
+0 0 0 1
+0.75 2.20000005 0.75
+1 0.649999976 0.119999997
+
+@primitive "Cylinder"
+@physics 1 0 1 1 3 1 0.0500000007 0.649999976 1 0 0 0 1 1 1
+@physics_filter 0 4294967295
+@material 3 1 0.449999988 0 0.5 1.39999998 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Checkpoint" 1 0
+@light 1 1 1 0.649999976 0.119999997 45 14 0 -1 0 30 45 0 0 6500 0.25 0.349999994 0.349999994 1 1 1
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@particles 1 32 14 1.29999995 1.79999995 0.400000006 0.180000007 0.0299999993 0 0.600000024 0 1 0.75 0.200000003 1 0.200000003 0.949999988 1 0 0 1.39999998 "" 1 1 0.25 0.200000003 0.200000003 0 0 0 0.400000006 0 2 0.119999997 1 1 1 1 0 0
+@script 1 "Assets/Scripts/CheckpointTrigger.cs"
+@entity_id 39
+Sweeper_Deck
+0 10 -83.5
+0 0 0 1
+7.5 1 13
+0.879999995 0.920000017 0.959999979
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.449999988 0 0.5 0 1 1 3 0.5 1 "" "Assets/Textures/parkour_tile.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 40
+SweeperHub_1
+0 10.8500004 -80.5
+0 0 0 1
+1.10000002 0.699999988 1.10000002
+0.180000007 0.200000003 0.280000001
+
+@primitive "Cylinder"
+@physics 1 0 1 1 3 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 1 1 0.449999988 0.800000012 0.5 0 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 41
+LaserSweeper_1
+0 11.1999998 -80.5
+0 0 0 1
+6.5999999 0.379999995 0.379999995
+1 0.159999996 0.239999995
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 3 1 0.449999988 0 0.5 1.79999995 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Hazard" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@script 1 "Assets/Scripts/SpinningObstacle.cs"
+@entity_id 42
+SweeperHub_2
+0 10.8500004 -86.5
+0 0 0 1
+1.10000002 0.699999988 1.10000002
+0.180000007 0.200000003 0.280000001
+
+@primitive "Cylinder"
+@physics 1 0 1 1 3 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 1 1 0.449999988 0.800000012 0.5 0 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 43
+LaserSweeper_2
+0 11.1999998 -86.5
+0 0 0 1
+6.5999999 0.379999995 0.379999995
+1 0.159999996 0.239999995
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 3 1 0.449999988 0 0.5 1.79999995 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Hazard" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@script 1 "Assets/Scripts/SpinningObstacle.cs"
+@entity_id 44
+Crumble_Tile_1
+-1.60000002 10.3000002 -93.8000031
+0 0 0 1
+2.9000001 0.550000012 2.9000001
+1 0.519999981 0.140000001
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.379999995 0 0.5 0 1 1 0 1 1 "" "Assets/Textures/hazard_stripe.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@script 1 "Assets/Scripts/CrumblingPlatform.cs"
+@entity_id 45
+Crumble_Tile_2
+1.60000002 10.6999998 -98
+0 0 0 1
+2.9000001 0.550000012 2.9000001
+1 0.519999981 0.140000001
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.379999995 0 0.5 0 1 1 0 1 1 "" "Assets/Textures/hazard_stripe.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@script 1 "Assets/Scripts/CrumblingPlatform.cs"
+@entity_id 46
+Crumble_Tile_3
+-1.29999995 11.1000004 -102.199997
+0 0 0 1
+2.9000001 0.550000012 2.9000001
+1 0.519999981 0.140000001
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.379999995 0 0.5 0 1 1 0 1 1 "" "Assets/Textures/hazard_stripe.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@script 1 "Assets/Scripts/CrumblingPlatform.cs"
+@entity_id 47
+Crumble_Tile_4
+1.29999995 11.5 -106.400002
+0 0 0 1
+2.9000001 0.550000012 2.9000001
+1 0.519999981 0.140000001
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.379999995 0 0.5 0 1 1 0 1 1 "" "Assets/Textures/hazard_stripe.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@script 1 "Assets/Scripts/CrumblingPlatform.cs"
+@entity_id 48
+Deck_CP3
+0 11.5 -112.5
+0 0 0 1
+7.5 1 6.5
+0.920000017 0.949999988 0.980000019
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.479999989 0 0.5 0 1 1 3 0.5 1 "" "Assets/Textures/parkour_tile.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 49
+Checkpoint3
+0 13.1000004 -112.5
+0 0 0 1
+0.75 2.20000005 0.75
+1 0.649999976 0.119999997
+
+@primitive "Cylinder"
+@physics 1 0 1 1 3 1 0.0500000007 0.649999976 1 0 0 0 1 1 1
+@physics_filter 0 4294967295
+@material 3 1 0.449999988 0 0.5 1.39999998 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Checkpoint" 1 0
+@light 1 1 1 0.649999976 0.119999997 45 14 0 -1 0 30 45 0 0 6500 0.25 0.349999994 0.349999994 1 1 1
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@particles 1 32 14 1.29999995 1.79999995 0.400000006 0.180000007 0.0299999993 0 0.600000024 0 1 0.75 0.200000003 1 0.200000003 0.949999988 1 0 0 1.39999998 "" 1 1 0.25 0.200000003 0.200000003 0 0 0 0.400000006 0 2 0.119999997 1 1 1 1 0 0
+@script 1 "Assets/Scripts/CheckpointTrigger.cs"
+@entity_id 50
+Tower_Core
+0 17.5 -124
+0 0 0 1
+2.20000005 14 2.20000005
+0.159999996 0.219999999 0.319999993
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 1 1 0.300000012 0.699999988 0.5 0 1 1 3 1 1 "" "Assets/Textures/trim_dark.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 51
+Tower_CoreGlow
+0 24.6000004 -124
+0 0 0 1
+2.4000001 0.600000024 2.4000001
+0.119999997 0.819999993 1
+
+@primitive "Cube"
+@physics 0 0 1 0 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 3 1 0.449999988 0 0.5 1.60000002 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 52
+Spiral_1
+-4 13.1999998 -119.5
+0 0 0 1
+3.5999999 0.75 3.5999999
+0.879999995 0.930000007 0.980000019
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.449999988 0 0.5 0 1 1 3 1 1 "" "Assets/Textures/parkour_tile.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 53
+Spiral_2
+-4.5 14.8999996 -125.5
+0 0 0 1
+3.5999999 0.75 3.5999999
+0.879999995 0.930000007 0.980000019
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.449999988 0 0.5 0 1 1 3 1 1 "" "Assets/Textures/parkour_tile.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 54
+Spiral_3
+0 16.6000004 -129
+0 0 0 1
+3.79999995 0.75 3.5999999
+0.879999995 0.930000007 0.980000019
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.449999988 0 0.5 0 1 1 3 1 1 "" "Assets/Textures/parkour_tile.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 55
+Spiral_4
+4.5 18.2999992 -125.5
+0 0 0 1
+3.5999999 0.75 3.5999999
+0.879999995 0.930000007 0.980000019
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.449999988 0 0.5 0 1 1 3 1 1 "" "Assets/Textures/parkour_tile.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 56
+Deck_CP4
+0 19.8999996 -133.5
+0 0 0 1
+7.4000001 1 6.19999981
+0.920000017 0.949999988 0.980000019
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.479999989 0 0.5 0 1 1 3 0.5 1 "" "Assets/Textures/parkour_tile.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 57
+Checkpoint4
+-2.20000005 21.5 -133.5
+0 0 0 1
+0.75 2.20000005 0.75
+1 0.649999976 0.119999997
+
+@primitive "Cylinder"
+@physics 1 0 1 1 3 1 0.0500000007 0.649999976 1 0 0 0 1 1 1
+@physics_filter 0 4294967295
+@material 3 1 0.449999988 0 0.5 1.39999998 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Checkpoint" 1 0
+@light 1 1 1 0.649999976 0.119999997 45 14 0 -1 0 30 45 0 0 6500 0.25 0.349999994 0.349999994 1 1 1
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@particles 1 32 14 1.29999995 1.79999995 0.400000006 0.180000007 0.0299999993 0 0.600000024 0 1 0.75 0.200000003 1 0.200000003 0.949999988 1 0 0 1.39999998 "" 1 1 0.25 0.200000003 0.200000003 0 0 0 0.400000006 0 2 0.119999997 1 1 1 1 0 0
+@script 1 "Assets/Scripts/CheckpointTrigger.cs"
+@entity_id 58
+BouncePad_Super
+0.800000012 20.5499992 -135.199997
+0 0 0 1
+2.79999995 0.319999993 2.79999995
+0.100000001 0.959999979 0.720000029
+
+@primitive "Cylinder"
+@physics 1 0 1 1 3 1 0.0500000007 0.649999976 1 0 0 0 1 1 1
+@physics_filter 0 4294967295
+@material 3 1 0.449999988 0 0.5 1.89999998 1 1 0 1 1 "" "Assets/Textures/bounce_pad.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "BouncePad" 1 0
+@light 1 1 0.100000001 0.959999979 0.720000029 55 14 0 -1 0 30 45 0 0 6500 0.25 0.349999994 0.349999994 1 1 1
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@particles 1 45 24 1.20000005 4.19999981 0.300000012 0.180000007 0.0199999996 0 0.5 0 0.100000001 1 0.800000012 1 0.400000006 0.899999976 1 0 0 2 "" 1 1 0.300000012 0.200000003 0.200000003 0 0 0 0.200000003 0 1 0.100000001 1 1 1 1 0 0
+@script 1 "Assets/Scripts/BouncePad.cs"
+@entity_id 59
+Summit_Plaza
+0 24 -148
+0 0 0 1
+12 1 14
+0.959999979 0.970000029 1
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 0 1 0.349999994 0.100000001 0.5 0 1 1 3 0.5 1 "" "Assets/Textures/parkour_tile.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 60
+Summit_Pillar_L
+-4.5999999 28.5 -151
+0 0 0 1
+1.10000002 8 1.10000002
+0.180000007 0.219999999 0.319999993
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 1 1 0.25 0.75 0.5 0 1 1 3 1 1 "" "Assets/Textures/trim_dark.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 61
+Summit_Pillar_R
+4.5999999 28.5 -151
+0 0 0 1
+1.10000002 8 1.10000002
+0.180000007 0.219999999 0.319999993
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 1 1 0.25 0.75 0.5 0 1 1 3 1 1 "" "Assets/Textures/trim_dark.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 62
+Summit_ArchTop
+0 32.7999992 -151
+0 0 0 1
+10.5 0.899999976 1.29999995
+1 0.839999974 0.200000003
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 3 1 0.449999988 0 0.5 1.39999998 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Platform" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 63
+FinishPortal
+0 27.2000008 -151
+0 0 0 1
+4 4 4
+1 0.860000014 0.219999999
+
+@primitive "Torus"
+@physics 1 0 1 1 1 1 0.0500000007 0.649999976 1 0 0 0 1 1 1
+@physics_filter 0 4294967295
+@material 3 1 0.449999988 0 0.5 2 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "FinishGoal" 1 0
+@light 1 1 1 0.860000014 0.219999999 85 22 0 -1 0 30 45 1 0 6500 0.349999994 0.349999994 0.349999994 1 1 1
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@particles 1 64 28 1.79999995 2.5999999 0.800000012 0.219999999 0.0199999996 0 1.20000005 0 1 0.899999976 0.25 1 0.100000001 0.949999988 1 0 5 2.20000005 "" 1 1 0.349999994 0.200000003 0.200000003 0 0 0 0.600000024 0 2.5 0.140000001 1 1 1 1 0 0
+@script 1 "Assets/Scripts/FinishGoal.cs"
+@entity_id 64
+Orb_01
+0 3.20000005 -14.8000002
+0 0 0 1
+0.850000024 0.850000024 0.850000024
+1 0.860000014 0.159999996
+
+@primitive "Sphere"
+@physics 1 0 1 1 1 1 0.0500000007 0.649999976 1 0 0 0 1 1 1
+@physics_filter 0 4294967295
+@material 3 1 0.150000006 0.200000003 0.5 1.79999995 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Collectible" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@script 1 "Assets/Scripts/CollectibleOrb.cs"
+@entity_id 65
+Orb_02
+1.79999995 4.0999999 -26.5
+0 0 0 1
+0.850000024 0.850000024 0.850000024
+1 0.860000014 0.159999996
+
+@primitive "Sphere"
+@physics 1 0 1 1 1 1 0.0500000007 0.649999976 1 0 0 0 1 1 1
+@physics_filter 0 4294967295
+@material 3 1 0.150000006 0.200000003 0.5 1.79999995 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Collectible" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@script 1 "Assets/Scripts/CollectibleOrb.cs"
+@entity_id 66
+Orb_03
+0 4.5 -40.5
+0 0 0 1
+0.850000024 0.850000024 0.850000024
+1 0.860000014 0.159999996
+
+@primitive "Sphere"
+@physics 1 0 1 1 1 1 0.0500000007 0.649999976 1 0 0 0 1 1 1
+@physics_filter 0 4294967295
+@material 3 1 0.150000006 0.200000003 0.5 1.79999995 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Collectible" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@script 1 "Assets/Scripts/CollectibleOrb.cs"
+@entity_id 67
+Orb_04
+0 5 -54.5
+0 0 0 1
+0.850000024 0.850000024 0.850000024
+1 0.860000014 0.159999996
+
+@primitive "Sphere"
+@physics 1 0 1 1 1 1 0.0500000007 0.649999976 1 0 0 0 1 1 1
+@physics_filter 0 4294967295
+@material 3 1 0.150000006 0.200000003 0.5 1.79999995 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Collectible" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@script 1 "Assets/Scripts/CollectibleOrb.cs"
+@entity_id 68
+Orb_05
+0 11.3999996 -68
+0 0 0 1
+0.850000024 0.850000024 0.850000024
+1 0.860000014 0.159999996
+
+@primitive "Sphere"
+@physics 1 0 1 1 1 1 0.0500000007 0.649999976 1 0 0 0 1 1 1
+@physics_filter 0 4294967295
+@material 3 1 0.150000006 0.200000003 0.5 1.79999995 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Collectible" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@script 1 "Assets/Scripts/CollectibleOrb.cs"
+@entity_id 69
+Orb_06
+0 12.3999996 -83.5
+0 0 0 1
+0.850000024 0.850000024 0.850000024
+1 0.860000014 0.159999996
+
+@primitive "Sphere"
+@physics 1 0 1 1 1 1 0.0500000007 0.649999976 1 0 0 0 1 1 1
+@physics_filter 0 4294967295
+@material 3 1 0.150000006 0.200000003 0.5 1.79999995 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Collectible" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@script 1 "Assets/Scripts/CollectibleOrb.cs"
+@entity_id 70
+Orb_07
+1.60000002 12.1999998 -98
+0 0 0 1
+0.850000024 0.850000024 0.850000024
+1 0.860000014 0.159999996
+
+@primitive "Sphere"
+@physics 1 0 1 1 1 1 0.0500000007 0.649999976 1 0 0 0 1 1 1
+@physics_filter 0 4294967295
+@material 3 1 0.150000006 0.200000003 0.5 1.79999995 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Collectible" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@script 1 "Assets/Scripts/CollectibleOrb.cs"
+@entity_id 71
+Orb_08
+-4.5 16.5 -125.5
+0 0 0 1
+0.850000024 0.850000024 0.850000024
+1 0.860000014 0.159999996
+
+@primitive "Sphere"
+@physics 1 0 1 1 1 1 0.0500000007 0.649999976 1 0 0 0 1 1 1
+@physics_filter 0 4294967295
+@material 3 1 0.150000006 0.200000003 0.5 1.79999995 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Collectible" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@script 1 "Assets/Scripts/CollectibleOrb.cs"
+@entity_id 72
+Orb_09
+4.5 19.8999996 -125.5
+0 0 0 1
+0.850000024 0.850000024 0.850000024
+1 0.860000014 0.159999996
+
+@primitive "Sphere"
+@physics 1 0 1 1 1 1 0.0500000007 0.649999976 1 0 0 0 1 1 1
+@physics_filter 0 4294967295
+@material 3 1 0.150000006 0.200000003 0.5 1.79999995 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Collectible" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@script 1 "Assets/Scripts/CollectibleOrb.cs"
+@entity_id 73
+Orb_10
+0.300000012 27.2000008 -140
+0 0 0 1
+0.850000024 0.850000024 0.850000024
+1 0.860000014 0.159999996
+
+@primitive "Sphere"
+@physics 1 0 1 1 1 1 0.0500000007 0.649999976 1 0 0 0 1 1 1
+@physics_filter 0 4294967295
+@material 3 1 0.150000006 0.200000003 0.5 1.79999995 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Collectible" 1 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@script 1 "Assets/Scripts/CollectibleOrb.cs"
+@entity_id 74
+SkylineTower_1
+-22 -6 -15
+0 0 0 1
+5 34 5
+0.219999999 0.280000001 0.379999995
+
+@primitive "Cube"
+@physics 0 0 1 0 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 1 1 0.5 0.550000012 0.5 0 1 1 3 1 1 "" "Assets/Textures/trim_dark.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Decor" 0 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 75
+SkylineTower_2
+22 -4 -22
+0 0 0 1
+6 38 6
+0.219999999 0.280000001 0.379999995
+
+@primitive "Cube"
+@physics 0 0 1 0 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 1 1 0.5 0.550000012 0.5 0 1 1 3 1 1 "" "Assets/Textures/trim_dark.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Decor" 0 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 76
+SkylineTower_3
+-24 0 -52
+0 0 0 1
+6 44 6
+0.219999999 0.280000001 0.379999995
+
+@primitive "Cube"
+@physics 0 0 1 0 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 1 1 0.5 0.550000012 0.5 0 1 1 3 1 1 "" "Assets/Textures/trim_dark.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Decor" 0 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 77
+SkylineTower_4
+24 2 -60
+0 0 0 1
+5 42 5
+0.219999999 0.280000001 0.379999995
+
+@primitive "Cube"
+@physics 0 0 1 0 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 1 1 0.5 0.550000012 0.5 0 1 1 3 1 1 "" "Assets/Textures/trim_dark.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Decor" 0 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 78
+SkylineTower_5
+-24 4 -95
+0 0 0 1
+7 50 7
+0.219999999 0.280000001 0.379999995
+
+@primitive "Cube"
+@physics 0 0 1 0 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 1 1 0.5 0.550000012 0.5 0 1 1 3 1 1 "" "Assets/Textures/trim_dark.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Decor" 0 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 79
+SkylineTower_6
+24 6 -104
+0 0 0 1
+6 48 6
+0.219999999 0.280000001 0.379999995
+
+@primitive "Cube"
+@physics 0 0 1 0 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 1 1 0.5 0.550000012 0.5 0 1 1 3 1 1 "" "Assets/Textures/trim_dark.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Decor" 0 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 80
+SkylineTower_7
+-22 12 -138
+0 0 0 1
+6 56 6
+0.219999999 0.280000001 0.379999995
+
+@primitive "Cube"
+@physics 0 0 1 0 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 1 1 0.5 0.550000012 0.5 0 1 1 3 1 1 "" "Assets/Textures/trim_dark.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Decor" 0 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 81
+SkylineTower_8
+22 14 -144
+0 0 0 1
+6 58 6
+0.219999999 0.280000001 0.379999995
+
+@primitive "Cube"
+@physics 0 0 1 0 0 1 0.0500000007 0.649999976 1 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@material 1 1 0.5 0.550000012 0.5 0 1 1 3 1 1 "" "Assets/Textures/trim_dark.png" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "Decor" 0 0
+@acoustic 1 1 0 0.349999994 0.800000012 0.25
+@entity_id 82
+HUD_Root
+0 0 0
+0 0 0 1
+1 1 1
+1 1 1
+
+@primitive "UI"
+@physics 0 0 1 0 0 1 0.150000006 0.649999976 1 0 0 0 1 0 0
+@physics_filter 0 4294967295
+@material 0 0 0.449999988 0 0.5 0 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "UI" 0 0
+@ui 1 0 0 0 960 540 0 0 0 0 1 0 0 0 0 0 1 1 1 1 "" "" "Default" 0 0 0 0 0 0 0 15 1 0 0 1 1 0 0 0 0 1 0 1 0 0 0 12 12 12 12 0.219999999 0.620000005 0.980000019 1 0.100000001 0.400000006 0.779999971 1 0.119999997 0.819999993 1 1 0.0799999982 0.100000001 0.159999996 0.899999976
+@ui_layout 0 8 8 2 0 0 1 0
+@entity_id 83
+HUD_TopLeftPanel
+0 0 0
+0 0 0 1
+1 1 1
+1 1 1
+
+@primitive "UI"
+@physics 0 0 1 0 0 1 0.150000006 0.649999976 1 0 0 0 1 0 0
+@physics_filter 0 4294967295
+@material 0 0 0.449999988 0 0.5 0 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "UI" 0 0
+@ui 1 1 16 14 320 90 0 0 0 1 0.140000001 10 0.0599999987 0.0900000036 0.150000006 0.920000017 1 1 1 1 "" "" "Default" 0.180000007 0.579999983 0.980000019 0.949999988 1.5 0 0 15 0 0 0 0 0 0 0 0 0 1 0 1 0 0 0 12 12 12 12 0.219999999 0.620000005 0.980000019 1 0.100000001 0.400000006 0.779999971 1 0.119999997 0.819999993 1 1 0.0799999982 0.100000001 0.159999996 0.899999976
+@ui_layout 0 8 8 2 0 0 1 0
+@parent 83
+@entity_id 84
+HUD_Timer
+0 0 0
+0 0 0 1
+1 1 1
+1 1 1
+
+@primitive "UI"
+@physics 0 0 1 0 0 1 0.150000006 0.649999976 1 0 0 0 1 0 0
+@physics_filter 0 4294967295
+@material 0 0 0.449999988 0 0.5 0 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "UI" 0 0
+@ui 1 2 12 8 296 28 0 0 0 2 0 0 0 0 0 0 0.959999979 0.980000019 1 1 "<b>TEMPO</b>  00:02,16" "" "Default" 0 0 0 0 0 0 0 20 0 0 0 0 0 0 0 0 0 1 0 1 0 0 0 12 12 12 12 0.219999999 0.620000005 0.980000019 1 0.100000001 0.400000006 0.779999971 1 0.119999997 0.819999993 1 1 0.0799999982 0.100000001 0.159999996 0.899999976
+@ui_layout 0 8 8 2 0 0 1 0
+@parent 84
+@entity_id 85
+HUD_Orbs
+0 0 0
+0 0 0 1
+1 1 1
+1 1 1
+
+@primitive "UI"
+@physics 0 0 1 0 0 1 0.150000006 0.649999976 1 0 0 0 1 0 0
+@physics_filter 0 4294967295
+@material 0 0 0.449999988 0 0.5 0 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "UI" 0 0
+@ui 1 2 12.8226223 36 296 24 0 0 0 2 0 0 0 0 0 0 1 0.860000014 0.25 1 "<b>NUCLEOS</b>  0/10" "" "Default" 0 0 0 0 0 0 0 15 0 0 0 0 0 0 0 0 0 1 0 1 0 0 0 12 12 12 12 0.219999999 0.620000005 0.980000019 1 0.100000001 0.400000006 0.779999971 1 0.119999997 0.819999993 1 1 0.0799999982 0.100000001 0.159999996 0.899999976
+@ui_layout 0 8 8 2 0 0 1 0
+@parent 84
+@entity_id 86
+HUD_Checkpoint
+0 0 0
+0 0 0 1
+1 1 1
+1 1 1
+
+@primitive "UI"
+@physics 0 0 1 0 0 1 0.150000006 0.649999976 1 0 0 0 1 0 0
+@physics_filter 0 4294967295
+@material 0 0 0.449999988 0 0.5 0 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "UI" 0 0
+@ui 1 2 12.8226223 61 296 22 0 0 0 2 0 0 0 0 0 0 0.620000005 0.879999995 1 1 "<b>CHECKPOINT</b>  0/4  |  QUEDAS: 0" "" "Default" 0 0 0 0 0 0 0 13 0 0 0 0 0 0 0 0 0 1 0 1 0 0 0 12 12 12 12 0.219999999 0.620000005 0.980000019 1 0.100000001 0.400000006 0.779999971 1 0.119999997 0.819999993 1 1 0.0799999982 0.100000001 0.159999996 0.899999976
+@ui_layout 0 8 8 2 0 0 1 0
+@parent 84
+@entity_id 87
+HUD_DashBar
+0 0 0
+0 0 0 1
+1 1 1
+1 1 1
+
+@primitive "UI"
+@physics 0 0 1 0 0 1 0.150000006 0.649999976 1 0 0 0 1 0 0
+@physics_filter 0 4294967295
+@material 0 0 0.449999988 0 0.5 0 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "UI" 0 0
+@ui 1 10 694 16 250 30 0 0 0 2 0.100000001 8 0.0700000003 0.100000001 0.159999996 0.899999976 1 1 1 1 "DASH PRONTO [SHIFT]" "" "Default" 0.180000007 0.649999976 1 0.899999976 1.5 1 0 13 0 0 0 0 0 0 0 0 0 1 0 1 0 0 0 12 12 12 12 0.219999999 0.620000005 0.980000019 1 0.100000001 0.400000006 0.779999971 1 0.119999997 0.819999993 1 1 0.0799999982 0.100000001 0.159999996 0.899999976
+@ui_layout 0 8 8 2 0 0 1 0
+@parent 83
+@entity_id 88
+HUD_Toast
+0 0 0
+0 0 0 1
+1 1 1
+1 1 1
+
+@primitive "UI"
+@physics 0 0 1 0 0 1 0.150000006 0.649999976 1 0 0 0 1 0 0
+@physics_filter 0 4294967295
+@material 0 0 0.449999988 0 0.5 0 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "UI" 0 0
+@ui 1 2 240 16 480 38 0 0 0 3 0.119999997 10 0.0599999987 0.100000001 0.180000007 0.920000017 0.879999995 0.980000019 1 1 "SKYLINE PROTOCOL ? Alcance o Portal no Topo!" "" "Default" 0.200000003 0.860000014 0.949999988 1 1.5 1 0 16 0 0 0 0 0 0 0 0 0 1 0 1 0 0 0 12 12 12 12 0.219999999 0.620000005 0.980000019 1 0.100000001 0.400000006 0.779999971 1 0.119999997 0.819999993 1 1 0.0799999982 0.100000001 0.159999996 0.899999976
+@ui_layout 0 8 8 2 0 0 1 0
+@parent 83
+@entity_id 89
+HUD_Controls
+0 0 0
+0 0 0 1
+1 1 1
+1 1 1
+
+@primitive "UI"
+@physics 0 0 1 0 0 1 0.150000006 0.649999976 1 0 0 0 1 0 0
+@physics_filter 0 4294967295
+@material 0 0 0.449999988 0 0.5 0 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "UI" 0 0
+@ui 1 2 16 502 660 26 0 0 0 2 0.180000007 7 0.0500000007 0.0700000003 0.119999997 0.850000024 0.819999993 0.879999995 0.959999979 1 "WASD Mover  |  Espaco Pular (2x)  |  Shift Dash  |  RMB / Q E Camera  |  R Checkpoint  |  F5 Reiniciar" "" "Default" 0.25 0.349999994 0.5 0.600000024 1 0 0 12 0 0 0 0 0 0 0 0 0 1 0 1 0 0 0 12 12 12 12 0.219999999 0.620000005 0.980000019 1 0.100000001 0.400000006 0.779999971 1 0.119999997 0.819999993 1 1 0.0799999982 0.100000001 0.159999996 0.899999976
+@ui_layout 0 8 8 2 0 0 1 0
+@parent 83
+@entity_id 90
+HUD_VictoryPanel
+0 0 0
+0 0 0 1
+1 1 1
+1 1 1
+
+@primitive "UI"
+@physics 0 0 1 0 0 1 0.150000006 0.649999976 1 0 0 0 1 0 0
+@physics_filter 0 4294967295
+@material 0 0 0.449999988 0 0.5 0 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 0 1 1 0 "UI" 0 0
+@ui 1 1 260 120 440 280 0 0 0 10 0.0500000007 14 0.0599999987 0.0900000036 0.159999996 0.959999979 1 1 1 1 "" "" "Default" 1 0.819999993 0.219999999 1 2.5 0 0 15 0 0 0 0 0 0 0 0 0 1 0 1 0 0 0 12 12 12 12 0.219999999 0.620000005 0.980000019 1 0.100000001 0.400000006 0.779999971 1 0.119999997 0.819999993 1 1 0.0799999982 0.100000001 0.159999996 0.899999976
+@ui_layout 0 8 8 2 0 0 1 0
+@parent 83
+@entity_id 91
+HUD_VictoryTitle
+0 0 0
+0 0 0 1
+1 1 1
+1 1 1
+
+@primitive "UI"
+@physics 0 0 1 0 0 1 0.150000006 0.649999976 1 0 0 0 1 0 0
+@physics_filter 0 4294967295
+@material 0 0 0.449999988 0 0.5 0 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "UI" 0 0
+@ui 1 2 20 20 400 42 0 0 0 11 0 0 0 0 0 0 1 0.860000014 0.239999995 1 "<b>PERCURSO CONCLUIDO!</b>" "" "Default" 0 0 0 0 0 1 0 24 0 0 0 0 0 0 0 0 0 1 0 1 0 0 0 12 12 12 12 0.219999999 0.620000005 0.980000019 1 0.100000001 0.400000006 0.779999971 1 0.119999997 0.819999993 1 1 0.0799999982 0.100000001 0.159999996 0.899999976
+@ui_layout 0 8 8 2 0 0 1 0
+@parent 91
+@entity_id 92
+HUD_VictoryStats
+0 0 0
+0 0 0 1
+1 1 1
+1 1 1
+
+@primitive "UI"
+@physics 0 0 1 0 0 1 0.150000006 0.649999976 1 0 0 0 1 0 0
+@physics_filter 0 4294967295
+@material 0 0 0.449999988 0 0.5 0 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "UI" 0 0
+@ui 1 2 30 74 380 120 0 0 0 11 0 0 0 0 0 0 0.920000017 0.959999979 1 1 "Tempo Final: 00:46,71<br>Nucleos Coletados: 3/10<br>Quedas: 0<br><b>CLASSIFICACAO: C (CONCLUIDO)</b>" "" "Default" 0 0 0 0 0 1 0 16 0 0 0 0 0 0 0 0 0 1 0 1 0 0 0 12 12 12 12 0.219999999 0.620000005 0.980000019 1 0.100000001 0.400000006 0.779999971 1 0.119999997 0.819999993 1 1 0.0799999982 0.100000001 0.159999996 0.899999976
+@ui_layout 0 8 8 2 0 0 1 0
+@parent 91
+@entity_id 93
+HUD_RestartButton
+0 0 0
+0 0 0 1
+1 1 1
+1 1 1
+
+@primitive "UI"
+@physics 0 0 1 0 0 1 0.150000006 0.649999976 1 0 0 0 1 0 0
+@physics_filter 0 4294967295
+@material 0 0 0.449999988 0 0.5 0 1 1 0 1 1 "" "" "" "" ""
+@face_textures 0 0
+@entity 1 1 1 0 "UI" 0 0
+@ui 1 3 109.177376 212 220 44 0 0 0 12 0 8 0.140000001 0.560000002 0.959999979 1 1 1 1 1 "JOGAR NOVAMENTE [F5]" "" "Default" 0.400000006 0.819999993 1 1 1.5 1 0 15 0 0 0 0 0 0 0 0 0 1 0 1 0 0 0 12 12 12 12 0.219999999 0.620000005 0.980000019 1 0.100000001 0.400000006 0.779999971 1 0.119999997 0.819999993 1 1 0.0799999982 0.100000001 0.159999996 0.899999976
+@ui_layout 0 8 8 2 0 0 1 0
+@parent 91
+@script 1 "Assets/Scripts/RestartButtonHandler.cs"
+@entity_id 94
+@global_light 1 1 1 1 0 1 0.800000012 1 1 1 0 0.550000012 0.620000005 0.699999988 0.0149999997 10 250 0 0.720000029 2 0 0 0 0 1 1 0 0 0 0 0.140000001 0.389999986 0.850000024 0.680000007 0.860000014 0.99000001 0.280000001 0.360000014 0.460000008 1 0.939999998 0.959999979 1 0.449999988 5 1 0.800000012 1 0 0.379999995 1.35000002 0 0.25 24 0 0.119999997 0 900 700 0.649999976 1 8 0 0.5 0.800000012 0.949999988 0.349999994 1 1 1 0.720000029 0.119999997 0.600000024 0 0.400000006 0.600000024 1
+@global_script 1 1 "" ""
+@lighting 1 1 0 0 1 0 4 4 1 0.349999994 0.319999993 0.75 220 1024 512 0 12 0.00499999989 35 2.79999995 -0.449999988 -1 -0.349999994 1 0.959999979 0.879999995 1.25 0 6500 0.879999995 0.920000017 1 0.449999988 0.5 0.5 0.400000006 1 0.400000006 1 1 1 0.0799999982 0 6500 1 0.529999971

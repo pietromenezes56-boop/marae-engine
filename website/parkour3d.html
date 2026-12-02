@@ -1,0 +1,1060 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Marae Engine — Parkour 3D (Skyline Protocol)</title>
+  <link rel="icon" type="image/png" href="assets/marae-mark.png" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #080b12;
+      --surface: #10151f;
+      --surface-2: #141c2b;
+      --line: rgba(172, 190, 218, .14);
+      --text: #f3f6fb;
+      --muted: #9ba8bb;
+      --blue: #4388ff;
+      --blue-bright: #70a8ff;
+      --cyan: #38e2ff;
+      --font: "Segoe UI", Inter, system-ui, -apple-system, sans-serif;
+      --mono: Consolas, "Cascadia Code", monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at 50% 0%, #192948 0%, var(--bg) 58%);
+      color: var(--text);
+      font: 15px/1.6 var(--font);
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--blue-bright); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .shell { width: min(100vw, 1080px); margin: 0 auto; padding: 20px 20px 56px; }
+    .top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .brand-group { display: flex; align-items: center; gap: 14px; }
+    .back-link {
+      padding: 6px 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      color: var(--muted);
+      font-size: 13px;
+      background: rgba(255,255,255,.03);
+    }
+    .back-link:hover { color: var(--text); border-color: rgba(112,168,255,.45); text-decoration: none; }
+    .brand { font-weight: 800; letter-spacing: .04em; font-size: 15px; }
+    .brand b { color: var(--cyan); }
+    .status { font-size: 13px; color: var(--muted); }
+    .stage {
+      position: relative;
+      overflow: hidden;
+      border: 1px solid rgba(112,168,255,.28);
+      border-radius: 18px;
+      box-shadow: 0 24px 80px rgba(0,0,0,.55);
+      background: #10203a;
+    }
+    .stage canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 16 / 9;
+      cursor: grab;
+      outline: none;
+    }
+    .stage canvas:active { cursor: grabbing; }
+    .hud-top-left {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(46, 148, 250, .75);
+      background: rgba(12, 18, 32, .84);
+      backdrop-filter: blur(6px);
+      pointer-events: none;
+      min-width: 240px;
+    }
+    .hud-row { font-size: 13px; line-height: 1.45; }
+    .hud-timer { font-size: 16px; font-weight: 700; color: #f6f9ff; }
+    .hud-orbs { color: #ffdc48; font-weight: 600; }
+    .hud-cp { color: #9ee0ff; font-size: 12px; }
+    .hud-dash {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      width: 210px;
+      height: 28px;
+      border-radius: 8px;
+      border: 1px solid rgba(46, 166, 255, .75);
+      background: rgba(14, 20, 34, .88);
+      overflow: hidden;
+      pointer-events: none;
+    }
+    .hud-dash-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #1e90ff, #26e0ff);
+      transition: width .05s linear;
+    }
+    .hud-dash-text {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .04em;
+      text-shadow: 0 1px 2px #000;
+    }
+    .hud-toast {
+      position: absolute;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 7px 16px;
+      border-radius: 9px;
+      border: 1px solid rgba(56, 226, 255, .85);
+      background: rgba(12, 20, 36, .88);
+      font-size: 13px;
+      font-weight: 600;
+      color: #dffbff;
+      pointer-events: none;
+      white-space: nowrap;
+      transition: opacity .25s ease;
+    }
+    .victory-overlay {
+      position: absolute;
+      inset: 0;
+      display: none;
+      place-items: center;
+      background: rgba(6, 10, 18, .55);
+      backdrop-filter: blur(4px);
+    }
+    .victory-overlay.open { display: grid; }
+    .victory-card {
+      width: min(92%, 410px);
+      padding: 26px 28px;
+      border-radius: 14px;
+      border: 2px solid #ffd23f;
+      background: rgba(14, 20, 34, .95);
+      text-align: center;
+      box-shadow: 0 18px 50px rgba(0,0,0,.6);
+    }
+    .victory-card h2 { margin: 0 0 12px; color: #ffdc48; font-size: 24px; }
+    .victory-card p { margin: 6px 0; color: #dbe6f7; font-size: 14px; }
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 14px;
+      padding: 10px 18px;
+      border: 1px solid #66d2ff;
+      border-radius: 8px;
+      background: #248cf4;
+      color: #fff;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .btn-primary:hover { background: #3ea0ff; text-decoration: none; }
+    .footer-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .pill {
+      padding: 5px 10px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(255,255,255,.03);
+    }
+
+    /* Expandable "Want to know more?" section — collapsed by default */
+    .more-drawer {
+      margin-top: 22px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--surface);
+      overflow: hidden;
+    }
+    .more-drawer > summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-weight: 650;
+      color: var(--text);
+      user-select: none;
+    }
+    .more-drawer > summary::-webkit-details-marker { display: none; }
+    .more-drawer > summary:hover { background: rgba(255,255,255,.025); }
+    .more-sub { font-size: 13px; font-weight: 400; color: var(--muted); }
+    .more-caret { color: var(--blue-bright); font-size: 13px; transition: transform .18s ease; }
+    .more-drawer[open] > summary .more-caret { transform: rotate(180deg); }
+    .more-body {
+      padding: 6px 20px 24px;
+      border-top: 1px solid var(--line);
+      display: grid;
+      gap: 22px;
+    }
+    .drawer-block h3 {
+      margin: 14px 0 8px;
+      font-size: 15px;
+      color: var(--text);
+    }
+    .drawer-block p { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+    .project-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 16px;
+      border: 1px solid rgba(112,168,255,.28);
+      border-radius: 12px;
+      background: linear-gradient(135deg, rgba(24,42,74,.65), rgba(16,21,31,.9));
+    }
+    .project-banner strong { display: block; font-size: 15px; }
+    .project-banner span { font-size: 13px; color: var(--muted); }
+    .asset-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 12px;
+    }
+    .asset-card {
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--surface-2);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .asset-card img {
+      width: 100%;
+      height: 110px;
+      object-fit: cover;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: #0b101a;
+    }
+    .asset-card audio { width: 100%; height: 32px; }
+    .asset-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+    }
+    .asset-name { font-family: var(--mono); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .script-item {
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: var(--surface-2);
+      margin-bottom: 8px;
+      overflow: hidden;
+    }
+    .script-item summary {
+      cursor: pointer;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-family: var(--mono);
+      font-size: 13px;
+    }
+    .script-item summary:hover { background: rgba(255,255,255,.03); }
+    .script-code {
+      margin: 0;
+      padding: 12px 14px;
+      border-top: 1px solid var(--line);
+      background: #090d16;
+      color: #d7e4f8;
+      font: 12px/1.5 var(--mono);
+      overflow-x: auto;
+      max-height: 320px;
+    }
+    .inline-links { display: flex; flex-wrap: wrap; gap: 10px; }
+    .chip-link {
+      padding: 6px 11px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--surface-2);
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <div class="top">
+      <div class="brand-group">
+        <a class="back-link" href="index.html">← Marae Engine</a>
+        <div class="brand"><b>MARAE</b> ENGINE · 3D WORLD</div>
+      </div>
+      <div class="status" id="status">Click canvas to focus · WASD + Space + Shift</div>
+    </div>
+
+    <div class="stage">
+      <canvas id="game" width="960" height="540" tabindex="0" aria-label="Parkour 3D Skyline Protocol"></canvas>
+
+      <div class="hud-top-left">
+        <div class="hud-row hud-timer" id="hudTimer">TEMPO  00:00.00</div>
+        <div class="hud-row hud-orbs" id="hudOrbs">NUCLEOS  0/10</div>
+        <div class="hud-row hud-cp" id="hudCp">CHECKPOINT  0/4  |  QUEDAS: 0</div>
+      </div>
+
+      <div class="hud-dash">
+        <div class="hud-dash-fill" id="hudDashFill"></div>
+        <div class="hud-dash-text" id="hudDashText">DASH PRONTO [SHIFT]</div>
+      </div>
+
+      <div class="hud-toast" id="hudToast">SKYLINE PROTOCOL — Alcance o Portal no Topo!</div>
+
+      <div class="victory-overlay" id="victoryOverlay">
+        <div class="victory-card">
+          <h2>PERCURSO CONCLUÍDO!</h2>
+          <p id="victoryStats"></p>
+          <button type="button" class="btn-primary" id="btnRestart">JOGAR NOVAMENTE [F5]</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer-pills">
+      <span class="pill">Scene: Assets/Scenes/Parkour.scene</span>
+      <span class="pill">WASD Move</span>
+      <span class="pill">Space Jump (2x)</span>
+      <span class="pill">Shift Dash</span>
+      <span class="pill">Right-Drag / Q E Camera</span>
+      <span class="pill">R Checkpoint · F5 Restart</span>
+    </div>
+
+    <!-- Collapsed by default: shown only if the visitor wants to explore or download Marae project/assets -->
+    <details class="more-drawer" id="moreDrawer">
+      <summary>
+        <div>
+          <span>Want to see how this game is built in Marae Engine?</span>
+          <div class="more-sub">Download the Marae project folder, mesh textures, sound effects, prefabs, and C# scripts</div>
+        </div>
+        <span class="more-caret">▼</span>
+      </summary>
+
+      <div class="more-body">
+        <div class="drawer-block">
+          <div class="project-banner">
+            <div>
+              <strong>Parkour3D — Complete Marae Project Folder</strong>
+              <span>Extract and open directly in Marae Engine (<code>Assets/Scenes/Parkour.scene</code> · 88 entities · C# scripts · PBR + UI + Audio)</span>
+            </div>
+            <a class="btn-primary" style="margin-top:0" href="downloads/Parkour3D-MaraeProject.zip" download>Download Project ZIP (122 KB) ↓</a>
+          </div>
+        </div>
+
+        <div class="drawer-block">
+          <h3>Mesh Textures (<code>Assets/Textures/</code>)</h3>
+          <p>Procedural PNG textures used on platforms, trim towers, crumbling hazard tiles, and bounce pads with WorldSpace UV mapping.</p>
+          <div class="asset-grid" id="textureGrid"></div>
+        </div>
+
+        <div class="drawer-block">
+          <h3>Sound Effects (<code>Assets/Audio/</code>)</h3>
+          <p>Native WAV sound effects triggered from C# via <code>Audio.Play("sfx_...")</code>.</p>
+          <div class="asset-grid" id="audioGrid"></div>
+        </div>
+
+        <div class="drawer-block">
+          <h3>C# Gameplay Scripts (<code>Assets/Scripts/</code>)</h3>
+          <p>Click any script to inspect its source code or download it directly.</p>
+          <div id="scriptsList"></div>
+        </div>
+
+        <div class="drawer-block">
+          <h3>Scene &amp; Reusable Prefabs</h3>
+          <div class="inline-links">
+            <a class="chip-link" href="examples/Parkour3D/Assets/Scenes/Parkour.scene" download>Parkour.scene ↓</a>
+            <a class="chip-link" href="examples/Parkour3D/Assets/Prefabs/CollectibleOrb.prefab" download>CollectibleOrb.prefab ↓</a>
+            <a class="chip-link" href="examples/Parkour3D/Assets/Prefabs/BouncePad.prefab" download>BouncePad.prefab ↓</a>
+            <a class="chip-link" href="examples/Parkour3D/Assets/Prefabs/CheckpointBeacon.prefab" download>CheckpointBeacon.prefab ↓</a>
+            <a class="chip-link" href="examples/Parkour3D/Project.marae" download>Project.marae ↓</a>
+          </div>
+        </div>
+      </div>
+    </details>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. Playable 3D Browser Showcase of Parkour3D (Skyline Protocol)
+    // =========================================================================
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+
+    const hudTimer = document.getElementById('hudTimer');
+    const hudOrbs = document.getElementById('hudOrbs');
+    const hudCp = document.getElementById('hudCp');
+    const hudDashFill = document.getElementById('hudDashFill');
+    const hudDashText = document.getElementById('hudDashText');
+    const hudToast = document.getElementById('hudToast');
+    const victoryOverlay = document.getElementById('victoryOverlay');
+    const victoryStats = document.getElementById('victoryStats');
+    const btnRestart = document.getElementById('btnRestart');
+
+    // Web Audio SFX synthesizer matching the Marae WAVs
+    let audioCtx = null;
+    function playSfx(type) {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        if (type === 'jump') {
+          osc.frequency.setValueAtTime(240, now); osc.frequency.linearRampToValueAtTime(600, now + 0.14);
+          gain.gain.setValueAtTime(0.14, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+          osc.start(now); osc.stop(now + 0.16);
+        } else if (type === 'double') {
+          osc.frequency.setValueAtTime(380, now); osc.frequency.linearRampToValueAtTime(840, now + 0.15);
+          gain.gain.setValueAtTime(0.14, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+          osc.start(now); osc.stop(now + 0.17);
+        } else if (type === 'dash') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(520, now); osc.frequency.linearRampToValueAtTime(220, now + 0.14);
+          gain.gain.setValueAtTime(0.16, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+          osc.start(now); osc.stop(now + 0.15);
+        } else if (type === 'bounce') {
+          osc.frequency.setValueAtTime(220, now); osc.frequency.exponentialRampToValueAtTime(900, now + 0.25);
+          gain.gain.setValueAtTime(0.18, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.27);
+          osc.start(now); osc.stop(now + 0.27);
+        } else if (type === 'orb') {
+          osc.frequency.setValueAtTime(784, now); osc.frequency.setValueAtTime(1175, now + 0.08);
+          gain.gain.setValueAtTime(0.14, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+          osc.start(now); osc.stop(now + 0.22);
+        } else if (type === 'checkpoint') {
+          osc.frequency.setValueAtTime(523.25, now); osc.frequency.setValueAtTime(784, now + 0.12);
+          gain.gain.setValueAtTime(0.16, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+          osc.start(now); osc.stop(now + 0.34);
+        } else if (type === 'fall') {
+          osc.frequency.setValueAtTime(420, now); osc.frequency.linearRampToValueAtTime(130, now + 0.24);
+          gain.gain.setValueAtTime(0.15, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+          osc.start(now); osc.stop(now + 0.25);
+        } else if (type === 'victory') {
+          [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+            const o = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            o.connect(g); g.connect(audioCtx.destination);
+            o.frequency.setValueAtTime(f, now + idx * 0.11);
+            g.gain.setValueAtTime(0.15, now + idx * 0.11);
+            g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + 0.28);
+            o.start(now + idx * 0.11); o.stop(now + idx * 0.11 + 0.29);
+          });
+        }
+      } catch {}
+    }
+
+    // World definitions matching Assets/Scenes/Parkour.scene
+    const boxes = [];
+    const movingPlatforms = [];
+    const crumblingTiles = [];
+    const bouncePads = [];
+    const sweepers = [];
+    const checkpoints = [];
+    const orbs = [];
+    const towers = [];
+
+    function addBox(x, y, z, sx, sy, sz, color, topColor) {
+      boxes.push({ x, y, z, sx, sy, sz, color, topColor: topColor || color });
+    }
+
+    function buildCourse() {
+      boxes.length = 0; movingPlatforms.length = 0; crumblingTiles.length = 0;
+      bouncePads.length = 0; sweepers.length = 0; checkpoints.length = 0;
+      orbs.length = 0; towers.length = 0;
+
+      // Stage 1
+      addBox(0, -0.5, 0, 12, 1, 12, '#cfd8e6', '#ebf1f8');
+      addBox(-3.5, 2.5, 4.8, 0.9, 5, 0.9, '#2b3952', '#394b6b');
+      addBox(3.5, 2.5, 4.8, 0.9, 5, 0.9, '#2b3952', '#394b6b');
+      addBox(0, 5.3, 4.8, 8.2, 0.8, 1.1, '#1ec4ff', '#5ee0ff');
+      // Wedge ramp approximated cleanly for browser 3D
+      boxes.push({ x: 0, y: 1.0, z: -8.8, sx: 4.8, sy: 2.0, sz: 6.0, color: '#2b7be0', topColor: '#4da3ff', isWedge: true });
+      addBox(0, 1.5, -14.8, 7, 1, 6.2, '#cfd8e6', '#ebf1f8');
+      addBox(-1.8, 2.0, -21.5, 3.4, 0.8, 3.6, '#c2cfe0', '#e3ebf5');
+      addBox(1.8, 2.5, -26.5, 3.4, 0.8, 3.6, '#c2cfe0', '#e3ebf5');
+      addBox(0, 2.5, -33.0, 7.5, 1, 6.2, '#cfd8e6', '#ebf1f8');
+
+      // Stage 2
+      movingPlatforms.push({ ox: 0, oy: 2.8, oz: -40.5, x: 0, y: 2.8, z: -40.5, sx: 4.4, sy: 0.7, sz: 3.8, mx: 4.5, mz: 0, speed: 1.35, phase: 0, dx: 0, dz: 0 });
+      addBox(0, 3.0, -47.0, 5.4, 1, 4.2, '#cfd8e6', '#ebf1f8');
+      movingPlatforms.push({ ox: 0, oy: 3.3, oz: -54.5, x: 0, y: 3.3, z: -54.5, sx: 4.4, sy: 0.7, sz: 4.4, mx: 0, mz: 4.5, speed: 1.25, phase: 1.57, dx: 0, dz: 0 });
+      addBox(0, 3.2, -64.0, 6.8, 1, 6.2, '#cfd8e6', '#ebf1f8');
+      bouncePads.push({ x: 0, y: 3.85, z: -64.0, r: 1.4, launch: 14.5, flash: 0 });
+      addBox(0, 10.0, -72.0, 8.2, 1, 7.0, '#cfd8e6', '#ebf1f8');
+
+      // Stage 3
+      addBox(0, 10.0, -83.5, 7.5, 1, 13.0, '#c8d4e3', '#e7eef7');
+      sweepers.push({ x: 0, y: 11.2, z: -80.5, len: 6.6, thick: 0.38, angle: 0, speed: 1.95, cd: 0 });
+      sweepers.push({ x: 0, y: 11.2, z: -86.5, len: 6.6, thick: 0.38, angle: 1.1, speed: -2.1, cd: 0 });
+
+      [
+        [-1.6, 10.3, -93.8], [1.6, 10.7, -98.0], [-1.3, 11.1, -102.2], [1.3, 11.5, -106.4]
+      ].forEach(c => {
+        crumblingTiles.push({ ox: c[0], oy: c[1], oz: c[2], x: c[0], y: c[1], z: c[2], sx: 2.9, sy: 0.55, sz: 2.9, state: 0, timer: 0 });
+      });
+      addBox(0, 11.5, -112.5, 7.5, 1, 6.5, '#cfd8e6', '#ebf1f8');
+
+      // Stage 4
+      addBox(0, 17.5, -124.0, 2.2, 14.0, 2.2, '#222c40', '#38e2ff');
+      addBox(-4.0, 13.2, -119.5, 3.6, 0.75, 3.6, '#c6d3e5', '#e7eff9');
+      addBox(-4.5, 14.9, -125.5, 3.6, 0.75, 3.6, '#c6d3e5', '#e7eff9');
+      addBox(0.0, 16.6, -129.0, 3.8, 0.75, 3.6, '#c6d3e5', '#e7eff9');
+      addBox(4.5, 18.3, -125.5, 3.6, 0.75, 3.6, '#c6d3e5', '#e7eff9');
+      addBox(0, 19.9, -133.5, 7.4, 1, 6.2, '#cfd8e6', '#ebf1f8');
+      bouncePads.push({ x: 0.8, y: 20.55, z: -135.2, r: 1.5, launch: 16.5, flash: 0 });
+
+      // Stage 5
+      addBox(0, 24.0, -148.0, 12.0, 1, 14.0, '#dce5f2', '#ffffff');
+      addBox(-4.6, 28.5, -151.0, 1.1, 8.0, 1.1, '#26334a', '#394b6b');
+      addBox(4.6, 28.5, -151.0, 1.1, 8.0, 1.1, '#26334a', '#394b6b');
+      addBox(0, 32.8, -151.0, 10.5, 0.9, 1.3, '#f2b824', '#ffe266');
+
+      // Checkpoints
+      [
+        [1, 0, 4.1, -33.0],
+        [2, 0, 11.6, -72.0],
+        [3, 0, 13.1, -112.5],
+        [4, -2.2, 21.5, -133.5]
+      ].forEach(c => checkpoints.push({ idx: c[0], x: c[1], y: c[2], z: c[3], active: false }));
+
+      // 10 Collectible Orbs
+      [
+        [0.0, 3.2, -14.8], [1.8, 4.1, -26.5], [0.0, 4.5, -40.5], [0.0, 5.0, -54.5], [0.0, 11.4, -68.0],
+        [0.0, 12.4, -83.5], [1.6, 12.2, -98.0], [-4.5, 16.5, -125.5], [4.5, 19.9, -125.5], [0.3, 27.2, -140.0]
+      ].forEach((o, i) => orbs.push({ x: o[0], oy: o[1], y: o[1], z: o[2], phase: i * 0.7, collected: false }));
+
+      // Skyline Backdrop Towers
+      [
+        [-22,-6,-15,5,34,5], [22,-4,-22,6,38,6], [-24,0,-52,6,44,6], [24,2,-60,5,42,5],
+        [-24,4,-95,7,50,7], [24,6,-104,6,48,6], [-22,12,-138,6,56,6], [22,14,-144,6,58,6]
+      ].forEach(t => towers.push({ x: t[0], y: t[1], z: t[2], sx: t[3], sy: t[4], sz: t[5] }));
+    }
+
+    const keys = {};
+    let state;
+    function resetGame() {
+      buildCourse();
+      state = {
+        px: 0, py: 1.85, pz: 2.0,
+        vx: 0, vy: 0, vz: 0,
+        facingYaw: 0,
+        grounded: false,
+        coyote: 0,
+        jumpBuffer: 0,
+        airJumps: 1,
+        dashTimer: 0,
+        dashCd: 0,
+        dashDx: 0, dashDz: -1,
+        camYaw: 0, camPitch: 0.30, fovBoost: 0,
+        spawn: { x: 0, y: 1.85, z: 2.0 },
+        elapsed: 0, finished: false, finalTime: 0,
+        orbs: 0, falls: 0, cp: 0,
+        toast: 'SKYLINE PROTOCOL — Alcance o Portal no Topo!', toastTimer: 3.5,
+        standingPlatform: null,
+        time: 0
+      };
+      victoryOverlay.classList.remove('open');
+    }
+
+    function showToast(msg, dur = 2.0) { state.toast = msg; state.toastTimer = dur; }
+
+    function respawnAtCheckpoint() {
+      state.falls++;
+      state.px = state.spawn.x; state.py = state.spawn.y; state.pz = state.spawn.z;
+      state.vx = state.vy = state.vz = 0;
+      state.dashTimer = 0; state.grounded = false; state.standingPlatform = null;
+      playSfx('fall');
+      showToast('Retornando ao Checkpoint...', 1.6);
+    }
+
+    // Input
+    window.addEventListener('keydown', e => {
+      const code = e.code;
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code) && document.activeElement === canvas) {
+        e.preventDefault();
+      }
+      if (!keys[code]) {
+        if (code === 'Space' && !state.finished) state.jumpBuffer = 0.14;
+        if (code === 'ShiftLeft' && !state.finished && state.dashCd <= 0 && state.dashTimer <= 0) startDash();
+        if (code === 'KeyR') respawnAtCheckpoint();
+        if (code === 'F5') { e.preventDefault(); resetGame(); }
+      }
+      keys[code] = true;
+    });
+    window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+    let dragging = false, lastMx = 0, lastMy = 0;
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
+    canvas.addEventListener('pointerdown', e => {
+      canvas.focus();
+      if (e.button === 2 || e.button === 1 || e.button === 0) {
+        dragging = true; lastMx = e.clientX; lastMy = e.clientY;
+      }
+    });
+    window.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      const dx = e.clientX - lastMx, dy = e.clientY - lastMy;
+      lastMx = e.clientX; lastMy = e.clientY;
+      state.camYaw += dx * 0.006;
+      state.camPitch = Math.max(-0.1, Math.min(1.05, state.camPitch + dy * 0.006));
+    });
+    window.addEventListener('pointerup', () => { dragging = false; });
+    btnRestart.addEventListener('click', resetGame);
+
+    function startDash() {
+      const fwd = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0);
+      const rgt = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0);
+      const cfX = Math.sin(state.camYaw), cfZ = -Math.cos(state.camYaw);
+      const crX = Math.cos(state.camYaw), crZ = Math.sin(state.camYaw);
+      let dx = cfX * fwd + crX * rgt, dz = cfZ * fwd + crZ * rgt;
+      const len = Math.hypot(dx, dz);
+      if (len > 0.05) { dx /= len; dz /= len; } else { dx = cfX; dz = cfZ; }
+      state.dashDx = dx; state.dashDz = dz;
+      state.dashTimer = 0.18; state.dashCd = 1.1; state.fovBoost = 10;
+      playSfx('dash');
+    }
+
+    function stepPhysics(dt) {
+      state.time += dt;
+      if (!state.finished) state.elapsed += dt;
+      if (state.toastTimer > 0) state.toastTimer = Math.max(0, state.toastTimer - dt);
+      if (state.dashCd > 0) state.dashCd = Math.max(0, state.dashCd - dt);
+      state.fovBoost = Math.max(0, state.fovBoost - 18 * dt);
+
+      // Camera keys
+      const turn = (keys['KeyE'] || keys['ArrowRight'] ? 1 : 0) - (keys['KeyQ'] || keys['ArrowLeft'] ? 1 : 0);
+      state.camYaw += turn * 2.0 * dt;
+      const pitchTurn = (keys['ArrowDown'] ? 1 : 0) - (keys['ArrowUp'] ? 1 : 0);
+      state.camPitch = Math.max(-0.1, Math.min(1.05, state.camPitch + pitchTurn * 1.4 * dt));
+
+      // Moving platforms
+      for (const mp of movingPlatforms) {
+        const w = Math.sin(state.time * mp.speed + mp.phase);
+        const nx = mp.ox + mp.mx * w, nz = mp.oz + mp.mz * w;
+        mp.dx = nx - mp.x; mp.dz = nz - mp.z;
+        mp.x = nx; mp.z = nz;
+      }
+
+      // Sweepers
+      for (const sw of sweepers) {
+        sw.angle += sw.speed * dt;
+        if (sw.cd > 0) sw.cd = Math.max(0, sw.cd - dt);
+        const dx = state.px - sw.x, dz = state.pz - sw.z;
+        const c = Math.cos(-sw.angle), s = Math.sin(-sw.angle);
+        const lx = dx * c - dz * s, lz = dx * s + dz * c;
+        if (sw.cd <= 0 && Math.abs(lx) < sw.len * 0.5 + 0.35 && Math.abs(lz) < 0.5 && Math.abs(state.py - sw.y) < 1.0) {
+          sw.cd = 0.45;
+          const d = Math.hypot(dx, dz) || 1;
+          state.vx = (dx / d) * 10; state.vz = (dz / d) * 10; state.vy = 6.0;
+          playSfx('fall');
+          showToast('Cuidado com o Laser Giratório!', 1.5);
+        }
+      }
+
+      // Crumbling tiles
+      for (const ct of crumblingTiles) {
+        if (ct.state === 1) {
+          ct.timer += dt;
+          if (ct.timer >= 0.85) { ct.state = 2; ct.timer = 0; }
+        } else if (ct.state === 2) {
+          ct.timer += dt;
+          if (ct.timer >= 3.0) { ct.state = 0; ct.timer = 0; }
+        }
+      }
+
+      if (state.finished) return;
+
+      if (state.grounded && state.standingPlatform) {
+        state.px += state.standingPlatform.dx;
+        state.pz += state.standingPlatform.dz;
+      }
+
+      const fwd = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0);
+      const rgt = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0);
+      const cfX = Math.sin(state.camYaw), cfZ = -Math.cos(state.camYaw);
+      const crX = Math.cos(state.camYaw), crZ = Math.sin(state.camYaw);
+      let mx = cfX * fwd + crX * rgt, mz = cfZ * fwd + crZ * rgt;
+      const mlen = Math.hypot(mx, mz);
+      if (mlen > 0.01) {
+        mx /= mlen; mz /= mlen;
+        state.facingYaw = Math.atan2(mx, -mz);
+      }
+
+      if (state.dashTimer > 0) {
+        state.dashTimer = Math.max(0, state.dashTimer - dt);
+        state.vx = state.dashDx * 17.0;
+        state.vz = state.dashDz * 17.0;
+        if (state.vy < 0.8) state.vy = 0.8;
+      } else {
+        const accel = state.grounded ? 56 : 24;
+        const tx = mx * 8.6, tz = mz * 8.6;
+        const step = accel * dt;
+        state.vx = Math.abs(tx - state.vx) <= step ? tx : state.vx + Math.sign(tx - state.vx) * step;
+        state.vz = Math.abs(tz - state.vz) <= step ? tz : state.vz + Math.sign(tz - state.vz) * step;
+      }
+
+      state.vy = Math.max(-25, state.vy - 9.81 * dt);
+
+      if (state.jumpBuffer > 0) {
+        state.jumpBuffer = Math.max(0, state.jumpBuffer - dt);
+        if (state.coyote > 0) {
+          state.vy = 8.5; state.grounded = false; state.coyote = 0; state.jumpBuffer = 0; state.standingPlatform = null;
+          playSfx('jump');
+        } else if (state.airJumps > 0) {
+          state.vy = 7.8; state.airJumps--; state.jumpBuffer = 0;
+          playSfx('double');
+        }
+      }
+
+      state.px += state.vx * dt;
+      state.py += state.vy * dt;
+      state.pz += state.vz * dt;
+
+      // Ground & Box Collision Resolution
+      const pRadius = 0.34, pHalfH = 0.85;
+      let hitGround = false;
+      state.standingPlatform = null;
+
+      const allSolids = [
+        ...boxes,
+        ...movingPlatforms.map(m => ({ x: m.x, y: m.y, z: m.z, sx: m.sx, sy: m.sy, sz: m.sz, mpRef: m })),
+        ...crumblingTiles.filter(c => c.state !== 2).map(c => ({ x: c.x, y: c.y, z: c.z, sx: c.sx, sy: c.sy, sz: c.sz, ctRef: c }))
+      ];
+
+      for (const b of allSolids) {
+        const hx = b.sx * 0.5 + pRadius, hz = b.sz * 0.5 + pRadius;
+        if (Math.abs(state.px - b.x) <= hx && Math.abs(state.pz - b.z) <= hz) {
+          let topY = b.y + b.sy * 0.5;
+          if (b.isWedge) {
+            const t = Math.max(0, Math.min(1, ((b.z + b.sz * 0.5) - state.pz) / b.sz));
+            topY = (b.y - b.sy * 0.5) + t * b.sy;
+          }
+          const botY = b.y - b.sy * 0.5;
+          const feetY = state.py - pHalfH;
+          const headY = state.py + pHalfH;
+
+          if (feetY <= topY + 0.08 && feetY >= topY - 0.65 && state.vy <= 1.2) {
+            state.py = topY + pHalfH;
+            state.vy = 0;
+            hitGround = true;
+            if (b.mpRef) state.standingPlatform = b.mpRef;
+            if (b.ctRef && b.ctRef.state === 0) { b.ctRef.state = 1; b.ctRef.timer = 0; }
+          } else if (headY > botY && feetY < topY - 0.25) {
+            // Side push-out
+            const dx = state.px - b.x, dz = state.pz - b.z;
+            const ox = hx - Math.abs(dx), oz = hz - Math.abs(dz);
+            if (ox < oz) { state.px += Math.sign(dx || 1) * ox; state.vx = 0; }
+            else { state.pz += Math.sign(dz || 1) * oz; state.vz = 0; }
+          }
+        }
+      }
+
+      if (hitGround) { state.grounded = true; state.coyote = 0.15; state.airJumps = 1; }
+      else { state.grounded = false; state.coyote = Math.max(0, state.coyote - dt); }
+
+      // Bounce pads
+      for (const bp of bouncePads) {
+        if (bp.flash > 0) bp.flash = Math.max(0, bp.flash - dt);
+        if (Math.hypot(state.px - bp.x, state.pz - bp.z) <= bp.r + 0.35 &&
+            state.py >= bp.y && state.py <= bp.y + 1.35) {
+          state.vy = bp.launch; state.grounded = false; state.coyote = 0; state.airJumps = 1;
+          state.fovBoost = 9; bp.flash = 0.25;
+          playSfx('bounce');
+        }
+      }
+
+      // Checkpoints
+      for (const cp of checkpoints) {
+        if (!cp.active && Math.abs(state.px - cp.x) <= 2.2 && Math.abs(state.pz - cp.z) <= 2.2 && Math.abs(state.py - cp.y) <= 2.5) {
+          cp.active = true;
+          state.spawn = { x: cp.x, y: cp.y + 0.6, z: cp.z };
+          if (cp.idx > state.cp) state.cp = cp.idx;
+          playSfx('checkpoint');
+          showToast(`CHECKPOINT ${cp.idx} ATIVADO!`, 2.2);
+        }
+      }
+
+      // Collectible Orbs
+      for (const o of orbs) {
+        o.y = o.oy + Math.sin(state.time * 2.8 + o.phase) * 0.22;
+        if (!o.collected && Math.hypot(state.px - o.x, state.py - o.y, state.pz - o.z) <= 1.35) {
+          o.collected = true;
+          state.orbs++;
+          playSfx('orb');
+          showToast(`Núcleo Coletado! (${state.orbs}/10)`, 1.6);
+        }
+      }
+
+      // Finish Portal
+      if (Math.hypot(state.px - 0, state.py - 27.2, state.pz - (-151.0)) <= 3.0) {
+        state.finished = true;
+        state.finalTime = state.elapsed;
+        playSfx('victory');
+        showToast('PERCURSO CONCLUÍDO!', 4.0);
+        const mins = Math.floor(state.finalTime / 60);
+        const secs = (state.finalTime - mins * 60).toFixed(2).padStart(5, '0');
+        const rank = (state.orbs >= 9 && state.falls === 0 && state.finalTime <= 65) ? 'S (LENDA)'
+          : (state.orbs >= 7 && state.falls <= 2 && state.finalTime <= 95) ? 'A (ELITE)'
+          : (state.orbs >= 4) ? 'B (AGIL)' : 'C (CONCLUIDO)';
+        victoryStats.innerHTML =
+          `Tempo Final: <strong>${String(mins).padStart(2,'0')}:${secs}</strong><br>` +
+          `Núcleos Coletados: <strong>${state.orbs}/10</strong><br>` +
+          `Quedas: <strong>${state.falls}</strong><br><br>` +
+          `<strong style="color:#ffdc48">CLASSIFICAÇÃO: ${rank}</strong>`;
+        victoryOverlay.classList.add('open');
+      }
+
+      if (state.py < -8.0) respawnAtCheckpoint();
+    }
+
+    // 3D Software Projection Renderer
+    function render3D() {
+      const sky = ctx.createLinearGradient(0, 0, 0, H);
+      sky.addColorStop(0, '#2463d8');
+      sky.addColorStop(0.58, '#87c5fa');
+      sky.addColorStop(1, '#cde8ff');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, H);
+
+      // Soft clouds
+      ctx.fillStyle = 'rgba(255,255,255,0.28)';
+      for (let i = 0; i < 6; i++) {
+        const cx = ((i * 210 - state.camYaw * 140) % (W + 240) + (W + 240)) % (W + 240) - 120;
+        const cy = 64 + (i % 3) * 32;
+        ctx.beginPath(); ctx.arc(cx, cy, 34, 0, Math.PI * 2); ctx.arc(cx + 32, cy + 4, 26, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // Camera basis
+      const lookX = state.px, lookY = state.py + 1.4, lookZ = state.pz;
+      const cosP = Math.cos(state.camPitch), sinP = Math.sin(state.camPitch);
+      const fwdX = Math.sin(state.camYaw) * cosP, fwdY = -sinP, fwdZ = -Math.cos(state.camYaw) * cosP;
+      const camX = lookX - fwdX * 7.6, camY = lookY - fwdY * 7.6, camZ = lookZ - fwdZ * 7.6;
+
+      const rgtX = Math.cos(state.camYaw), rgtY = 0, rgtZ = Math.sin(state.camYaw);
+      const upX = fwdY * rgtZ - fwdZ * rgtY;
+      const upY = fwdZ * rgtX - fwdX * rgtZ;
+      const upZ = fwdX * rgtY - fwdY * rgtX;
+
+      const fovScale = H / (2 * Math.tan(((62 + state.fovBoost) * Math.PI / 180) * 0.5));
+
+      function project(wx, wy, wz) {
+        const dx = wx - camX, dy = wy - camY, dz = wz - camZ;
+        const vx = dx * rgtX + dy * rgtY + dz * rgtZ;
+        const vy = dx * upX + dy * upY + dz * upZ;
+        const vz = dx * fwdX + dy * fwdY + dz * fwdZ;
+        if (vz <= 0.2) return null;
+        return { sx: W * 0.5 + (vx / vz) * fovScale, sy: H * 0.5 - (vy / vz) * fovScale, z: vz };
+      }
+
+      const drawList = [];
+      function queueBox(x, y, z, sx, sy, sz, sideCol, topCol, isWedge = false) {
+        const hx = sx * 0.5, hy = sy * 0.5, hz = sz * 0.5;
+        const verts = isWedge ? [
+          [x-hx, y-hy, z+hz], [x+hx, y-hy, z+hz], [x+hx, y-hy, z-hz], [x-hx, y-hy, z-hz],
+          [x-hx, y+hy, z-hz], [x+hx, y+hy, z-hz]
+        ] : [
+          [x-hx, y-hy, z-hz], [x+hx, y-hy, z-hz], [x+hx, y+hy, z-hz], [x-hx, y+hy, z-hz],
+          [x-hx, y-hy, z+hz], [x+hx, y-hy, z+hz], [x+hx, y+hy, z+hz], [x-hx, y+hy, z+hz]
+        ];
+        const pv = verts.map(v => project(v[0], v[1], v[2]));
+        const faces = isWedge ? [
+          { idx: [0,1,5,4], col: topCol },
+          { idx: [3,2,5,4], col: sideCol },
+          { idx: [0,4,3], col: sideCol },
+          { idx: [1,2,5], col: sideCol }
+        ] : [
+          { idx: [3,2,6,7], col: topCol },
+          { idx: [0,1,2,3], col: sideCol },
+          { idx: [4,5,6,7], col: sideCol },
+          { idx: [0,4,7,3], col: sideCol },
+          { idx: [1,5,6,2], col: sideCol }
+        ];
+        for (const f of faces) {
+          const pts = f.idx.map(i => pv[i]);
+          if (pts.some(p => !p)) continue;
+          const avgZ = pts.reduce((a, p) => a + p.z, 0) / pts.length;
+          if (avgZ > 220) continue;
+          drawList.push({ z: avgZ, pts, fill: f.col, stroke: 'rgba(15,24,42,0.28)' });
+        }
+      }
+
+      for (const t of towers) queueBox(t.x, t.y, t.z, t.sx, t.sy, t.sz, 'rgba(34,48,74,0.88)', 'rgba(54,78,118,0.9)');
+      for (const b of boxes) queueBox(b.x, b.y, b.z, b.sx, b.sy, b.sz, b.color, b.topColor, b.isWedge);
+      for (const m of movingPlatforms) queueBox(m.x, m.y, m.z, m.sx, m.sy, m.sz, '#d98a18', '#ffbd42');
+      for (const c of crumblingTiles) {
+        if (c.state === 2) continue;
+        const jx = c.state === 1 ? Math.sin(state.time * 48) * 0.08 : 0;
+        const col = c.state === 1 ? '#ff3838' : '#ff8a2b';
+        queueBox(c.x + jx, c.y, c.z, c.sx, c.sy, c.sz, '#b84b18', col);
+      }
+      for (const sw of sweepers) {
+        const hw = sw.len * 0.5, cx = Math.cos(sw.angle) * hw, cz = Math.sin(sw.angle) * hw;
+        const p1 = project(sw.x - cx, sw.y, sw.z - cz), p2 = project(sw.x + cx, sw.y, sw.z + cz);
+        if (p1 && p2) drawList.push({ z: (p1.z + p2.z) * 0.5, line: [p1, p2], lw: Math.max(4, 160 / ((p1.z + p2.z) * 0.5)), stroke: '#ff2b47' });
+      }
+      for (const bp of bouncePads) {
+        const col = bp.flash > 0 ? '#ffffff' : '#1ef5b8';
+        queueBox(bp.x, bp.y, bp.z, 2.2, 0.3, 2.2, '#0fa37d', col);
+      }
+      for (const cp of checkpoints) {
+        const col = cp.active ? '#1ef58a' : '#ffaa22';
+        queueBox(cp.x, cp.y, cp.z, 0.7, 2.2, 0.7, col, col);
+      }
+      for (const o of orbs) {
+        if (o.collected) continue;
+        const p = project(o.x, o.y, o.z);
+        if (p) drawList.push({ z: p.z, circle: p, r: Math.max(4, 240 / p.z), fill: '#ffe140', stroke: '#fff7b2' });
+      }
+      // Finish Portal ring
+      const fp = project(0, 27.2, -151.0);
+      if (fp) drawList.push({ z: fp.z, ring: fp, r: Math.max(12, 1100 / fp.z), stroke: '#ffdf4d' });
+
+      // Player capsule + visor
+      queueBox(state.px, state.py, state.pz, 0.65, 1.55, 0.65, '#cfd9ea', '#f7fbff');
+      const vx = state.px + Math.sin(state.facingYaw) * 0.36;
+      const vz = state.pz - Math.cos(state.facingYaw) * 0.36;
+      queueBox(vx, state.py + 0.36, vz, 0.44, 0.2, 0.25, '#19e2ff', '#7cf0ff');
+
+      drawList.sort((a, b) => b.z - a.z);
+      for (const item of drawList) {
+        if (item.pts) {
+          ctx.beginPath();
+          ctx.moveTo(item.pts[0].sx, item.pts[0].sy);
+          for (let i = 1; i < item.pts.length; i++) ctx.lineTo(item.pts[i].sx, item.pts[i].sy);
+          ctx.closePath();
+          ctx.fillStyle = item.fill; ctx.fill();
+          ctx.strokeStyle = item.stroke; ctx.lineWidth = 1; ctx.stroke();
+        } else if (item.line) {
+          ctx.beginPath(); ctx.moveTo(item.line[0].sx, item.line[0].sy); ctx.lineTo(item.line[1].sx, item.line[1].sy);
+          ctx.strokeStyle = item.stroke; ctx.lineWidth = item.lw; ctx.lineCap = 'round'; ctx.stroke();
+        } else if (item.circle) {
+          ctx.beginPath(); ctx.arc(item.circle.sx, item.circle.sy, item.r, 0, Math.PI * 2);
+          ctx.fillStyle = item.fill; ctx.fill();
+          ctx.strokeStyle = item.stroke; ctx.lineWidth = 2; ctx.stroke();
+        } else if (item.ring) {
+          ctx.beginPath(); ctx.arc(item.ring.sx, item.ring.sy, item.r, 0, Math.PI * 2);
+          ctx.strokeStyle = item.stroke; ctx.lineWidth = Math.max(3, item.r * 0.22); ctx.stroke();
+        }
+      }
+    }
+
+    function updateHud() {
+      const t = state.finished ? state.finalTime : state.elapsed;
+      const mins = Math.floor(t / 60);
+      const secs = (t - mins * 60).toFixed(2).padStart(5, '0');
+      hudTimer.textContent = `TEMPO  ${String(mins).padStart(2,'0')}:${secs}`;
+      hudOrbs.textContent = `NUCLEOS  ${state.orbs}/10`;
+      hudCp.textContent = `CHECKPOINT  ${state.cp}/4  |  QUEDAS: ${state.falls}`;
+      const charge = Math.max(0, Math.min(1, 1 - state.dashCd / 1.1));
+      hudDashFill.style.width = `${charge * 100}%`;
+      hudDashText.textContent = charge >= 0.99 ? 'DASH PRONTO [SHIFT]' : 'RECARREGANDO...';
+      hudToast.style.opacity = state.toastTimer > 0 ? '1' : '0';
+      hudToast.textContent = state.toast;
+    }
+
+    let lastT = 0;
+    function loop(ts) {
+      if (!lastT) lastT = ts;
+      const dt = Math.min(0.033, (ts - lastT) / 1000);
+      lastT = ts;
+      stepPhysics(dt);
+      render3D();
+      updateHud();
+      requestAnimationFrame(loop);
+    }
+
+    resetGame();
+    requestAnimationFrame(loop);
+
+    // =========================================================================
+    // 2. Lazy-populated "Want to know more?" Assets & Scripts Drawer
+    // =========================================================================
+    const textures = ['parkour_tile.png', 'trim_dark.png', 'hazard_stripe.png', 'bounce_pad.png'];
+    const sounds = ['jump.wav', 'double_jump.wav', 'dash.wav', 'bounce.wav', 'orb.wav', 'checkpoint.wav', 'fall.wav', 'victory.wav'];
+    const scripts = [
+      'ParkourPlayerController.cs', 'ThirdPersonCamera.cs', 'ParkourManager.cs',
+      'ParkourGameState.cs', 'MovingPlatform.cs', 'BouncePad.cs',
+      'CrumblingPlatform.cs', 'SpinningObstacle.cs', 'CollectibleOrb.cs',
+      'CheckpointTrigger.cs', 'FinishGoal.cs', 'RestartButtonHandler.cs'
+    ];
+
+    let drawerPopulated = false;
+    document.getElementById('moreDrawer').addEventListener('toggle', e => {
+      if (!e.target.open || drawerPopulated) return;
+      drawerPopulated = true;
+
+      const texGrid = document.getElementById('textureGrid');
+      textures.forEach(name => {
+        const href = `examples/Parkour3D/Assets/Textures/${name}`;
+        texGrid.insertAdjacentHTML('beforeend', `
+          <div class="asset-card">
+            <img src="${href}" alt="${name}" loading="lazy" />
+            <div class="asset-meta">
+              <span class="asset-name">${name}</span>
+              <a href="${href}" download>PNG ↓</a>
+            </div>
+          </div>`);
+      });
+
+      const audioGrid = document.getElementById('audioGrid');
+      sounds.forEach(name => {
+        const href = `examples/Parkour3D/Assets/Audio/${name}`;
+        audioGrid.insertAdjacentHTML('beforeend', `
+          <div class="asset-card">
+            <audio controls preload="none" src="${href}"></audio>
+            <div class="asset-meta">
+              <span class="asset-name">${name}</span>
+              <a href="${href}" download>WAV ↓</a>
+            </div>
+          </div>`);
+      });
+
+      const scriptsList = document.getElementById('scriptsList');
+      scripts.forEach(name => {
+        const href = `examples/Parkour3D/Assets/Scripts/${name}`;
+        const item = document.createElement('details');
+        item.className = 'script-item';
+        item.innerHTML = `<summary><span>${name}</span><a href="${href}" download onclick="event.stopPropagation()">Download .cs ↓</a></summary><pre class="script-code">Loading...</pre>`;
+        item.addEventListener('toggle', async () => {
+          if (!item.open || item.dataset.loaded) return;
+          item.dataset.loaded = '1';
+          const pre = item.querySelector('.script-code');
+          try {
+            const res = await fetch(href);
+            pre.textContent = res.ok ? await res.text() : 'Use the Download link above when opening locally without an HTTP server.';
+          } catch {
+            pre.textContent = 'Preview requires HTTP server (e.g. python -m http.server). Use the Download link above to open directly.';
+          }
+        });
+        scriptsList.appendChild(item);
+      });
+    });
+  </script>
+</body>
+</html>
