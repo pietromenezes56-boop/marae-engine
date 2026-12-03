@@ -1,0 +1,31 @@
+Marae Engine 0.1.0 Alpha — Windows x64
+
+INSTALAÇÃO
+1. Extraia este ZIP pelo Explorador de Arquivos do Windows (botão direito > Extrair tudo).
+2. Abra a pasta MaraeEngine-Windows.
+3. Execute MaraeEngine.exe.
+
+O aplicativo inicia no Hub sem projetos de demonstração. Selecione Novo Projeto
+para criar seu primeiro projeto vazio. O Hub poderá criar arquivos de configuração
+e projetos locais depois da primeira execução.
+
+REQUISITOS
+- Windows 10 ou 11, 64 bits.
+- Placa/driver de vídeo compatível com OpenGL 3.3.
+- Microsoft Visual C++ 2015–2022 Redistributable x64.
+- .NET 8 Runtime para carregar e executar scripts C#.
+
+Instaladores oficiais: https://aka.ms/vs/17/release/vc_redist.x64.exe
+e https://dotnet.microsoft.com/download/dotnet/8.0
+
+O navegador baixa o arquivo ZIP; a extração e execução são ações manuais do usuário.
+Não há instalador nem execução automática.
+
+CÓDIGO-FONTE
+A pasta Source contém o código-fonte da Marae Engine e os avisos/licenças das
+dependências. O código proprietário é fornecido para consulta nesta distribuição;
+isso não concede licença para reutilização, modificação ou redistribuição da Marae
+Engine. As dependências de terceiros continuam sujeitas às licenças próprias.
+
+Esta versão Alpha é fornecida como build portátil. Salve projetos fora da pasta do
+aplicativo e faça cópias de segurança dos seus arquivos.

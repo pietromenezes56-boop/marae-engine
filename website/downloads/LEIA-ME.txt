@@ -1,0 +1,18 @@
+# Marae Engine — pacote de download (Windows)
+
+Este zip contém o kit público de scripts C# da Marae Engine, um exemplo (`RotacaoRapida.cs`)
+e o documento consolidado de termos de uso, licença e privacidade.
+
+## O que está incluído
+- `MaraeEngine.Scripting/` — API C# (.NET 8): ScriptBehaviour, Entity, Transform, Input, Time, UI, eventos e componentes
+- `Scripts/RotacaoRapida.cs` — exemplo de rotação no OnUpdate
+- `TERMS_OF_USE_v1.3.md` — versão consolidada 1.3
+
+## Requisitos
+- Windows 10/11 x64
+- O editor nativo (executável da Marae) é compilado a partir do repositório da engine
+
+## Contato
+maraeengine@gmail.com
+
+Royalty-free. 100% da propriedade intelectual dos jogos permanece com o desenvolvedor.

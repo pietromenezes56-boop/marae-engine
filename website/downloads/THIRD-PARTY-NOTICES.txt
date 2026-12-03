@@ -1,0 +1,20 @@
+Marae Engine 0.1.0 Alpha — avisos de componentes de terceiros
+
+Este pacote inclui ou utiliza componentes de terceiros. Os direitos e termos
+destes componentes são independentes dos termos proprietários da Marae Engine.
+Consulte também os arquivos de licença distribuídos junto ao código-fonte.
+
+- GLFW 3.4 — licença zlib/libpng. Texto incluído em ThirdParty/glfw-3.4.bin.WIN64/.
+- Dear ImGui — licença MIT. Texto incluído em ThirdParty/imgui-master/.
+- ImGuizmo — licença MIT. Texto incluído em ThirdParty/ImGuizmo/.
+- GLM — licenças Happy Bunny/MIT; texto incluído em ThirdParty/glm/copying.txt.
+- glad — avisos e licença constam nos arquivos gerados em ThirdParty/glad/.
+- ImGuiColorTextEdit — licença MIT; texto incluído em ThirdParty/ImGuiColorTextEdit/LICENSE.
+- nlohmann/json — licença MIT; consulte os avisos em ThirdParty/json/.
+- miniaudio — opção de licença MIT-0 ou domínio público, conforme aviso dentro de
+  ThirdParty/miniaudio/miniaudio.h.
+- stb_image — domínio público ou MIT, conforme aviso em ThirdParty/stb/stb_image.h.
+
+Não remova os avisos originais dos componentes ao redistribuí-los. A lista acima
+é um índice informativo; em caso de divergência, consulte o texto de licença
+incluído com o componente e a versão efetivamente distribuída.
