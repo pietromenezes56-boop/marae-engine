@@ -20,6 +20,23 @@ public:
 
     struct RenderFrameSample
     {
+        enum class PassKind : uint8_t
+        {
+            ShadowPreparation,
+            DirectionalShadows,
+            LocalShadows,
+            Scene
+        };
+
+        struct PassSample
+        {
+            PassKind Kind = PassKind::Scene;
+            double CpuTimeMs = 0.0;
+            unsigned int DrawCalls = 0;
+            unsigned int Triangles = 0;
+            bool Executed = false;
+        };
+
         unsigned long long Frame = 0;
         unsigned int DrawCalls = 0;
         unsigned int Triangles = 0;
@@ -31,9 +48,11 @@ public:
         double ShadowTimeMs = 0.0;
         double GpuTimeMs = 0.0;
         bool GpuTimeAvailable = false;
+        std::array<PassSample, 4> Passes{};
+        size_t PassCount = 0;
     };
 
-    // Seções de subsistema medidas por frame (ms). Os valores são acumulados
+    // Se??es de subsistema medidas por frame (ms). Os valores são acumulados
     // durante o frame e fechados na próxima chamada de Update().
     enum class FrameSection : int
     {
@@ -57,7 +76,7 @@ public:
     // de capacidade >= (size_t)FrameSection::Count.
     static void GetFrameSectionTimes(double* lastFrameMs, double* averageMs, size_t capacity);
     // Estatísticas do GC gerenciado, reportadas pelo runtime C# quando o
-    // bridge GetGCStats está disponível. As taxas são coleções por segundo.
+    // bridge GetGCStats est? dispon?vel. As taxas são cole??es por segundo.
     static void RecordGCStats(int gen0Collections, int gen1Collections,
                               int gen2Collections, long long managedHeapBytes);
     static void GetGCStats(double* gen0PerSecond, double* gen1PerSecond,

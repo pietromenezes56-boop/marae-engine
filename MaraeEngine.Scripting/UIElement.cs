@@ -29,6 +29,35 @@ namespace MaraeEngine
         private readonly Entity _entity;
         internal UIElement(Entity entity) => _entity = entity;
 
+        /// <summary>Cria um elemento UI real na cena durante o Play.</summary>
+        /// <param name="name">Nome usado para localizar o elemento por script.</param>
+        /// <param name="type">Tipo do widget a criar.</param>
+        /// <param name="parent">Contêiner UI opcional para organizar e alinhar o elemento.</param>
+        /// <returns>O novo elemento ou null se a cena/tipo/pai não forem válidos.</returns>
+        /// <example>
+        /// <code>
+        /// UIElement? hud = UIElement.Create("HUD", UIElementType.ScreenGui);
+        /// UIElement? health = UIElement.Create("Health", UIElementType.ProgressBar, hud);
+        /// if (health != null)
+        /// {
+        ///     health.rect = new Vector4(24, 24, 240, 24);
+        ///     health.maxValue = 100;
+        ///     health.value = 75;
+        /// }
+        /// </code>
+        /// </example>
+        public static UIElement? Create(
+            string name,
+            UIElementType type = UIElementType.Frame,
+            UIElement? parent = null)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                name = type.ToString();
+            ulong id = NativeDelegates.UICreate?.Invoke(
+                name, (int)type, parent?._entity.id ?? 0ul) ?? 0ul;
+            return id == 0ul ? null : new UIElement(new Entity(id));
+        }
+
         public Entity entity => _entity;
         public UIElementType type
         {

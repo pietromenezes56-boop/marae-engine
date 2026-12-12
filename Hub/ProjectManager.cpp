@@ -5,6 +5,9 @@
 #endif
 
 #include "ProjectManager.h"
+#ifndef _WIN32
+#include "../Platform/Linux/FileDialogs.h"
+#endif
 
 #include <fstream>
 #include <sstream>
@@ -23,7 +26,7 @@
 namespace fs = std::filesystem;
 
 // ---------------------------------------------------------------------------
-// Helpers de serialização JSON minimalista (sem dependência externa)
+// Helpers de serializa??o JSON minimalista (sem depend?ncia externa)
 // Formato:
 //   { "projects": [ { "name":"...", "path":"...", "scene":"...",
 //                     "thumbnail":"...", "quality":1, "lastOpened":... }, ... ] }
@@ -66,22 +69,44 @@ static std::string JsonUnescape(const std::string& s)
 
 static ProjectWorldType ReadProjectWorldType(const fs::path& projectPath)
 {
-    std::ifstream file(projectPath / "Project.marae");
+    std::ifstream file(projectPath / "Project.marae", std::ios::binary);
     std::string line;
+    bool firstLine = true;
     while (std::getline(file, line))
     {
+        if (firstLine)
+        {
+            firstLine = false;
+            if (line.size() >= 3 &&
+                (unsigned char)line[0] == 0xEF &&
+                (unsigned char)line[1] == 0xBB &&
+                (unsigned char)line[2] == 0xBF)
+            {
+                line.erase(0, 3);
+            }
+        }
+        while (!line.empty() && std::isspace((unsigned char)line.front()))
+            line.erase(line.begin());
+        while (!line.empty() && std::isspace((unsigned char)line.back()))
+            line.pop_back();
+
         if (line.rfind("WorldType=", 0) == 0)
         {
+            std::string value = line.substr(10);
+            while (!value.empty() && std::isspace((unsigned char)value.front()))
+                value.erase(value.begin());
+            if (value == "2D" || value == "2d")
+                return ProjectWorldType::World2D;
             try
             {
-                return std::stoi(line.substr(10)) == 1
+                return std::stoi(value) == 1
                     ? ProjectWorldType::World2D
                     : ProjectWorldType::World3D;
             }
             catch (...) {}
         }
     }
-    // Projetos antigos não possuíam essa informação e continuam 3D.
+    // Projetos antigos não possu?am essa informa??o e continuam 3D.
     return ProjectWorldType::World3D;
 }
 
@@ -208,8 +233,7 @@ std::string ProjectManager::BrowseForProjectFolder(const std::string& title)
     CoTaskMemFree(itemId);
     return foundPath ? std::string(path) : std::string();
 #else
-    (void)title;
-    return {};
+    return MaraeLinux::BrowseForDirectory(title);
 #endif
 }
 
@@ -231,7 +255,7 @@ std::vector<ProjectInfo> ProjectManager::LoadProjects()
     std::string content((std::istreambuf_iterator<char>(f)),
                          std::istreambuf_iterator<char>());
 
-    // Localiza o array e lê somente os objetos de projeto. A implementação
+    // Localiza o array e l? somente os objetos de projeto. A implementa??o
     // anterior começava no objeto-raiz e, por isso, descartava o primeiro item.
     const auto projectsKey = content.find("\"projects\"");
     const auto arrayStart = projectsKey == std::string::npos ? std::string::npos
@@ -282,7 +306,12 @@ std::vector<ProjectInfo> ProjectManager::LoadProjects()
         info.LastOpenedTimestamp = ExtractInt64(obj, "lastOpened");
 
         if (!info.Name.empty() && !info.Path.empty())
+        {
+            std::error_code ec;
+            if (fs::exists(fs::path(info.Path) / "Project.marae", ec) && !ec)
+                info.WorldType = ReadProjectWorldType(info.Path);
             projects.push_back(std::move(info));
+        }
     }
 
     return projects;
@@ -295,12 +324,12 @@ void ProjectManager::SaveProjects(const std::vector<ProjectInfo>& projects)
     const fs::path temporaryPath = registryPath.string() + ".tmp";
     const fs::path backupPath = registryPath.string() + ".bak";
 
-    // Nunca truncar o registro ativo diretamente: uma interrupção durante a
-    // gravação poderia deixar projects.json vazio ou parcialmente escrito.
+    // Nunca truncar o registro ativo diretamente: uma interrup??o durante a
+    // grava??o poderia deixar projects.json vazio ou parcialmente escrito.
     std::ofstream f(temporaryPath, std::ios::trunc);
     if (!f.is_open())
     {
-        std::cerr << "[ProjectManager] Falha ao abrir temporario para salvar "
+        std::cerr << "[ProjectManager] Falha ao abrir temporário para salvar "
                   << temporaryPath.string() << std::endl;
         return;
     }
@@ -484,9 +513,14 @@ ProjectInfo ProjectManager::RegisterProject(const ProjectInfo& project)
 
     if (existing != projects.end())
     {
-        // Mantém a qualidade escolhida anteriormente para projetos já conhecidos.
+        // Mantém a qualidade escolhida anteriormente para projetos já conhecidos,
+        // mas preserva o WorldType autoritativo de Project.marae quando existir.
         registered.Quality = existing->Quality;
-        registered.WorldType = existing->WorldType;
+        std::error_code worldEc;
+        if (fs::exists(fs::path(registered.Path) / "Project.marae", worldEc) && !worldEc)
+            registered.WorldType = ReadProjectWorldType(registered.Path);
+        else
+            registered.WorldType = existing->WorldType;
         if (registered.Name.empty()) registered.Name = existing->Name;
         if (registered.ScenePath.empty()) registered.ScenePath = existing->ScenePath;
         if (registered.ThumbnailPath.empty()) registered.ThumbnailPath = existing->ThumbnailPath;

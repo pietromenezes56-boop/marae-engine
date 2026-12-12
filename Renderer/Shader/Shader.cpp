@@ -8,6 +8,7 @@
 #include <atomic>
 #include <string>
 #include <algorithm>
+#include <cstring>
 
 static std::atomic<int> s_ShaderCount{ 0 };
 
@@ -66,6 +67,10 @@ bool Shader::Create()
         "layout(location = 2) in vec2 aTexCoord;\n"
         "layout(location = 3) in uvec4 aJointIndices;\n"
         "layout(location = 4) in vec4 aJointWeights;\n"
+        "layout(location = 5) in vec4 aInstanceModel0;\n"
+        "layout(location = 6) in vec4 aInstanceModel1;\n"
+        "layout(location = 7) in vec4 aInstanceModel2;\n"
+        "layout(location = 8) in vec4 aInstanceModel3;\n"
         "\n"
         "out vec2 TexCoord;\n"
         "out vec3 Normal;\n"
@@ -75,6 +80,7 @@ bool Shader::Create()
         "out float ViewDepth;\n"
         "\n"
         "uniform mat4 u_Model;\n"
+        "uniform int u_Instanced;\n"
         "uniform mat4 u_View;\n"
         "uniform mat4 u_Projection;\n"
         "uniform mat4 u_LightSpaceMatrix;\n"
@@ -96,9 +102,11 @@ bool Shader::Create()
         "       skinMatrix = skinMatrix * (1.0 / totalWeight);\n"
         "   }\n"
         "   vec4 skinnedPosition = skinMatrix * vec4(aPos, 1.0);\n"
-        "   vec4 worldPosition = u_Model * skinnedPosition;\n"
+        "   mat4 instanceModel = mat4(aInstanceModel0, aInstanceModel1, aInstanceModel2, aInstanceModel3);\n"
+        "   mat4 modelMatrix = (u_Instanced != 0) ? instanceModel : u_Model;\n"
+        "   vec4 worldPosition = modelMatrix * skinnedPosition;\n"
         "   TexCoord = aTexCoord;\n"
-        "   Normal = mat3(transpose(inverse(u_Model * skinMatrix))) * aNormal;\n"
+        "   Normal = mat3(transpose(inverse(modelMatrix * skinMatrix))) * aNormal;\n"
         "   WorldPos = worldPosition.xyz;\n"
         "   gl_ClipDistance[0] = u_ReflectionClipEnabled != 0 ?\n"
         "       dot(u_ReflectionClipPlane, worldPosition) : 1.0;\n"
@@ -115,7 +123,7 @@ bool Shader::Create()
     // Vignette, FilmGrain, Chromatic, Sharpen, Bloom, DoF, MotionBlur etc.
     //
     // Mantemos os uniforms legados declarados para nao quebrar a API C++,
-    // mas somente os de iluminacao + fog + global lighting new sao usados.
+    // mas somente os de iluminação + fog + global lighting new sao usados.
     // ---------------------------------------------------------------------------
     const char* fragmentShaderSource =
         "#version 330 core\n"
@@ -225,7 +233,7 @@ bool Shader::Create()
         "\n"
         "out vec4 FragColor;\n"
         "\n"
-        "// ---- uniforms USADOS ativamente (iluminacao e fog) ----\n"
+        "// ---- uniforms USADOS ativamente (iluminação e fog) ----\n"
         "uniform int   u_GlobalFogEnabled;\n"
         "uniform vec3  u_GlobalFogColor;\n"
         "uniform float u_GlobalFogDensity;\n"
@@ -283,26 +291,9 @@ bool Shader::Create()
         "uniform float u_BloomStrength;\n"
         "uniform float u_SharpenStrength;\n"
         "\n"
-        "// Poisson disk: 16 pontos distribuidos irregularmente no disco unitario.\n"
-        "// Elimina o padrao de grade do PCF uniforme, produzindo bordas mais naturais.\n"
-        "const vec2 poissonDisk[16] = vec2[](\n"
-        "    vec2(-0.94201624, -0.39906216),\n"
-        "    vec2( 0.94558609, -0.76890725),\n"
-        "    vec2(-0.09418410, -0.92938870),\n"
-        "    vec2( 0.34495938,  0.29387760),\n"
-        "    vec2(-0.91588581,  0.45771432),\n"
-        "    vec2(-0.81544232, -0.87912464),\n"
-        "    vec2(-0.38277543,  0.27676845),\n"
-        "    vec2( 0.97484398,  0.75648379),\n"
-        "    vec2( 0.44323325, -0.97511554),\n"
-        "    vec2( 0.53742981, -0.47373420),\n"
-        "    vec2(-0.26496911, -0.41893023),\n"
-        "    vec2( 0.79197514,  0.19090188),\n"
-        "    vec2(-0.24188840,  0.99706507),\n"
-        "    vec2(-0.81409955,  0.91437590),\n"
-        "    vec2( 0.19984126,  0.78641367),\n"
-        "    vec2( 0.14383161, -0.14100790)\n"
-        ");\n"
+        "// Poisson disk: 32 pontos distribuidos irregularmente no disco unitario.\n"
+        "// Usamos uniform array em vez de const para compatibilidade com Intel OpenGL 3.3.\n"
+        "uniform vec2 u_PoissonDisk[32];\n"
         "\n"
         "float SampleCascadeDepth(int cascade, vec2 uv)\n"
         "{\n"
@@ -316,10 +307,10 @@ bool Shader::Create()
         "{\n"
         "    if (u_DirectionalShadowSubTexelFilter == 0)\n"
         "        return referenceDepth > SampleCascadeDepth(cascade, uv) ? 1.0 : 0.0;\n"
-        "    // Interpola quatro comparações de profundidade, não os valores de\n"
+        "    // Interpola quatro compara??es de profundidade, não os valores de\n"
         "    // profundidade. Isso suaviza a borda sem criar profundidades falsas\n"
         "    // entre o caster e o fundo do mapa.\n"
-        "    vec2 texelSize = 1.0 / vec2(textureSize(u_ShadowCascadeMaps[0], 0));\n"
+        "    vec2 texelSize = 1.0 / vec2(textureSize(u_ShadowCascadeMaps[cascade], 0));\n"
         "    vec2 texelPosition = uv / texelSize - 0.5;\n"
         "    vec2 baseTexel = floor(texelPosition);\n"
         "    vec2 blend = fract(texelPosition);\n"
@@ -434,12 +425,12 @@ bool Shader::Create()
         "    }\n"
         "    dz_duv = clamp(dz_duv, vec2(-5.0), vec2(5.0));\n"
         "\n"
-        "    vec2 texelSize = 1.0 / vec2(textureSize(u_ShadowCascadeMaps[0], 0));\n"
+        "    vec2 texelSize = 1.0 / vec2(textureSize(u_ShadowCascadeMaps[cascade], 0));\n"
         "    float slopeTexelBias = (abs(dz_duv.x) * texelSize.x + abs(dz_duv.y) * texelSize.y) * 0.75;\n"
         "    float baseBias = max(0.0005 * normalBiasScale, 0.0002);\n"
         "    float totalBias = slopeTexelBias + baseBias;\n"
         "\n"
-        "    // Profundidade do oclusor no centro do texel. O vão entre oclusor\n"
+        "    // Profundidade do oclusor no centro do texel. O v?o entre oclusor\n"
         "    // e receptor, em unidades de mundo, define a penumbra física: a\n"
         "    // sombra de contato fica concentrada e a projetada ao longe se\n"
         "    // difunde — como numa fonte de luz estendida real.\n"
@@ -454,25 +445,50 @@ bool Shader::Create()
         "        occluderGap = 0.0;\n"
         "\n"
         "    // Penumbra geométrica de uma fonte distante extensa:\n"
-        "    // raio = vão oclusor-receptor * tan(raio angular aparente do Sol/Lua).\n"
+        "    // raio = v?o oclusor-receptor * tan(raio angular aparente do Sol/Lua).\n"
         "    float penumbraWorld = occluderGap * tan(max(u_DirectionalSourceAngularRadius, 0.0));\n"
         "    vec2 worldTexelSize = max(u_ShadowCascadeWorldTexelSizes[cascade], vec2(0.00001));\n"
         "    vec2 radiusUV = vec2(penumbraWorld) / worldTexelSize * texelSize;\n"
-        // Keep directional PCF at the same minimum texel footprint as local
-        // lights; half a texel with four taps exposes the cascade's square grid.
-        "    radiusUV = max(radiusUV, texelSize * 1.9);\n"
-        "    radiusUV = min(radiusUV, texelSize * float(textureSize(u_ShadowCascadeMaps[0], 0).x) * 0.125);\n"
+        // O piso do kernel define a largura mínima da penumbra. Nas cascatas
+        // próximas (texel sub-centimétrico) um piso de 1 texel somado à
+        // interpola??o do SubTexelFilter tira o serrilhado da borda. Nas
+        // cascatas esparsas o piso fica menor para não repetir o borr?o escuro
+        // de vários metros que um piso alto criava no contato.
+        "    float minRadiusTexels = (cascade <= 1) ? 1.0 : 0.6;\n"
+        "    radiusUV = max(radiusUV, texelSize * minRadiusTexels);\n"
+        "    radiusUV = min(radiusUV, texelSize * float(textureSize(u_ShadowCascadeMaps[0], 0).x) * 0.05);\n"
         "    float penumbraTexels = max(radiusUV.x / texelSize.x, radiusUV.y / texelSize.y);\n"
-        // Use only tap counts supported by the 16-point Poisson kernel.
-        "    int sampleCount = penumbraTexels < 5.0 ? 10 : (penumbraTexels < 8.0 ? 14 : 16);\n"
+        // Amostragem grossa (metade da resolu??o) no interior da sombra: se os 4
+        // cantos concordam (tudo iluminado ou tudo sombreado), evita o loop caro.
+        // Apenas nas bordas da sombra roda o filtro completo na resolu??o m?xima.
+        "    vec2 coarseRadiusUV = max(radiusUV, texelSize * 2.0);\n"
+        "    float coarseSum = 0.0;\n"
+        "    vec2 coarseOffsets[4] = vec2[4](\n"
+        "        vec2(-coarseRadiusUV.x, -coarseRadiusUV.y),\n"
+        "        vec2( coarseRadiusUV.x, -coarseRadiusUV.y),\n"
+        "        vec2(-coarseRadiusUV.x,  coarseRadiusUV.y),\n"
+        "        vec2( coarseRadiusUV.x,  coarseRadiusUV.y)\n"
+        "    );\n"
+        "    for (int c = 0; c < 4; ++c)\n"
+        "    {\n"
+        "        vec2 sampleUV = projCoords.xy + coarseOffsets[c];\n"
+        "        float sampleOpacity = clamp(SampleCascadeOpacity(cascade, sampleUV), 0.0, 1.0);\n"
+        "        float expectedDepth = currentDepth + dot(dz_duv, coarseOffsets[c]);\n"
+        "        coarseSum += SampleCascadeVisibility(cascade, sampleUV, expectedDepth - totalBias) * sampleOpacity;\n"
+        "    }\n"
+        "    if (coarseSum <= 0.001) return 0.0;\n"
+        "    if (coarseSum >= 3.999) return 1.0;\n"
+        "\n"
+        // Use up to 32 sample counts only on shadow edges for smooth anti-aliasing.
+        "    int sampleCount = penumbraTexels < 3.0 ? 8 : (penumbraTexels < 7.0 ? 16 : 32);\n"
         "\n"
         "    // Kernel fixo em coordenadas do shadow map: sem ruído por pixel,\n"
-        "    // reduz cintilação temporal enquanto a câmera se move.\n"
+        "    // reduz cintila??o temporal enquanto a c?mera se move.\n"
         "    float shadow = 0.0;\n"
-        "    for (int i = 0; i < 16; ++i)\n"
+        "    for (int i = 0; i < 32; ++i)\n"
         "    {\n"
         "        if (i >= sampleCount) break;\n"
-        "        vec2 offset = poissonDisk[i] * radiusUV;\n"
+        "        vec2 offset = u_PoissonDisk[i] * radiusUV;\n"
         "        vec2 sampleUV = projCoords.xy + offset;\n"
         "        float sampleOpacity = clamp(SampleCascadeOpacity(cascade, sampleUV), 0.0, 1.0);\n"
         "        float expectedDepth = currentDepth + dot(dz_duv, offset);\n"
@@ -532,7 +548,7 @@ bool Shader::Create()
         "\n"
         "float CalculatePointShadow(int index, vec3 fragToLight, vec3 normal, vec3 lightDir, float sourceRadius, float softness, int distanceSoftening)\n"
         "{\n"
-        // Sombras locais têm seu próprio enable por luz. Não podem depender
+        // Sombras locais t?m seu pr?prio enable por luz. Não podem depender
         // de u_UseShadows, que controla apenas o caminho direcional/global.
         "    if (index < 0 || index >= 4 || u_PointShadowEnabled[index] == 0)\n"
         "        return 0.0;\n"
@@ -549,8 +565,8 @@ bool Shader::Create()
         "    float NdotL = clamp(dot(normal, lightDir), 0.0, 1.0);\n"
         "    float biasScale = clamp(currentDepth / 6.0, 0.7, 1.8);\n"
         "    float bias = mix(0.05, 0.012, NdotL) * biasScale;\n"
-        "    // Vão oclusor→receptor em unidades de mundo: mesma física do sol —\n"
-        "    // contato nítido, projeção distante difusa.\n"
+        "    // V?o oclusor?receptor em unidades de mundo: mesma f?sica do sol -\n"
+        "    // contato n?tido, proje??o distante difusa.\n"
         "    vec3 centerDir = SafeNormalize(fragToLight, vec3(0.0, 1.0, 0.0));\n"
         "    float blockerDepth = SamplePointShadowDepth(index, centerDir) * farPlane;\n"
         "    float preliminaryGap = max(currentDepth - bias - blockerDepth, 0.0);\n"
@@ -562,7 +578,11 @@ bool Shader::Create()
         "    float physicalSourceRadius = max(sourceRadius, 0.0);\n"
         "    float penumbraWorld = occluderGap * physicalSourceRadius /\n"
         "        max(blockerDepth, physicalSourceRadius);\n"
-        "    penumbraWorld *= mix(0.25, 1.0, clamp(softness, 0.0, 1.0));\n"
+        // Ajuste artistico opcional em torno do valor fisico: 1.0 reproduz
+        // exatamente a penumbra de uma fonte esferica real. Valores menores
+        // endurecem a borda (estilo) mas nunca abaixo de metade da fisica,
+        // para nao transformar uma luz de area real numa sombra dura.
+        "    penumbraWorld *= mix(0.5, 1.0, clamp(softness, 0.0, 1.0));\n"
         "    penumbraWorld = min(penumbraWorld, currentDepth * 0.25);\n"
         // Cubemap texels subtendem a growing footprint on receivers farther from
         // the light. A half-texel, four-tap cross leaves that footprint visibly
@@ -573,15 +593,35 @@ bool Shader::Create()
         "    vec3 tangent = SafeNormalize(cross(centerDir, referenceUp), vec3(1.0, 0.0, 0.0));\n"
         "    vec3 bitangent = cross(centerDir, tangent);\n"
         "\n"
+        "    float coarseRadius = max(filterRadius, u_PointShadowAngularTexelSize * 2.0);\n"
+        "    float coarseSum = 0.0;\n"
+        "    vec2 coarseDirs[4] = vec2[4](\n"
+        "        vec2(-coarseRadius, -coarseRadius),\n"
+        "        vec2( coarseRadius, -coarseRadius),\n"
+        "        vec2(-coarseRadius,  coarseRadius),\n"
+        "        vec2( coarseRadius,  coarseRadius)\n"
+        "    );\n"
+        "    for (int c = 0; c < 4; ++c)\n"
+        "    {\n"
+        "        vec3 sampleDirection = SafeNormalize(centerDir +\n"
+        "            (tangent * coarseDirs[c].x + bitangent * coarseDirs[c].y), centerDir);\n"
+        "        float closestDepth = SamplePointShadowDepth(index, sampleDirection) * farPlane;\n"
+        "        float shadowOpacity = clamp(SamplePointShadowOpacity(index, sampleDirection), 0.0, 1.0);\n"
+        "        coarseSum += (closestDepth < farPlane && currentDepth - bias > closestDepth)\n"
+        "            ? shadowOpacity : 0.0;\n"
+        "    }\n"
+        "    if (coarseSum <= 0.001) return 0.0;\n"
+        "    if (coarseSum >= 3.999) return 1.0;\n"
+        "\n"
         "    float shadow = 0.0;\n"
-        // Eight distributed taps remove the cross-shaped/blocky pattern from
-        // the old four-tap kernel; broader physical penumbrae use more taps.
+        // Distributed taps remove the cross-shaped/blocky pattern; broader
+        // physical penumbrae use more of the 32-point Poisson kernel (edges only).
         "    float penumbraTexels = filterRadius / max(u_PointShadowAngularTexelSize, 0.00001);\n"
-        "    int sampleCount = penumbraTexels < 3.0 ? 8 : (penumbraTexels < 8.0 ? 12 : 16);\n"
-        "    for (int i = 0; i < 16; ++i)\n"
+        "    int sampleCount = penumbraTexels < 3.0 ? 8 : (penumbraTexels < 8.0 ? 16 : 32);\n"
+        "    for (int i = 0; i < 32; ++i)\n"
         "    {\n"
         "        if (i >= sampleCount) break;\n"
-        "        vec2 diskOffset = poissonDisk[i] * filterRadius;\n"
+        "        vec2 diskOffset = u_PoissonDisk[i] * filterRadius;\n"
         "        vec3 sampleDirection = SafeNormalize(centerDir +\n"
         "            (tangent * diskOffset.x + bitangent * diskOffset.y), centerDir);\n"
         "        float closestDepth = SamplePointShadowDepth(index, sampleDirection) * farPlane;\n"
@@ -840,10 +880,9 @@ bool Shader::Create()
         "        if (cosTheta <= u_SpotLights[i].OuterCos) continue;\n"
         "        float normDist   = clamp(dist / r, 0.0, 1.0);\n"
         "        float window     = clamp(1.0 - normDist * normDist * normDist * normDist, 0.0, 1.0);\n"
-        "        // Mesma compensação de alcance das point lights (ver acima).\n"
+        "        // Mesma compensa??o de alcance das point lights (ver acima).\n"
         "        float distPenalty = 0.18 * min(1.0, 100.0 / (r * r));\n"
         "        float atten      = (window * window) / (1.0 + (dist * dist) * distPenalty) * 2.8;\n"
-        "        float cosTheta   = dot(SafeNormalize(-u_SpotLights[i].Direction, vec3(0.0, -1.0, 0.0)), toLightDir);\n"
         "        float epsilon    = u_SpotLights[i].InnerCos - u_SpotLights[i].OuterCos;\n"
         "        // Penumbra suave: a transicao inner->outer do cone deixa de ter vinco.\n"
         "        float coneLinear = clamp((cosTheta - u_SpotLights[i].OuterCos) / max(epsilon, 0.0001), 0.0, 1.0);\n"
@@ -864,8 +903,8 @@ bool Shader::Create()
         "    float hemisphere = clamp(normal.y * 0.5 + 0.5, 0.0, 1.0);\n"
         "    // Irradiancia hemisferica proporcional a cor do ceu e ao sol (sem piso constante indevido)\n"
         "    vec3 skyIrradiance = skyColor * mix(0.12, 1.0, hemisphere);\n"
-        "    // OpenGL 3.3 sem probe/buffer de cena: irradiância hemisférica é uma\n"
-        "    // aproximação ambiental barata, não GI dinâmica multi-bounce.\n"
+        "    // OpenGL 3.3 sem probe/buffer de cena: irradi?ncia hemisf?rica ? uma\n"
+        "    // aproxima??o ambiental barata, não GI din?mica multi-bounce.\n"
         "    vec3 diffuseIndirect = baseColor * (1.0 - metallic) / PI;\n"
         "    vec3 indirect = diffuseIndirect * (skyIrradiance * u_SkyLightIntensity * globalLightEnabled * shadowAmbientOcclusion +\n"
         "        localIndirectRadiance) * u_IndirectIntensity;\n"
@@ -962,7 +1001,7 @@ bool Shader::Create()
 
     // Nunca deixe o viewport inteiro vazio por causa de uma extensão GLSL
     // incompatível. Alguns drivers recusam construções mais novas usadas
-    // somente nas sombras locais (por exemplo, indexação dinâmica de arrays
+    // somente nas sombras locais (por exemplo, indexa??o din?mica de arrays
     // de samplers). Nesse caso, cria um pipeline mínimo de geometria para o
     // editor: o mesh volta a aparecer e o shader completo continua sendo
     // tentado normalmente em drivers compatíveis.
@@ -1027,6 +1066,7 @@ bool Shader::Create()
     // Cache uniform locations and set sampler units
     glUseProgram(m_ProgramID);
     m_LocModel            = glGetUniformLocation(m_ProgramID, "u_Model");
+    m_LocInstanced        = glGetUniformLocation(m_ProgramID, "u_Instanced");
     m_LocSkinningEnabled  = glGetUniformLocation(m_ProgramID, "u_SkinningEnabled");
     m_LocSkinMatrices     = glGetUniformLocation(m_ProgramID, "u_SkinMatrices[0]");
     m_LocView             = glGetUniformLocation(m_ProgramID, "u_View");
@@ -1049,6 +1089,8 @@ bool Shader::Create()
         m_ProgramID, "u_DirectionalSourceAngularRadius");
     m_LocPointShadowAngularTexelSize = glGetUniformLocation(
         m_ProgramID, "u_PointShadowAngularTexelSize");
+    m_LocPoissonDisk = glGetUniformLocation(
+        m_ProgramID, "u_PoissonDisk[0]");
     m_LocShadowCascadeCount = glGetUniformLocation(
         m_ProgramID, "u_ShadowCascadeCount");
     for (int i = 0; i < MAX_SHADOW_CASCADES; ++i)
@@ -1144,9 +1186,31 @@ bool Shader::Create()
             defaultWorldTexelSizes);
     }
     if (m_LocDirectionalSourceAngularRadius >= 0)
-        glUniform1f(m_LocDirectionalSourceAngularRadius, glm::radians(0.53f * 0.5f));
+        glUniform1f(m_LocDirectionalSourceAngularRadius, glm::radians(0.53f * 0.5f)); // Raio angular real do Sol (disco de 0.53°)
     if (m_LocPointShadowAngularTexelSize >= 0)
         glUniform1f(m_LocPointShadowAngularTexelSize, 2.0f / 512.0f);
+    if (m_LocPoissonDisk >= 0)
+    {
+        const float poissonDisk[64] = {
+            -0.94201624f, -0.39906216f,  0.94558609f, -0.76890725f,
+            -0.09418410f, -0.92938870f,  0.34495938f,  0.29387760f,
+            -0.91588581f,  0.45771432f, -0.81544232f, -0.87912464f,
+            -0.38277543f,  0.27676845f,  0.97484398f,  0.75648379f,
+             0.44323325f, -0.97511554f,  0.53742981f, -0.47373420f,
+            -0.26496911f, -0.41893023f,  0.79197514f,  0.19090188f,
+            -0.24188840f,  0.99706507f, -0.81409955f,  0.91437590f,
+             0.19984126f,  0.78641367f,  0.14383161f, -0.14100790f,
+             0.06562752f,  0.51201965f, -0.65369089f,  0.42841609f,
+             0.28787423f, -0.50281231f, -0.47663015f, -0.63115231f,
+             0.65878484f,  0.34577593f, -0.78331431f, -0.28019341f,
+             0.51245629f,  0.82537664f, -0.33972603f,  0.58225184f,
+             0.09351212f, -0.72843215f, -0.52879551f,  0.27889439f,
+             0.62773148f, -0.56768302f, -0.87927431f,  0.47123063f,
+             0.37690231f,  0.92174537f, -0.12583962f, -0.62887319f,
+             0.74963604f,  0.65846986f, -0.59841841f, -0.44123745f
+        };
+        glUniform2fv(m_LocPoissonDisk, 32, poissonDisk);
+    }
     if (m_LocShadowCascadeCount >= 0)
         glUniform1i(m_LocShadowCascadeCount, MAX_SHADOW_CASCADES);
     if (m_LocUseShadows >= 0) glUniform1i(m_LocUseShadows, 1);
@@ -1324,6 +1388,16 @@ bool Shader::Create()
         m_LocSpotLights[i].shadowIndex = glGetUniformLocation(m_ProgramID, fmt("ShadowIndex").c_str());
     }
 
+    // O programa acabou de ser (re)criado, ent?o os uniformes voltaram ao
+    // valor padr?o; invalida os caches de luz para for?ar o reenvio completo
+    // no próximo quadro.
+    for (int i = 0; i < MAX_POINT_LIGHTS; ++i)
+        m_CachedPointLightUniforms[i] = PointLightUniformCache{};
+    for (int i = 0; i < MAX_SPOT_LIGHTS; ++i)
+        m_CachedSpotLightUniforms[i] = SpotLightUniformCache{};
+    m_CachedPointLightCount = 0;
+    m_CachedSpotLightCount = 0;
+
     CreateShadowShader();
     CreatePointShadowShader();
 
@@ -1337,11 +1411,18 @@ bool Shader::CreateShadowShader()
     const char* depthVertexSource =
         "#version 330 core\n"
         "layout(location = 0) in vec3 aPos;\n"
+        "layout(location = 5) in vec4 aInstanceModel0;\n"
+        "layout(location = 6) in vec4 aInstanceModel1;\n"
+        "layout(location = 7) in vec4 aInstanceModel2;\n"
+        "layout(location = 8) in vec4 aInstanceModel3;\n"
         "uniform mat4 u_LightSpaceMatrix;\n"
         "uniform mat4 u_Model;\n"
+        "uniform int u_Instanced;\n"
         "void main()\n"
         "{\n"
-        "    gl_Position = u_LightSpaceMatrix * u_Model * vec4(aPos, 1.0);\n"
+        "    mat4 instanceModel = mat4(aInstanceModel0, aInstanceModel1, aInstanceModel2, aInstanceModel3);\n"
+        "    mat4 modelMatrix = (u_Instanced != 0) ? instanceModel : u_Model;\n"
+        "    gl_Position = u_LightSpaceMatrix * modelMatrix * vec4(aPos, 1.0);\n"
         "}\n";
 
     const char* depthFragmentSource =
@@ -1381,6 +1462,7 @@ bool Shader::CreateShadowShader()
 
     glUseProgram(m_ShadowProgramID);
     m_LocShadowModel      = glGetUniformLocation(m_ShadowProgramID, "u_Model");
+    m_LocShadowInstanced  = glGetUniformLocation(m_ShadowProgramID, "u_Instanced");
     m_LocShadowLightSpace = glGetUniformLocation(m_ShadowProgramID, "u_LightSpaceMatrix");
     m_LocShadowOpacity    = glGetUniformLocation(m_ShadowProgramID, "u_Opacity");
 
@@ -1402,8 +1484,7 @@ bool Shader::CreatePointShadowShader()
         "    gl_Position = u_LightSpaceMatrix * worldPosition;\n"
         "}\n";
 
-    const char* fragmentShaderSource =
-        "#version 330 core\n"
+    const char* fragmentBody =
         "in vec3 WorldPos;\n"
         "uniform vec3 u_LightPosition;\n"
         "uniform float u_FarPlane;\n"
@@ -1420,24 +1501,63 @@ bool Shader::CreatePointShadowShader()
     glCompileShader(vertexShader);
     const bool vertexCompiled = CheckShaderStage(vertexShader, "vertex de sombra local");
 
-    unsigned int fragmentShader = glCreateShader(GL_FRAGMENT_SHADER);
-    glShaderSource(fragmentShader, 1, &fragmentShaderSource, nullptr);
-    glCompileShader(fragmentShader);
-    const bool fragmentCompiled = CheckShaderStage(fragmentShader, "fragment de sombra local");
-
-    m_PointShadowProgramID = glCreateProgram();
-    glAttachShader(m_PointShadowProgramID, vertexShader);
-    glAttachShader(m_PointShadowProgramID, fragmentShader);
-    glLinkProgram(m_PointShadowProgramID);
-    const bool programLinked = CheckShaderProgram(m_PointShadowProgramID, "programa de sombra local");
-
-    glDeleteShader(vertexShader);
-    glDeleteShader(fragmentShader);
-
-    if (!vertexCompiled || !fragmentCompiled || !programLinked)
+    // A sombra local grava gl_FragDepth com a distancia radial do fragmento.
+    // Testes de fragmento antecipados (layout(early_fragment_tests)) sao
+    // incompativeis com essa escrita: o teste aconteceria com a profundidade
+    // projetada, ignorando o gl_FragDepth, e o mapa ficaria com valores que
+    // nao batem com a distancia radial usada na amostragem. Isso fazia a
+    // sombra da luz artificial desaparecer, por isso o shader e compilado
+    // sem testes antecipados.
+    auto linkPointProgram = [&](bool reportErrors) -> bool
     {
-        glDeleteProgram(m_PointShadowProgramID);
+        std::string fragmentSource = "#version 330 core\n";
+        fragmentSource += fragmentBody;
+        const char* fragmentShaderSource = fragmentSource.c_str();
+
+        unsigned int fragmentShader = glCreateShader(GL_FRAGMENT_SHADER);
+        glShaderSource(fragmentShader, 1, &fragmentShaderSource, nullptr);
+        glCompileShader(fragmentShader);
+        GLint fragmentCompiled = GL_FALSE;
+        glGetShaderiv(fragmentShader, GL_COMPILE_STATUS, &fragmentCompiled);
+        if (fragmentCompiled != GL_TRUE)
+        {
+            if (reportErrors)
+                CheckShaderStage(fragmentShader, "fragment de sombra local");
+            glDeleteShader(fragmentShader);
+            return false;
+        }
+
+        const unsigned int program = glCreateProgram();
+        glAttachShader(program, vertexShader);
+        glAttachShader(program, fragmentShader);
+        glLinkProgram(program);
+        glDeleteShader(fragmentShader);
+        GLint linked = GL_FALSE;
+        glGetProgramiv(program, GL_LINK_STATUS, &linked);
+        if (linked != GL_TRUE)
+        {
+            if (reportErrors)
+                CheckShaderProgram(program, "programa de sombra local");
+            glDeleteProgram(program);
+            return false;
+        }
+
+        if (m_PointShadowProgramID != 0)
+            glDeleteProgram(m_PointShadowProgramID);
+        m_PointShadowProgramID = program;
+        m_PointShadowEarlyTests = false;
+        return true;
+    };
+
+    const bool programLinked = vertexCompiled && linkPointProgram(true);
+    glDeleteShader(vertexShader);
+
+    if (!programLinked || m_PointShadowProgramID == 0)
+    {
+        if (m_PointShadowProgramID != 0)
+            glDeleteProgram(m_PointShadowProgramID);
         m_PointShadowProgramID = 0;
+        m_PointShadowEarlyTests = false;
         return false;
     }
 
@@ -1459,20 +1579,39 @@ void Shader::UseShadowShader()
 
 void Shader::SetShadowModelMatrix(const glm::mat4& model)
 {
-    if (m_LocShadowModel >= 0)
+    if (m_LocShadowModel >= 0 && std::memcmp(&m_CachedShadowModel, &model, sizeof(glm::mat4)) != 0)
+    {
         glUniformMatrix4fv(m_LocShadowModel, 1, GL_FALSE, &model[0][0]);
+        m_CachedShadowModel = model;
+    }
+}
+
+void Shader::SetShadowInstanced(bool instanced)
+{
+    if (m_LocShadowInstanced >= 0 && m_CachedShadowInstanced != instanced)
+    {
+        glUniform1i(m_LocShadowInstanced, instanced ? 1 : 0);
+        m_CachedShadowInstanced = instanced;
+    }
 }
 
 void Shader::SetShadowOpacity(float opacity)
 {
-    if (m_LocShadowOpacity >= 0)
-        glUniform1f(m_LocShadowOpacity, std::clamp(opacity, 0.0f, 1.0f));
+    const float clamped = std::clamp(opacity, 0.0f, 1.0f);
+    if (m_LocShadowOpacity >= 0 && m_CachedShadowOpacity != clamped)
+    {
+        glUniform1f(m_LocShadowOpacity, clamped);
+        m_CachedShadowOpacity = clamped;
+    }
 }
 
 void Shader::SetShadowLightSpaceMatrix(const glm::mat4& matrix)
 {
-    if (m_LocShadowLightSpace >= 0)
+    if (m_LocShadowLightSpace >= 0 && std::memcmp(&m_CachedShadowLightSpace, &matrix, sizeof(glm::mat4)) != 0)
+    {
         glUniformMatrix4fv(m_LocShadowLightSpace, 1, GL_FALSE, &matrix[0][0]);
+        m_CachedShadowLightSpace = matrix;
+    }
 }
 
 unsigned int Shader::GetShadowProgramID() const
@@ -1515,8 +1654,20 @@ void Shader::SetOffset(float x, float y, float z)
 
 void Shader::SetModelMatrix(const glm::mat4& model)
 {
-    if (m_LocModel >= 0)
+    if (m_LocModel >= 0 && std::memcmp(&m_CachedModel, &model, sizeof(glm::mat4)) != 0)
+    {
         glUniformMatrix4fv(m_LocModel, 1, GL_FALSE, &model[0][0]);
+        m_CachedModel = model;
+    }
+}
+
+void Shader::SetInstanced(bool instanced)
+{
+    if (m_LocInstanced >= 0 && m_CachedInstanced != instanced)
+    {
+        glUniform1i(m_LocInstanced, instanced ? 1 : 0);
+        m_CachedInstanced = instanced;
+    }
 }
 
 void Shader::SetSkinMatrices(const std::vector<glm::mat4>& matrices)
@@ -1533,30 +1684,41 @@ void Shader::SetSkinMatrices(const std::vector<glm::mat4>& matrices)
 
 void Shader::SetViewMatrix(const glm::mat4& view)
 {
-    if (m_LocView >= 0)
+    if (m_LocView >= 0 && std::memcmp(&m_CachedView, &view, sizeof(glm::mat4)) != 0)
+    {
         glUniformMatrix4fv(m_LocView, 1, GL_FALSE, &view[0][0]);
+        m_CachedView = view;
+    }
 }
 
 void Shader::SetProjectionMatrix(const glm::mat4& projection)
 {
-    if (m_LocProjection >= 0)
+    if (m_LocProjection >= 0 && std::memcmp(&m_CachedProjection, &projection, sizeof(glm::mat4)) != 0)
+    {
         glUniformMatrix4fv(m_LocProjection, 1, GL_FALSE, &projection[0][0]);
+        m_CachedProjection = projection;
+    }
 }
 
 void Shader::SetLightSpaceMatrix(const glm::mat4& matrix)
 {
-    if (m_LocLightSpaceMatrix >= 0)
+    if (m_LocLightSpaceMatrix >= 0 && std::memcmp(&m_CachedLightSpace, &matrix, sizeof(glm::mat4)) != 0)
+    {
         glUniformMatrix4fv(m_LocLightSpaceMatrix, 1, GL_FALSE, &matrix[0][0]);
+        m_CachedLightSpace = matrix;
+    }
 }
 
 void Shader::SetShadowCascadeMatrix(int cascade, const glm::mat4& matrix)
 {
     if (cascade < 0 || cascade >= MAX_SHADOW_CASCADES)
         return;
-    if (m_LocShadowCascadeMatrices[cascade] >= 0)
+    if (m_LocShadowCascadeMatrices[cascade] >= 0 &&
+        std::memcmp(&m_CachedShadowCascadeMatrices[cascade], &matrix, sizeof(glm::mat4)) != 0)
     {
         glUniformMatrix4fv(
             m_LocShadowCascadeMatrices[cascade], 1, GL_FALSE, &matrix[0][0]);
+        m_CachedShadowCascadeMatrices[cascade] = matrix;
     }
 }
 
@@ -1571,7 +1733,21 @@ void Shader::SetShadowCascadeFarPlanes(const float* farPlanes, int count)
     if (!farPlanes || m_LocShadowCascadeFarPlanes < 0)
         return;
     const int clampedCount = std::clamp(count, 1, MAX_SHADOW_CASCADES);
-    glUniform1fv(m_LocShadowCascadeFarPlanes, clampedCount, farPlanes);
+    bool changed = false;
+    for (int i = 0; i < clampedCount; ++i)
+    {
+        if (m_CachedCascadeFarPlanes[i] != farPlanes[i])
+        {
+            changed = true;
+            break;
+        }
+    }
+    if (changed)
+    {
+        glUniform1fv(m_LocShadowCascadeFarPlanes, clampedCount, farPlanes);
+        for (int i = 0; i < clampedCount; ++i)
+            m_CachedCascadeFarPlanes[i] = farPlanes[i];
+    }
     if (m_LocShadowCascadeCount >= 0)
         glUniform1i(m_LocShadowCascadeCount, clampedCount);
 }
@@ -1581,7 +1757,21 @@ void Shader::SetShadowCascadeDepthRanges(const float* depthRanges, int count)
     if (!depthRanges || m_LocShadowCascadeDepthRanges < 0)
         return;
     const int clampedCount = std::clamp(count, 1, MAX_SHADOW_CASCADES);
-    glUniform1fv(m_LocShadowCascadeDepthRanges, clampedCount, depthRanges);
+    bool changed = false;
+    for (int i = 0; i < clampedCount; ++i)
+    {
+        if (m_CachedCascadeDepthRanges[i] != depthRanges[i])
+        {
+            changed = true;
+            break;
+        }
+    }
+    if (changed)
+    {
+        glUniform1fv(m_LocShadowCascadeDepthRanges, clampedCount, depthRanges);
+        for (int i = 0; i < clampedCount; ++i)
+            m_CachedCascadeDepthRanges[i] = depthRanges[i];
+    }
 }
 
 void Shader::SetShadowCascadeWorldTexelSizes(const glm::vec2* sizes, int count)
@@ -1589,69 +1779,116 @@ void Shader::SetShadowCascadeWorldTexelSizes(const glm::vec2* sizes, int count)
     if (!sizes || m_LocShadowCascadeWorldTexelSizes < 0)
         return;
     const int clampedCount = std::clamp(count, 1, MAX_SHADOW_CASCADES);
-    glUniform2fv(m_LocShadowCascadeWorldTexelSizes, clampedCount, &sizes[0].x);
+    bool changed = false;
+    for (int i = 0; i < clampedCount; ++i)
+    {
+        if (std::memcmp(&m_CachedCascadeWorldTexelSizes[i], &sizes[i], sizeof(glm::vec2)) != 0)
+        {
+            changed = true;
+            break;
+        }
+    }
+    if (changed)
+    {
+        glUniform2fv(m_LocShadowCascadeWorldTexelSizes, clampedCount, &sizes[0].x);
+        for (int i = 0; i < clampedCount; ++i)
+            m_CachedCascadeWorldTexelSizes[i] = sizes[i];
+    }
 }
 
 void Shader::SetDirectionalSourceAngularRadius(float radians)
 {
-    if (m_LocDirectionalSourceAngularRadius >= 0)
-        glUniform1f(m_LocDirectionalSourceAngularRadius,
-            std::clamp(radians, glm::radians(0.005f), glm::radians(2.5f)));
+    const float clamped = std::clamp(radians, glm::radians(0.005f), glm::radians(2.5f));
+    if (m_LocDirectionalSourceAngularRadius >= 0 && m_CachedDirectionalSourceAngularRadius != clamped)
+    {
+        glUniform1f(m_LocDirectionalSourceAngularRadius, clamped);
+        m_CachedDirectionalSourceAngularRadius = clamped;
+    }
 }
 
 void Shader::SetPointShadowAngularTexelSize(float angularTexelSize)
 {
-    if (m_LocPointShadowAngularTexelSize >= 0)
-        glUniform1f(m_LocPointShadowAngularTexelSize,
-            std::clamp(angularTexelSize, 0.0001f, 0.1f));
+    const float clamped = std::clamp(angularTexelSize, 0.0001f, 0.1f);
+    if (m_LocPointShadowAngularTexelSize >= 0 && m_CachedPointShadowAngularTexelSize != clamped)
+    {
+        glUniform1f(m_LocPointShadowAngularTexelSize, clamped);
+        m_CachedPointShadowAngularTexelSize = clamped;
+    }
 }
 
 void Shader::SetUseShadows(bool use)
 {
-    if (m_LocUseShadows >= 0)
+    if (m_LocUseShadows >= 0 && m_CachedUseShadows != use)
+    {
         glUniform1i(m_LocUseShadows, use ? 1 : 0);
+        m_CachedUseShadows = use;
+    }
 }
 
 void Shader::SetDirectionalShadowsEnabled(bool enabled)
 {
-    if (m_LocDirectionalShadowsEnabled >= 0)
+    if (m_LocDirectionalShadowsEnabled >= 0 && m_CachedDirShadowsEnabled != enabled)
+    {
         glUniform1i(m_LocDirectionalShadowsEnabled, enabled ? 1 : 0);
+        m_CachedDirShadowsEnabled = enabled;
+    }
 }
 
 void Shader::SetDirectionalShadowDistanceSoftening(bool enabled)
 {
-    if (m_LocDirectionalShadowDistanceSoftening >= 0)
+    if (m_LocDirectionalShadowDistanceSoftening >= 0 && m_CachedDirShadowDistSoftening != enabled)
+    {
         glUniform1i(m_LocDirectionalShadowDistanceSoftening, enabled ? 1 : 0);
+        m_CachedDirShadowDistSoftening = enabled;
+    }
 }
 
 void Shader::SetDirectionalShadowSubTexelFilter(bool enabled)
 {
-    if (m_LocDirectionalShadowSubTexelFilter >= 0)
+    if (m_LocDirectionalShadowSubTexelFilter >= 0 && m_CachedDirShadowSubTexelFilter != enabled)
+    {
         glUniform1i(m_LocDirectionalShadowSubTexelFilter, enabled ? 1 : 0);
+        m_CachedDirShadowSubTexelFilter = enabled;
+    }
 }
 
 void Shader::SetGlobalShadowStrength(float strength)
 {
-    if (m_LocGlobalShadowStrength >= 0)
+    if (m_LocGlobalShadowStrength >= 0 && m_CachedGlobalShadowStrength != strength)
+    {
         glUniform1f(m_LocGlobalShadowStrength, strength);
+        m_CachedGlobalShadowStrength = strength;
+    }
 }
 
 void Shader::SetCameraPosition(float x, float y, float z)
 {
-    if (m_LocCameraPosition >= 0)
+    if (m_LocCameraPosition >= 0 &&
+        (m_CachedCameraPos.x != x || m_CachedCameraPos.y != y || m_CachedCameraPos.z != z))
+    {
         glUniform3f(m_LocCameraPosition, x, y, z);
+        m_CachedCameraPos = glm::vec3(x, y, z);
+    }
 }
 
 void Shader::SetColor(float r, float g, float b)
 {
-    if (m_LocColor >= 0)
+    if (m_LocColor >= 0 &&
+        (m_CachedColor.r != r || m_CachedColor.g != g || m_CachedColor.b != b))
+    {
         glUniform3f(m_LocColor, r, g, b);
+        m_CachedColor = glm::vec3(r, g, b);
+    }
 }
 
 void Shader::SetOpacity(float opacity)
 {
-    if (m_LocOpacity >= 0)
-        glUniform1f(m_LocOpacity, std::clamp(opacity, 0.0f, 1.0f));
+    const float clamped = std::clamp(opacity, 0.0f, 1.0f);
+    if (m_LocOpacity >= 0 && m_CachedOpacity != clamped)
+    {
+        glUniform1f(m_LocOpacity, clamped);
+        m_CachedOpacity = clamped;
+    }
 }
 
 unsigned int Shader::GetProgramID() const
@@ -1662,38 +1899,59 @@ unsigned int Shader::GetProgramID() const
 void Shader::SetAmbientLight(float r, float g, float b)
 {
     int location = glGetUniformLocation(m_ProgramID, "u_AmbientLight");
-    if (location >= 0)
+    if (location >= 0 &&
+        (m_CachedAmbientLightRGB.r != r || m_CachedAmbientLightRGB.g != g || m_CachedAmbientLightRGB.b != b))
+    {
         glUniform3f(location, r, g, b);
+        m_CachedAmbientLightRGB = glm::vec3(r, g, b);
+    }
 }
 
 void Shader::SetLightDirection(float x, float y, float z)
 {
-    if (m_LocLightDirection >= 0)
+    if (m_LocLightDirection >= 0 &&
+        (m_CachedLightDirection.x != x || m_CachedLightDirection.y != y || m_CachedLightDirection.z != z))
+    {
         glUniform3f(m_LocLightDirection, x, y, z);
+        m_CachedLightDirection = glm::vec3(x, y, z);
+    }
 }
 
 void Shader::SetLightColor(float r, float g, float b)
 {
-    if (m_LocLightColor >= 0)
+    if (m_LocLightColor >= 0 &&
+        (m_CachedLightColor.r != r || m_CachedLightColor.g != g || m_CachedLightColor.b != b))
+    {
         glUniform3f(m_LocLightColor, r, g, b);
+        m_CachedLightColor = glm::vec3(r, g, b);
+    }
 }
 
 void Shader::SetLightIntensity(float intensity)
 {
-    if (m_LocLightIntensity >= 0)
+    if (m_LocLightIntensity >= 0 && m_CachedLightIntensity != intensity)
+    {
         glUniform1f(m_LocLightIntensity, intensity);
+        m_CachedLightIntensity = intensity;
+    }
 }
 
 void Shader::SetShadowIntensity(float intensity)
 {
-    if (m_LocShadowIntensity >= 0)
+    if (m_LocShadowIntensity >= 0 && m_CachedShadowIntensity != intensity)
+    {
         glUniform1f(m_LocShadowIntensity, intensity);
+        m_CachedShadowIntensity = intensity;
+    }
 }
 
 void Shader::SetAmbientLight(float intensity)
 {
-    if (m_LocAmbientLight >= 0)
+    if (m_LocAmbientLight >= 0 && m_CachedAmbientLightIntensity != intensity)
+    {
         glUniform1f(m_LocAmbientLight, intensity);
+        m_CachedAmbientLightIntensity = intensity;
+    }
 }
 
 void Shader::SetGlobalLightFilter(
@@ -1771,22 +2029,68 @@ void Shader::SetGlobalLightingParams(
     float contactShadowDistance)
 {
     Use();
-    if (m_LocGlobalLightEnabledNew >= 0) glUniform1i(m_LocGlobalLightEnabledNew, enabled ? 1 : 0);
-    if (m_LocGlobalIntensity >= 0)       glUniform1f(m_LocGlobalIntensity, globalIntensity);
-    if (m_LocAmbientIntensity >= 0)      glUniform1f(m_LocAmbientIntensity, ambientIntensity);
-    if (m_LocSkyLightIntensity >= 0)     glUniform1f(m_LocSkyLightIntensity, skyLightIntensity);
-    if (m_LocSceneExposure >= 0)         glUniform1f(m_LocSceneExposure, sceneExposure);
-    if (m_LocAmbientColorNew >= 0)       glUniform3fv(m_LocAmbientColorNew, 1, glm::value_ptr(ambientColor));
-    if (m_LocAdvancedLightingEnabled >= 0) glUniform1i(m_LocAdvancedLightingEnabled, advancedLightingEnabled ? 1 : 0);
-    if (m_LocIndirectIntensity >= 0) glUniform1f(m_LocIndirectIntensity, std::clamp(indirectIntensity, 0.0f, 2.0f));
-    if (m_LocContactShadowStrength >= 0) glUniform1f(m_LocContactShadowStrength, std::clamp(contactShadowStrength, 0.0f, 1.0f));
-    if (m_LocContactShadowDistance >= 0) glUniform1f(m_LocContactShadowDistance, std::max(0.01f, contactShadowDistance));
+    if (m_LocGlobalLightEnabledNew >= 0 && m_CachedGlobalLightEnabled != enabled)
+    {
+        glUniform1i(m_LocGlobalLightEnabledNew, enabled ? 1 : 0);
+        m_CachedGlobalLightEnabled = enabled;
+    }
+    if (m_LocGlobalIntensity >= 0 && m_CachedGlobalIntensity != globalIntensity)
+    {
+        glUniform1f(m_LocGlobalIntensity, globalIntensity);
+        m_CachedGlobalIntensity = globalIntensity;
+    }
+    if (m_LocAmbientIntensity >= 0 && m_CachedAmbientIntensity != ambientIntensity)
+    {
+        glUniform1f(m_LocAmbientIntensity, ambientIntensity);
+        m_CachedAmbientIntensity = ambientIntensity;
+    }
+    if (m_LocSkyLightIntensity >= 0 && m_CachedSkyLightIntensity != skyLightIntensity)
+    {
+        glUniform1f(m_LocSkyLightIntensity, skyLightIntensity);
+        m_CachedSkyLightIntensity = skyLightIntensity;
+    }
+    if (m_LocSceneExposure >= 0 && m_CachedSceneExposure != sceneExposure)
+    {
+        glUniform1f(m_LocSceneExposure, sceneExposure);
+        m_CachedSceneExposure = sceneExposure;
+    }
+    if (m_LocAmbientColorNew >= 0 && std::memcmp(&m_CachedAmbientColorNew, &ambientColor, sizeof(glm::vec3)) != 0)
+    {
+        glUniform3fv(m_LocAmbientColorNew, 1, glm::value_ptr(ambientColor));
+        m_CachedAmbientColorNew = ambientColor;
+    }
+    if (m_LocAdvancedLightingEnabled >= 0 && m_CachedAdvancedLightingEnabled != advancedLightingEnabled)
+    {
+        glUniform1i(m_LocAdvancedLightingEnabled, advancedLightingEnabled ? 1 : 0);
+        m_CachedAdvancedLightingEnabled = advancedLightingEnabled;
+    }
+    const float clampedIndirect = std::clamp(indirectIntensity, 0.0f, 2.0f);
+    if (m_LocIndirectIntensity >= 0 && m_CachedIndirectIntensity != clampedIndirect)
+    {
+        glUniform1f(m_LocIndirectIntensity, clampedIndirect);
+        m_CachedIndirectIntensity = clampedIndirect;
+    }
+    const float clampedContactStrength = std::clamp(contactShadowStrength, 0.0f, 1.0f);
+    if (m_LocContactShadowStrength >= 0 && m_CachedContactShadowStrength != clampedContactStrength)
+    {
+        glUniform1f(m_LocContactShadowStrength, clampedContactStrength);
+        m_CachedContactShadowStrength = clampedContactStrength;
+    }
+    const float clampedContactDist = std::max(0.01f, contactShadowDistance);
+    if (m_LocContactShadowDistance >= 0 && m_CachedContactShadowDistance != clampedContactDist)
+    {
+        glUniform1f(m_LocContactShadowDistance, clampedContactDist);
+        m_CachedContactShadowDistance = clampedContactDist;
+    }
 }
 
 void Shader::SetAdvancedLightingEnabled(bool enabled)
 {
-    if (m_LocAdvancedLightingEnabled >= 0)
+    if (m_LocAdvancedLightingEnabled >= 0 && m_CachedAdvancedLightingEnabled != enabled)
+    {
         glUniform1i(m_LocAdvancedLightingEnabled, enabled ? 1 : 0);
+        m_CachedAdvancedLightingEnabled = enabled;
+    }
 }
 
 void Shader::SetMaterialTextures(
@@ -1796,17 +2100,42 @@ void Shader::SetMaterialTextures(
     int emissionTextureUnit,
     bool hasEmissionMap)
 {
-    if (m_LocNormalMap >= 0) glUniform1i(m_LocNormalMap, normalTextureUnit);
-    if (m_LocHasNormalMap >= 0) glUniform1i(m_LocHasNormalMap, hasNormalMap ? 1 : 0);
-    if (m_LocNormalStrength >= 0) glUniform1f(m_LocNormalStrength, std::clamp(normalStrength, 0.0f, 2.0f));
-    if (m_LocEmissionMap >= 0) glUniform1i(m_LocEmissionMap, emissionTextureUnit);
-    if (m_LocHasEmissionMap >= 0) glUniform1i(m_LocHasEmissionMap, hasEmissionMap ? 1 : 0);
+    if (m_LocNormalMap >= 0 && m_CachedNormalTextureUnit != normalTextureUnit)
+    {
+        glUniform1i(m_LocNormalMap, normalTextureUnit);
+        m_CachedNormalTextureUnit = normalTextureUnit;
+    }
+    if (m_LocHasNormalMap >= 0 && m_CachedHasNormalMap != hasNormalMap)
+    {
+        glUniform1i(m_LocHasNormalMap, hasNormalMap ? 1 : 0);
+        m_CachedHasNormalMap = hasNormalMap;
+    }
+    const float clampedNormal = std::clamp(normalStrength, 0.0f, 2.0f);
+    if (m_LocNormalStrength >= 0 && m_CachedNormalStrength != clampedNormal)
+    {
+        glUniform1f(m_LocNormalStrength, clampedNormal);
+        m_CachedNormalStrength = clampedNormal;
+    }
+    if (m_LocEmissionMap >= 0 && m_CachedEmissionTextureUnit != emissionTextureUnit)
+    {
+        glUniform1i(m_LocEmissionMap, emissionTextureUnit);
+        m_CachedEmissionTextureUnit = emissionTextureUnit;
+    }
+    if (m_LocHasEmissionMap >= 0 && m_CachedHasEmissionMap != hasEmissionMap)
+    {
+        glUniform1i(m_LocHasEmissionMap, hasEmissionMap ? 1 : 0);
+        m_CachedHasEmissionMap = hasEmissionMap;
+    }
 }
 
 void Shader::SetEmission(float r, float g, float b)
 {
-    if (m_LocEmission >= 0)
+    if (m_LocEmission >= 0 &&
+        (m_CachedEmission.r != r || m_CachedEmission.g != g || m_CachedEmission.b != b))
+    {
         glUniform3f(m_LocEmission, r, g, b);
+        m_CachedEmission = glm::vec3(r, g, b);
+    }
 }
 
 void Shader::UsePointShadowShader()
@@ -1817,32 +2146,49 @@ void Shader::UsePointShadowShader()
 
 void Shader::SetPointShadowModelMatrix(const glm::mat4& model)
 {
-    if (m_LocPointShadowModel >= 0)
+    if (m_LocPointShadowModel >= 0 && std::memcmp(&m_CachedPointShadowModel, &model, sizeof(glm::mat4)) != 0)
+    {
         glUniformMatrix4fv(m_LocPointShadowModel, 1, GL_FALSE, &model[0][0]);
+        m_CachedPointShadowModel = model;
+    }
 }
 
 void Shader::SetPointShadowLightSpaceMatrix(const glm::mat4& matrix)
 {
-    if (m_LocPointShadowLightSpace >= 0)
+    if (m_LocPointShadowLightSpace >= 0 && std::memcmp(&m_CachedPointShadowLightSpace, &matrix, sizeof(glm::mat4)) != 0)
+    {
         glUniformMatrix4fv(m_LocPointShadowLightSpace, 1, GL_FALSE, &matrix[0][0]);
+        m_CachedPointShadowLightSpace = matrix;
+    }
 }
 
 void Shader::SetPointShadowLightPosition(float x, float y, float z)
 {
-    if (m_LocPointShadowLightPosition >= 0)
+    if (m_LocPointShadowLightPosition >= 0 &&
+        (m_CachedPointShadowLightPos.x != x || m_CachedPointShadowLightPos.y != y || m_CachedPointShadowLightPos.z != z))
+    {
         glUniform3f(m_LocPointShadowLightPosition, x, y, z);
+        m_CachedPointShadowLightPos = glm::vec3(x, y, z);
+    }
 }
 
 void Shader::SetPointShadowFarPlane(float farPlane)
 {
-    if (m_LocPointShadowFarPlane >= 0)
+    if (m_LocPointShadowFarPlane >= 0 && m_CachedPointShadowFarPlane != farPlane)
+    {
         glUniform1f(m_LocPointShadowFarPlane, farPlane);
+        m_CachedPointShadowFarPlane = farPlane;
+    }
 }
 
 void Shader::SetPointShadowOpacity(float opacity)
 {
-    if (m_LocPointShadowOpacity >= 0)
-        glUniform1f(m_LocPointShadowOpacity, std::clamp(opacity, 0.0f, 1.0f));
+    const float clamped = std::clamp(opacity, 0.0f, 1.0f);
+    if (m_LocPointShadowOpacity >= 0 && m_CachedPointShadowOpacity != clamped)
+    {
+        glUniform1f(m_LocPointShadowOpacity, clamped);
+        m_CachedPointShadowOpacity = clamped;
+    }
 }
 
 void Shader::SetMaterialProperties(
@@ -1852,28 +2198,49 @@ void Shader::SetMaterialProperties(
     float emissionStrength
 )
 {
-    if (m_LocMetallic >= 0)
+    if (m_LocMetallic >= 0 && m_CachedMetallic != metallic)
+    {
         glUniform1f(m_LocMetallic, metallic);
-    if (m_LocRoughness >= 0)
+        m_CachedMetallic = metallic;
+    }
+    if (m_LocRoughness >= 0 && m_CachedRoughness != roughness)
+    {
         glUniform1f(m_LocRoughness, roughness);
-    if (m_LocSpecular >= 0)
+        m_CachedRoughness = roughness;
+    }
+    if (m_LocSpecular >= 0 && m_CachedSpecular != specular)
+    {
         glUniform1f(m_LocSpecular, specular);
-    if (m_LocEmissionStrength >= 0)
+        m_CachedSpecular = specular;
+    }
+    if (m_LocEmissionStrength >= 0 && m_CachedEmissionStrength != emissionStrength)
+    {
         glUniform1f(m_LocEmissionStrength, emissionStrength);
+        m_CachedEmissionStrength = emissionStrength;
+    }
 }
 
 void Shader::SetMaterialAppearance(int materialType, bool hasDiffuseTexture)
 {
-    if (m_LocMaterialType >= 0)
+    if (m_LocMaterialType >= 0 && m_CachedMaterialType != materialType)
+    {
         glUniform1i(m_LocMaterialType, materialType);
-    if (m_LocHasDiffuseTexture >= 0)
+        m_CachedMaterialType = materialType;
+    }
+    if (m_LocHasDiffuseTexture >= 0 && m_CachedHasDiffuseTexture != hasDiffuseTexture)
+    {
         glUniform1i(m_LocHasDiffuseTexture, hasDiffuseTexture ? 1 : 0);
+        m_CachedHasDiffuseTexture = hasDiffuseTexture;
+    }
 }
 
 void Shader::SetLocalLightEnabled(bool enabled)
 {
-    if (m_LocLocalLightEnabled >= 0)
+    if (m_LocLocalLightEnabled >= 0 && m_CachedLocalLightEnabled != enabled)
+    {
         glUniform1i(m_LocLocalLightEnabled, enabled ? 1 : 0);
+        m_CachedLocalLightEnabled = enabled;
+    }
 }
 
 void Shader::SetLocalLightInfluence(
@@ -1882,12 +2249,21 @@ void Shader::SetLocalLightInfluence(
     float ambientInfluence
 )
 {
-    if (m_LocSunLightInfluence >= 0)
+    if (m_LocSunLightInfluence >= 0 && m_CachedSunInfluence != sunInfluence)
+    {
         glUniform1f(m_LocSunLightInfluence, sunInfluence);
-    if (m_LocArtificialLightInfluence >= 0)
+        m_CachedSunInfluence = sunInfluence;
+    }
+    if (m_LocArtificialLightInfluence >= 0 && m_CachedArtificialInfluence != artificialInfluence)
+    {
         glUniform1f(m_LocArtificialLightInfluence, artificialInfluence);
-    if (m_LocAmbientLightInfluence >= 0)
+        m_CachedArtificialInfluence = artificialInfluence;
+    }
+    if (m_LocAmbientLightInfluence >= 0 && m_CachedAmbientInfluence != ambientInfluence)
+    {
         glUniform1f(m_LocAmbientLightInfluence, ambientInfluence);
+        m_CachedAmbientInfluence = ambientInfluence;
+    }
 }
 
 void Shader::SetLocalLightShadow(
@@ -1896,12 +2272,21 @@ void Shader::SetLocalLightShadow(
     float shadowBias
 )
 {
-    if (m_LocReceiveShadows >= 0)
+    if (m_LocReceiveShadows >= 0 && m_CachedReceiveShadows != receiveShadows)
+    {
         glUniform1i(m_LocReceiveShadows, receiveShadows ? 1 : 0);
-    if (m_LocShadowStrength >= 0)
+        m_CachedReceiveShadows = receiveShadows;
+    }
+    if (m_LocShadowStrength >= 0 && m_CachedShadowStrength != shadowStrength)
+    {
         glUniform1f(m_LocShadowStrength, shadowStrength);
-    if (m_LocShadowBias >= 0)
+        m_CachedShadowStrength = shadowStrength;
+    }
+    if (m_LocShadowBias >= 0 && m_CachedShadowBias != shadowBias)
+    {
         glUniform1f(m_LocShadowBias, shadowBias);
+        m_CachedShadowBias = shadowBias;
+    }
 }
 
 void Shader::SetLocalLightReflection(
@@ -1909,10 +2294,16 @@ void Shader::SetLocalLightReflection(
     float reflectionStrength
 )
 {
-    if (m_LocEnableReflections >= 0)
+    if (m_LocEnableReflections >= 0 && m_CachedEnableReflections != enableReflections)
+    {
         glUniform1i(m_LocEnableReflections, enableReflections ? 1 : 0);
-    if (m_LocReflectionStrength >= 0)
+        m_CachedEnableReflections = enableReflections;
+    }
+    if (m_LocReflectionStrength >= 0 && m_CachedReflectionStrength != reflectionStrength)
+    {
         glUniform1f(m_LocReflectionStrength, reflectionStrength);
+        m_CachedReflectionStrength = reflectionStrength;
+    }
 }
 
 void Shader::SetLocalLightAO(
@@ -1920,10 +2311,16 @@ void Shader::SetLocalLightAO(
     float aoStrength
 )
 {
-    if (m_LocEnableAO >= 0)
+    if (m_LocEnableAO >= 0 && m_CachedEnableAO != enableAO)
+    {
         glUniform1i(m_LocEnableAO, enableAO ? 1 : 0);
-    if (m_LocAOStrength >= 0)
+        m_CachedEnableAO = enableAO;
+    }
+    if (m_LocAOStrength >= 0 && m_CachedAOStrength != aoStrength)
+    {
         glUniform1f(m_LocAOStrength, aoStrength);
+        m_CachedAOStrength = aoStrength;
+    }
 }
 
 void Shader::SetUVMode(
@@ -1935,63 +2332,113 @@ void Shader::SetUVMode(
     const glm::vec4& extraParams
 )
 {
-    if (m_LocUVMode >= 0)
+    if (m_LocUVMode >= 0 && m_CachedUVMode != mode)
+    {
         glUniform1i(m_LocUVMode, mode);
-    if (m_LocUVWorldScale >= 0)
+        m_CachedUVMode = mode;
+    }
+    if (m_LocUVWorldScale >= 0 && m_CachedUVWorldScale != worldScale)
+    {
         glUniform1f(m_LocUVWorldScale, worldScale);
-    if (m_LocObjectScale >= 0)
+        m_CachedUVWorldScale = worldScale;
+    }
+    if (m_LocObjectScale >= 0 && std::memcmp(&m_CachedObjectScale, &objectScale, sizeof(glm::vec3)) != 0)
+    {
         glUniform3f(m_LocObjectScale, objectScale.x, objectScale.y, objectScale.z);
-    if (m_LocUVAtlasGrid >= 0)
+        m_CachedObjectScale = objectScale;
+    }
+    if (m_LocUVAtlasGrid >= 0 && std::memcmp(&m_CachedUVAtlasGrid, &atlasGrid, sizeof(glm::vec2)) != 0)
+    {
         glUniform2f(m_LocUVAtlasGrid, atlasGrid.x, atlasGrid.y);
-    if (m_LocCanvasBgColor >= 0)
+        m_CachedUVAtlasGrid = atlasGrid;
+    }
+    if (m_LocCanvasBgColor >= 0 && std::memcmp(&m_CachedCanvasBgColor, &bgColor, sizeof(glm::vec4)) != 0)
+    {
         glUniform4f(m_LocCanvasBgColor, bgColor.r, bgColor.g, bgColor.b, bgColor.a);
-    if (m_LocUVExtraParams >= 0)
+        m_CachedCanvasBgColor = bgColor;
+    }
+    if (m_LocUVExtraParams >= 0 && std::memcmp(&m_CachedUVExtraParams, &extraParams, sizeof(glm::vec4)) != 0)
+    {
         glUniform4f(m_LocUVExtraParams, extraParams.x, extraParams.y, extraParams.z, extraParams.w);
+        m_CachedUVExtraParams = extraParams;
+    }
 }
 
 void Shader::SetMirrorReflection(bool enabled, int reflectionTextureUnit,
                                    float intensity, float blur)
 {
-    if (m_LocMirrorEnabled >= 0)
+    if (m_LocMirrorEnabled >= 0 && m_CachedMirrorEnabled != enabled)
+    {
         glUniform1i(m_LocMirrorEnabled, enabled ? 1 : 0);
-    if (enabled && m_LocMirrorTexture >= 0)
+        m_CachedMirrorEnabled = enabled;
+    }
+    if (enabled && m_LocMirrorTexture >= 0 && m_CachedMirrorTextureUnit != reflectionTextureUnit)
+    {
         glUniform1i(m_LocMirrorTexture, reflectionTextureUnit);
-    if (m_LocMirrorIntensity >= 0)
+        m_CachedMirrorTextureUnit = reflectionTextureUnit;
+    }
+    if (m_LocMirrorIntensity >= 0 && m_CachedMirrorIntensity != intensity)
+    {
         glUniform1f(m_LocMirrorIntensity, intensity);
-    if (m_LocMirrorBlur >= 0)
+        m_CachedMirrorIntensity = intensity;
+    }
+    if (m_LocMirrorBlur >= 0 && m_CachedMirrorBlur != blur)
+    {
         glUniform1f(m_LocMirrorBlur, blur);
+        m_CachedMirrorBlur = blur;
+    }
 }
 
 void Shader::SetMirrorMode(int mode)
 {
-    if (m_LocMirrorMode >= 0)
+    if (m_LocMirrorMode >= 0 && m_CachedMirrorMode != mode)
+    {
         glUniform1i(m_LocMirrorMode, mode);
+        m_CachedMirrorMode = mode;
+    }
 }
 
 void Shader::SetMirrorViewProjection(const glm::mat4& viewProjection)
 {
-    if (m_LocMirrorViewProjection >= 0)
+    if (m_LocMirrorViewProjection >= 0 &&
+        std::memcmp(&m_CachedMirrorViewProj, &viewProjection, sizeof(glm::mat4)) != 0)
+    {
         glUniformMatrix4fv(m_LocMirrorViewProjection, 1, GL_FALSE, &viewProjection[0][0]);
+        m_CachedMirrorViewProj = viewProjection;
+    }
 }
 
 void Shader::SetReflectionClipPlane(bool enabled, const glm::vec4& plane)
 {
-    if (m_LocReflectionClipEnabled >= 0)
+    if (m_LocReflectionClipEnabled >= 0 && m_CachedReflectionClipEnabled != enabled)
+    {
         glUniform1i(m_LocReflectionClipEnabled, enabled ? 1 : 0);
-    if (m_LocReflectionClipPlane >= 0)
+        m_CachedReflectionClipEnabled = enabled;
+    }
+    if (m_LocReflectionClipPlane >= 0 && std::memcmp(&m_CachedReflectionClipPlane, &plane, sizeof(glm::vec4)) != 0)
+    {
         glUniform4fv(m_LocReflectionClipPlane, 1, &plane[0]);
+        m_CachedReflectionClipPlane = plane;
+    }
 }
 
 void Shader::SetReflectionDoubleSided(bool enabled)
 {
-    if (m_LocReflectionDoubleSided >= 0)
+    if (m_LocReflectionDoubleSided >= 0 && m_CachedReflectionDoubleSided != enabled)
+    {
         glUniform1i(m_LocReflectionDoubleSided, enabled ? 1 : 0);
+        m_CachedReflectionDoubleSided = enabled;
+    }
 }
 
 void Shader::SetPointLightCount(int count)
 {
-    if (m_LocPointLightCount >= 0)
-        glUniform1i(m_LocPointLightCount, std::clamp(count, 0, MAX_POINT_LIGHTS));
+    const int clamped = std::clamp(count, 0, MAX_POINT_LIGHTS);
+    if (m_LocPointLightCount >= 0 && m_CachedPointLightCount != clamped)
+    {
+        glUniform1i(m_LocPointLightCount, clamped);
+        m_CachedPointLightCount = clamped;
+    }
 }
 
 void Shader::SetPointLight(int index, float px, float py, float pz,
@@ -2005,24 +2452,78 @@ void Shader::SetPointLight(int index, float px, float py, float pz,
                             bool distanceSoftening)
 {
     if (index < 0 || index >= MAX_POINT_LIGHTS) return;
+
+    const float clampedSourceRadius = std::max(0.025f, sourceRadius);
+    const float clampedSoftness = std::clamp(shadowSoftness, 0.0f, 1.0f);
+    const float clampedStrength = std::clamp(shadowStrength, 0.0f, 1.0f);
+    const int distanceSofteningFlag = distanceSoftening ? 1 : 0;
+    const int indirectFlag = indirectContribution ? 1 : 0;
+
     const auto& locs = m_LocPointLights[index];
-    if (locs.pos       >= 0) glUniform3f(locs.pos,       px, py, pz);
-    if (locs.color     >= 0) glUniform3f(locs.color,     cr, cg, cb);
-    if (locs.intensity >= 0) glUniform1f(locs.intensity,  intensity);
-    if (locs.radius    >= 0) glUniform1f(locs.radius,     radius);
-    if (locs.sourceRadius >= 0) glUniform1f(locs.sourceRadius, std::max(0.025f, sourceRadius));
-    if (locs.shadowSoftness >= 0) glUniform1f(locs.shadowSoftness, std::clamp(shadowSoftness, 0.0f, 1.0f));
-    if (locs.shadowStrength >= 0) glUniform1f(locs.shadowStrength, std::clamp(shadowStrength, 0.0f, 1.0f));
-    if (locs.distanceSoftening >= 0) glUniform1i(locs.distanceSoftening, distanceSoftening ? 1 : 0);
-    if (locs.indirectContribution >= 0)
-        glUniform1i(locs.indirectContribution, indirectContribution ? 1 : 0);
-    if (locs.shadowIndex >= 0) glUniform1i(locs.shadowIndex, shadowIndex);
+    PointLightUniformCache& cache = m_CachedPointLightUniforms[index];
+    const bool fresh = !cache.valid;
+
+    if (fresh || cache.position.x != px || cache.position.y != py || cache.position.z != pz)
+    {
+        if (locs.pos >= 0) glUniform3f(locs.pos, px, py, pz);
+        cache.position = glm::vec3(px, py, pz);
+    }
+    if (fresh || cache.color.r != cr || cache.color.g != cg || cache.color.b != cb)
+    {
+        if (locs.color >= 0) glUniform3f(locs.color, cr, cg, cb);
+        cache.color = glm::vec3(cr, cg, cb);
+    }
+    if (fresh || cache.intensity != intensity)
+    {
+        if (locs.intensity >= 0) glUniform1f(locs.intensity, intensity);
+        cache.intensity = intensity;
+    }
+    if (fresh || cache.radius != radius)
+    {
+        if (locs.radius >= 0) glUniform1f(locs.radius, radius);
+        cache.radius = radius;
+    }
+    if (fresh || cache.sourceRadius != clampedSourceRadius)
+    {
+        if (locs.sourceRadius >= 0) glUniform1f(locs.sourceRadius, clampedSourceRadius);
+        cache.sourceRadius = clampedSourceRadius;
+    }
+    if (fresh || cache.shadowSoftness != clampedSoftness)
+    {
+        if (locs.shadowSoftness >= 0) glUniform1f(locs.shadowSoftness, clampedSoftness);
+        cache.shadowSoftness = clampedSoftness;
+    }
+    if (fresh || cache.shadowStrength != clampedStrength)
+    {
+        if (locs.shadowStrength >= 0) glUniform1f(locs.shadowStrength, clampedStrength);
+        cache.shadowStrength = clampedStrength;
+    }
+    if (fresh || cache.distanceSoftening != distanceSofteningFlag)
+    {
+        if (locs.distanceSoftening >= 0) glUniform1i(locs.distanceSoftening, distanceSofteningFlag);
+        cache.distanceSoftening = distanceSofteningFlag;
+    }
+    if (fresh || cache.indirectContribution != indirectFlag)
+    {
+        if (locs.indirectContribution >= 0) glUniform1i(locs.indirectContribution, indirectFlag);
+        cache.indirectContribution = indirectFlag;
+    }
+    if (fresh || cache.shadowIndex != shadowIndex)
+    {
+        if (locs.shadowIndex >= 0) glUniform1i(locs.shadowIndex, shadowIndex);
+        cache.shadowIndex = shadowIndex;
+    }
+    cache.valid = true;
 }
 
 void Shader::SetSpotLightCount(int count)
 {
-    if (m_LocSpotLightCount >= 0)
-        glUniform1i(m_LocSpotLightCount, std::clamp(count, 0, MAX_SPOT_LIGHTS));
+    const int clamped = std::clamp(count, 0, MAX_SPOT_LIGHTS);
+    if (m_LocSpotLightCount >= 0 && m_CachedSpotLightCount != clamped)
+    {
+        glUniform1i(m_LocSpotLightCount, clamped);
+        m_CachedSpotLightCount = clamped;
+    }
 }
 
 void Shader::SetSpotLight(int index,
@@ -2043,21 +2544,82 @@ void Shader::SetSpotLight(int index,
     // Check if shader is properly initialized
     if (m_ProgramID == 0) return;
 
+    const float clampedSourceRadius = std::max(0.025f, sourceRadius);
+    const float clampedSoftness = std::clamp(shadowSoftness, 0.0f, 1.0f);
+    const float clampedStrength = std::clamp(shadowStrength, 0.0f, 1.0f);
+    const int distanceSofteningFlag = distanceSoftening ? 1 : 0;
+    const int indirectFlag = indirectContribution ? 1 : 0;
+
     const auto& locs = m_LocSpotLights[index];
-    if (locs.pos       >= 0) glUniform3f(locs.pos,       px, py, pz);
-    if (locs.dir       >= 0) glUniform3f(locs.dir,       dx, dy, dz);
-    if (locs.color     >= 0) glUniform3f(locs.color,     cr, cg, cb);
-    if (locs.intensity >= 0) glUniform1f(locs.intensity,  intensity);
-    if (locs.range     >= 0) glUniform1f(locs.range,      range);
-    if (locs.innerCos  >= 0) glUniform1f(locs.innerCos,   innerCos);
-    if (locs.outerCos  >= 0) glUniform1f(locs.outerCos,   outerCos);
-    if (locs.sourceRadius >= 0) glUniform1f(locs.sourceRadius, std::max(0.025f, sourceRadius));
-    if (locs.shadowSoftness >= 0) glUniform1f(locs.shadowSoftness, std::clamp(shadowSoftness, 0.0f, 1.0f));
-    if (locs.shadowStrength >= 0) glUniform1f(locs.shadowStrength, std::clamp(shadowStrength, 0.0f, 1.0f));
-    if (locs.distanceSoftening >= 0) glUniform1i(locs.distanceSoftening, distanceSoftening ? 1 : 0);
-    if (locs.indirectContribution >= 0)
-        glUniform1i(locs.indirectContribution, indirectContribution ? 1 : 0);
-    if (locs.shadowIndex >= 0) glUniform1i(locs.shadowIndex, shadowIndex);
+    SpotLightUniformCache& cache = m_CachedSpotLightUniforms[index];
+    const bool fresh = !cache.valid;
+
+    if (fresh || cache.position.x != px || cache.position.y != py || cache.position.z != pz)
+    {
+        if (locs.pos >= 0) glUniform3f(locs.pos, px, py, pz);
+        cache.position = glm::vec3(px, py, pz);
+    }
+    if (fresh || cache.direction.x != dx || cache.direction.y != dy || cache.direction.z != dz)
+    {
+        if (locs.dir >= 0) glUniform3f(locs.dir, dx, dy, dz);
+        cache.direction = glm::vec3(dx, dy, dz);
+    }
+    if (fresh || cache.color.r != cr || cache.color.g != cg || cache.color.b != cb)
+    {
+        if (locs.color >= 0) glUniform3f(locs.color, cr, cg, cb);
+        cache.color = glm::vec3(cr, cg, cb);
+    }
+    if (fresh || cache.intensity != intensity)
+    {
+        if (locs.intensity >= 0) glUniform1f(locs.intensity, intensity);
+        cache.intensity = intensity;
+    }
+    if (fresh || cache.range != range)
+    {
+        if (locs.range >= 0) glUniform1f(locs.range, range);
+        cache.range = range;
+    }
+    if (fresh || cache.innerCos != innerCos)
+    {
+        if (locs.innerCos >= 0) glUniform1f(locs.innerCos, innerCos);
+        cache.innerCos = innerCos;
+    }
+    if (fresh || cache.outerCos != outerCos)
+    {
+        if (locs.outerCos >= 0) glUniform1f(locs.outerCos, outerCos);
+        cache.outerCos = outerCos;
+    }
+    if (fresh || cache.sourceRadius != clampedSourceRadius)
+    {
+        if (locs.sourceRadius >= 0) glUniform1f(locs.sourceRadius, clampedSourceRadius);
+        cache.sourceRadius = clampedSourceRadius;
+    }
+    if (fresh || cache.shadowSoftness != clampedSoftness)
+    {
+        if (locs.shadowSoftness >= 0) glUniform1f(locs.shadowSoftness, clampedSoftness);
+        cache.shadowSoftness = clampedSoftness;
+    }
+    if (fresh || cache.shadowStrength != clampedStrength)
+    {
+        if (locs.shadowStrength >= 0) glUniform1f(locs.shadowStrength, clampedStrength);
+        cache.shadowStrength = clampedStrength;
+    }
+    if (fresh || cache.distanceSoftening != distanceSofteningFlag)
+    {
+        if (locs.distanceSoftening >= 0) glUniform1i(locs.distanceSoftening, distanceSofteningFlag);
+        cache.distanceSoftening = distanceSofteningFlag;
+    }
+    if (fresh || cache.indirectContribution != indirectFlag)
+    {
+        if (locs.indirectContribution >= 0) glUniform1i(locs.indirectContribution, indirectFlag);
+        cache.indirectContribution = indirectFlag;
+    }
+    if (fresh || cache.shadowIndex != shadowIndex)
+    {
+        if (locs.shadowIndex >= 0) glUniform1i(locs.shadowIndex, shadowIndex);
+        cache.shadowIndex = shadowIndex;
+    }
+    cache.valid = true;
 }
 
 void Shader::SetPointShadowMap(int index, int textureUnit)

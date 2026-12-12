@@ -347,7 +347,7 @@ Texture::~Texture()
 
 void Texture::CreateFallbackTexture()
 {
-    // Cria textura de fallback: padrão xadrez magenta/cinza
+    // Cria textura de fallback: padr?o xadrez magenta/cinza
     const int size = 64;
     unsigned char fallbackData[size * size * 4];
 

@@ -4,7 +4,7 @@
 //
 // Ativado automaticamente quando a cena contém uma entidade "PlayerCar"
 // (carros "AI_Car_*" opcionais viram tráfego de IA). Durante o Play o jogo
-// assume o controle do veículo do jogador, das IA, da câmera de perseguição
+// assume o controle do ve?culo do jogador, das IA, da c?mera de persegui??o
 // e desenha o HUD de corrida.
 // ---------------------------------------------------------------------------
 

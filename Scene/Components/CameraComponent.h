@@ -1,6 +1,6 @@
 #pragma once
 
-// Câmera de cena, independente da câmera usada para navegar no editor.
+// C?mera de cena, independente da c?mera usada para navegar no editor.
 // O preview no Inspector usa o Transform da entidade e estes parâmetros.
 struct CameraComponent
 {

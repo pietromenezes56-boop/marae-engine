@@ -19,18 +19,18 @@ enum class ComponentType : int
 struct NativeAPI
 {
     // Logging
-    void (*Log)(int level, const wchar_t* msg) = nullptr;
+    void (*Log)(int level, const char16_t* msg) = nullptr;
 
     // Entity Queries
     int (*EntityCount)() = nullptr;
     uint64_t (*EntityGetID)(uint64_t entityIndex) = nullptr;
-    const wchar_t* (*EntityGetName)(uint64_t entityId) = nullptr;
-    void (*EntitySetName)(uint64_t entityId, const wchar_t* name) = nullptr;
+    const char16_t* (*EntityGetName)(uint64_t entityId) = nullptr;
+    void (*EntitySetName)(uint64_t entityId, const char16_t* name) = nullptr;
     void (*EntityApplyImpulse)(uint64_t entityId, float x, float y, float z) = nullptr;
     bool (*EntityGetActive)(uint64_t entityId) = nullptr;
     void (*EntitySetActive)(uint64_t entityId, bool active) = nullptr;
-    const wchar_t* (*EntityGetTag)(uint64_t entityId) = nullptr;
-    void (*EntitySetTag)(uint64_t entityId, const wchar_t* tag) = nullptr;
+    const char16_t* (*EntityGetTag)(uint64_t entityId) = nullptr;
+    void (*EntitySetTag)(uint64_t entityId, const char16_t* tag) = nullptr;
     int (*EntityGetLayer)(uint64_t entityId) = nullptr;
     void (*EntitySetLayer)(uint64_t entityId, int layer) = nullptr;
     uint64_t (*EntityGetTransform)(uint64_t entityId) = nullptr;
@@ -57,16 +57,17 @@ struct NativeAPI
     uint64_t (*TransformGetParent)(uint64_t transformHandle) = nullptr;
 
     // Entity Find / Destroy / Instantiate
-    uint64_t (*EntityFindByName)(const wchar_t* name) = nullptr;
-    uint64_t (*EntityFindByTag)(const wchar_t* tag) = nullptr;
+    uint64_t (*EntityFindByName)(const char16_t* name) = nullptr;
+    uint64_t (*EntityFindByTag)(const char16_t* tag) = nullptr;
     uint64_t (*EntityFindById)(uint64_t id) = nullptr;
-    void* (*EntityFindAllByTag)(const wchar_t* tag, int* outCount) = nullptr;
+    void* (*EntityFindAllByTag)(const char16_t* tag, int* outCount) = nullptr;
     void (*EntityDestroy)(uint64_t entityId) = nullptr;
     void (*EntityDestroyHierarchy)(uint64_t entityId) = nullptr;
     uint64_t (*EntityInstantiate)(uint64_t sourceEntityId) = nullptr;
 
     // UI 2D
     bool (*EntityHasUI)(uint64_t entityId) = nullptr;
+    uint64_t (*UICreate)(const char16_t* name, int type, uint64_t parentEntityId) = nullptr;
     int (*UIGetType)(uint64_t entityId) = nullptr;
     bool (*UIGetEnabled)(uint64_t entityId) = nullptr;
     void (*UISetEnabled)(uint64_t entityId, bool enabled) = nullptr;
@@ -81,14 +82,14 @@ struct NativeAPI
     bool (*InputGetMouseButtonDown)(int button) = nullptr;
     bool (*InputGetMouseButtonUp)(int button) = nullptr;
     void (*InputGetMousePos)(float* ox, float* oy, float* oz) = nullptr;
-    float (*InputGetAxis)(const wchar_t* axisName) = nullptr;
-    bool (*InputGetAction)(const wchar_t* actionName) = nullptr;
-    bool (*InputGetActionDown)(const wchar_t* actionName) = nullptr;
-    bool (*InputGetActionUp)(const wchar_t* actionName) = nullptr;
-    void (*InputBindKey)(const wchar_t* actionName, int keyCode, float scale) = nullptr;
-    void (*InputBindMouseButton)(const wchar_t* actionName, int button, float scale) = nullptr;
-    void (*InputClearBindings)(const wchar_t* actionName) = nullptr;
-    void (*InputSetDeadZone)(const wchar_t* axisName, float deadZone) = nullptr;
+    float (*InputGetAxis)(const char16_t* axisName) = nullptr;
+    bool (*InputGetAction)(const char16_t* actionName) = nullptr;
+    bool (*InputGetActionDown)(const char16_t* actionName) = nullptr;
+    bool (*InputGetActionUp)(const char16_t* actionName) = nullptr;
+    void (*InputBindKey)(const char16_t* actionName, int keyCode, float scale) = nullptr;
+    void (*InputBindMouseButton)(const char16_t* actionName, int button, float scale) = nullptr;
+    void (*InputClearBindings)(const char16_t* actionName) = nullptr;
+    void (*InputSetDeadZone)(const char16_t* axisName, float deadZone) = nullptr;
 
     // Time
     float (*TimeGetDelta)() = nullptr;
@@ -103,8 +104,8 @@ struct NativeAPI
     uint64_t (*EntityGetComponent)(uint64_t entityId, int componentType) = nullptr;
 
     // Mesh Component
-    const wchar_t* (*ComponentMeshGetName)(uint64_t entityId) = nullptr;
-    void (*ComponentMeshSetName)(uint64_t entityId, const wchar_t* name) = nullptr;
+    const char16_t* (*ComponentMeshGetName)(uint64_t entityId) = nullptr;
+    void (*ComponentMeshSetName)(uint64_t entityId, const char16_t* name) = nullptr;
     bool (*ComponentMeshGetVisible)(uint64_t entityId) = nullptr;
     void (*ComponentMeshSetVisible)(uint64_t entityId, bool visible) = nullptr;
     void (*ComponentMeshGetColor)(uint64_t entityId, float* r, float* g, float* b, float* a) = nullptr;
@@ -120,7 +121,7 @@ struct NativeAPI
     void (*ComponentAudioSetLoop)(uint64_t entityId, bool loop) = nullptr;
     float (*ComponentAudioGetPitch)(uint64_t entityId) = nullptr;
     void (*ComponentAudioSetPitch)(uint64_t entityId, float pitch) = nullptr;
-    bool (*AudioPlayBySourceID)(const wchar_t* sourceID) = nullptr;
+    bool (*AudioPlayBySourceID)(const char16_t* sourceID) = nullptr;
 
     // Light Component
     int (*ComponentLightGetType)(uint64_t entityId) = nullptr;
@@ -145,9 +146,9 @@ struct NativeAPI
     // Script Component
     bool (*ComponentScriptGetEnabled)(uint64_t entityId) = nullptr;
     void (*ComponentScriptSetEnabled)(uint64_t entityId, bool enabled) = nullptr;
-    const wchar_t* (*ComponentScriptGetTypeName)(uint64_t entityId) = nullptr;
-    const wchar_t* (*ComponentScriptGetFieldsJson)(uint64_t entityId) = nullptr;
-    void (*ComponentScriptSetFieldsJson)(uint64_t entityId, const wchar_t* json) = nullptr;
+    const char16_t* (*ComponentScriptGetTypeName)(uint64_t entityId) = nullptr;
+    const char16_t* (*ComponentScriptGetFieldsJson)(uint64_t entityId) = nullptr;
+    void (*ComponentScriptSetFieldsJson)(uint64_t entityId, const char16_t* json) = nullptr;
 
     // Extensible component property bridge. Property IDs are declared in the
     // managed SDK; keeping this generic avoids ABI churn for each new property.
@@ -161,30 +162,37 @@ struct NativeAPI
                                 float* x, float* y, float* z, float* w) = nullptr;
     void (*ComponentSetVector4)(uint64_t entityId, int componentType, int property,
                                 float x, float y, float z, float w) = nullptr;
-    const wchar_t* (*ComponentGetString)(uint64_t entityId, int componentType, int property) = nullptr;
+    const char16_t* (*ComponentGetString)(uint64_t entityId, int componentType, int property) = nullptr;
     void (*ComponentSetString)(uint64_t entityId, int componentType, int property,
-                               const wchar_t* value) = nullptr;
+                               const char16_t* value) = nullptr;
     void (*ComponentInvoke)(uint64_t entityId, int componentType, int action) = nullptr;
 
     // NavMesh: retorna pontos no formato "x,y,z;x,y,z" em memória thread-local.
-    const wchar_t* (*NavigationFindPath)(float sx, float sy, float sz,
+    const char16_t* (*NavigationFindPath)(float sx, float sy, float sz,
                                          float dx, float dy, float dz) = nullptr;
-    void (*AnimationSetBool)(uint64_t entityId, const wchar_t* parameter, bool value) = nullptr;
+    void (*AnimationSetBool)(uint64_t entityId, const char16_t* parameter, bool value) = nullptr;
     // Mantidos no fim para preservar o ABI dos scripts existentes.
-    bool (*ScriptDebugShouldBreak)(uint64_t entityId, const wchar_t* typeName,
-                                   const wchar_t* methodName) = nullptr;
-    void (*ScriptDebugReportException)(uint64_t entityId, const wchar_t* typeName,
-                                       const wchar_t* methodName, const wchar_t* message,
-                                       const wchar_t* stackTrace,
-                                       const wchar_t* variablesJson) = nullptr;
-    void (*ScriptDebugReportBreakpoint)(uint64_t entityId, const wchar_t* typeName,
-                                       const wchar_t* methodName,
-                                       const wchar_t* variablesJson) = nullptr;
+    bool (*ScriptDebugShouldBreak)(uint64_t entityId, const char16_t* typeName,
+                                   const char16_t* methodName) = nullptr;
+    void (*ScriptDebugReportException)(uint64_t entityId, const char16_t* typeName,
+                                       const char16_t* methodName, const char16_t* message,
+                                       const char16_t* stackTrace,
+                                       const char16_t* variablesJson) = nullptr;
+    void (*ScriptDebugReportBreakpoint)(uint64_t entityId, const char16_t* typeName,
+                                       const char16_t* methodName,
+                                       const char16_t* variablesJson) = nullptr;
+    // Raycast de collider físico. Appended to preserve offsets of API 1.0 fields.
+    bool (*PhysicsRaycast)(float ox, float oy, float oz, float dx, float dy, float dz,
+                           float maxDistance, uint32_t layerMask, bool includeTriggers,
+                           uint64_t* outEntityId, bool* outIsTrigger,
+                           float* outPX, float* outPY, float* outPZ,
+                           float* outNX, float* outNY, float* outNZ,
+                           float* outDistance) = nullptr;
 };
 
 struct ManagedAPI
 {
-    uint64_t (*CreateScriptInstance)(uint64_t entityId, const wchar_t* assemblyQualifiedTypeName) = nullptr;
+    uint64_t (*CreateScriptInstance)(uint64_t entityId, const char16_t* assemblyQualifiedTypeName) = nullptr;
     void (*DestroyScriptInstance)(uint64_t instanceHandle) = nullptr;
     int (*CallOnStart)(uint64_t instanceHandle) = nullptr;
     int (*CallOnUpdate)(uint64_t instanceHandle, float deltaTime) = nullptr;
@@ -192,10 +200,10 @@ struct ManagedAPI
     int (*CallOnEnable)(uint64_t instanceHandle) = nullptr;
     int (*CallOnDisable)(uint64_t instanceHandle) = nullptr;
     int (*CallOnDestroy)(uint64_t instanceHandle) = nullptr;
-    const wchar_t* (*GetPublicFieldsJson)(uint64_t instanceHandle) = nullptr;
-    int (*SetFieldJson)(uint64_t instanceHandle, const wchar_t* fieldName, const wchar_t* jsonValue) = nullptr;
-    int (*ReloadScripts)(const wchar_t* scriptsFolder, const wchar_t* outputFolder) = nullptr;
-    int (*CompileScriptsFolder)(const wchar_t* scriptsFolder, const wchar_t* outputFolder, void** errors, int* errorCount) = nullptr;
+    const char16_t* (*GetPublicFieldsJson)(uint64_t instanceHandle) = nullptr;
+    int (*SetFieldJson)(uint64_t instanceHandle, const char16_t* fieldName, const char16_t* jsonValue) = nullptr;
+    int (*ReloadScripts)(const char16_t* scriptsFolder, const char16_t* outputFolder) = nullptr;
+    int (*CompileScriptsFolder)(const char16_t* scriptsFolder, const char16_t* outputFolder, void** errors, int* errorCount) = nullptr;
     int (*SafeInvokeOnCollisionEnter)(uint64_t instanceHandle, uint64_t otherEntity, float cx, float cy, float cz, float nx, float ny, float nz, float impulse) = nullptr;
     int (*SafeInvokeOnCollisionStay)(uint64_t instanceHandle, uint64_t otherEntity, float cx, float cy, float cz, float nx, float ny, float nz, float impulse) = nullptr;
     int (*SafeInvokeOnCollisionExit)(uint64_t instanceHandle, uint64_t otherEntity, float cx, float cy, float cz, float nx, float ny, float nz, float impulse) = nullptr;
@@ -205,7 +213,7 @@ struct ManagedAPI
     // Eventos de UI 2D (a entidade é o elemento de UI que disparou o evento).
     int (*SafeInvokeOnUIClicked)(uint64_t instanceHandle, uint64_t entityId) = nullptr;
     int (*SafeInvokeOnUIValueChanged)(uint64_t instanceHandle, uint64_t entityId, float value) = nullptr;
-    int (*SafeInvokeOnUITextChanged)(uint64_t instanceHandle, uint64_t entityId, const wchar_t* text) = nullptr;
+    int (*SafeInvokeOnUITextChanged)(uint64_t instanceHandle, uint64_t entityId, const char16_t* text) = nullptr;
     void (*FreeManagedBuffer)(void* buffer) = nullptr;
     // Diagnóstico do profiler: contadores do GC gerenciado. Mantido no fim
     // para preservar o ABI das entradas existentes.

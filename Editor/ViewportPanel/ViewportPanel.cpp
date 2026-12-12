@@ -41,6 +41,7 @@
 #include "../../Engine/UI/UITextMarkup.h"
 #include "../../Engine/UI/UIFontLibrary.h"
 #include "../../Engine/Scripting/ScriptDebugger.h"
+#include "../../Engine/Scripting/ScriptingRuntime.h"
 #include "../UI/EditorIcons.h"
 
 namespace
@@ -185,8 +186,9 @@ namespace
         if (ImGui::Begin(UI("Profiler da Cena##SceneProfiler"), &s_ShowSceneProfiler, flags))
         {
             ImGui::Text("PROCESSO DA ENGINE");
-            ImGui::Text("CPU: %.1f%%  |  RAM: %.1f MB (working set)",
-                PerformanceMonitor::GetCPUUsage(), PerformanceMonitor::GetWorkingSetMB());
+            ImGui::TextWrapped("CPU: %.1f%%  |  RAM: %.1f MB working set  |  %.1f MB private",
+                PerformanceMonitor::GetCPUUsage(), PerformanceMonitor::GetWorkingSetMB(),
+                PerformanceMonitor::GetPrivateUsageMB());
             ImGui::Text("FPS: %.0f  |  Frame: %.2f ms",
                 PerformanceMonitor::GetFPS(), PerformanceMonitor::GetAverageFrameTimeMs());
             ImGui::Text("VRAM estimada (texturas + meshes): %.1f MB",
@@ -2507,6 +2509,76 @@ namespace
                 if (projectWorld(worldPoint(glm::vec3(0.0f)), labelPosition))
                     drawList->AddText(labelPosition, IM_COL32(55, 210, 255, 245), "TRIGGER");
             }
+
+            if (isSelected)
+            {
+                ImVec2 labelPosition{};
+                if (projectWorld(worldPoint(glm::vec3(0.0f)), labelPosition))
+                {
+                    char filterLabel[80]{};
+                    std::snprintf(filterLabel, sizeof(filterLabel), "LAYER %d  |  MASK %08X",
+                        std::clamp(entity.PhysicsLayer, 0, 31),
+                        static_cast<unsigned int>(entity.PhysicsCollisionMask));
+                    drawList->AddText(ImVec2(labelPosition.x + 5.0f, labelPosition.y + 15.0f),
+                        IM_COL32(235, 235, 245, 235), filterLabel);
+                }
+            }
+        }
+    }
+
+    static void DrawPhysicsContactsOverlay(
+        const Application& app,
+        const glm::mat4& view,
+        const glm::mat4& projection,
+        const ImVec2& imageMin,
+        const ImVec2& imageMax,
+        ImDrawList* drawList)
+    {
+        const glm::mat4 identity(1.0f);
+        const ImU32 contactColor = IM_COL32(255, 190, 35, 245);
+        const ImU32 triggerColor = IM_COL32(55, 210, 255, 245);
+        for (const auto& [pair, contact] : app.GetPhysicsContactDebugInfo())
+        {
+            (void)pair;
+            const glm::vec3 point(contact.PointX, contact.PointY, contact.PointZ);
+            const glm::vec3 normal(contact.NormalX, contact.NormalY, contact.NormalZ);
+            ImVec2 pointScreen{};
+            ImVec2 normalScreen{};
+            if (!ProjectPoint(view, projection, identity, point, imageMin, imageMax, pointScreen) ||
+                !ProjectPoint(view, projection, identity, point + normal * 0.35f,
+                    imageMin, imageMax, normalScreen))
+                continue;
+
+            const ImU32 color = contact.IsTrigger ? triggerColor : contactColor;
+            drawList->AddCircleFilled(pointScreen, 5.0f, color, 12);
+            drawList->AddCircle(pointScreen, 7.0f, IM_COL32(20, 20, 24, 240), 12, 1.5f);
+            drawList->AddLine(pointScreen, normalScreen, color, 2.0f);
+            const char* label = contact.IsTrigger ? "TRIGGER CONTACT" : "CONTACT";
+            drawList->AddText(ImVec2(pointScreen.x + 8.0f, pointScreen.y - 8.0f), color, label);
+        }
+    }
+
+    static void DrawPhysicsRaycastsOverlay(
+        const glm::mat4& view,
+        const glm::mat4& projection,
+        const ImVec2& imageMin,
+        const ImVec2& imageMax,
+        ImDrawList* drawList)
+    {
+        const glm::mat4 identity(1.0f);
+        for (const auto& ray : ScriptingRuntime::Instance().GetPhysicsRaycastsThisFrame())
+        {
+            ImVec2 start{}, end{};
+            const glm::vec3 worldStart(ray.StartX, ray.StartY, ray.StartZ);
+            const glm::vec3 worldEnd(ray.EndX, ray.EndY, ray.EndZ);
+            if (!ProjectPoint(view, projection, identity, worldStart, imageMin, imageMax, start) ||
+                !ProjectPoint(view, projection, identity, worldEnd, imageMin, imageMax, end))
+                continue;
+            const ImU32 color = ray.Hit ? IM_COL32(70, 235, 120, 235) : IM_COL32(245, 85, 85, 220);
+            drawList->AddLine(start, end, color, 2.0f);
+            drawList->AddCircleFilled(end, 4.0f, color, 10);
+            drawList->AddText(ImVec2(end.x + 6.0f, end.y - 7.0f), color,
+                ray.Hit ? "RAY HIT" : "RAY MISS");
         }
     }
 
@@ -3195,6 +3267,18 @@ void ViewportPanel::Draw(Application& app)
         {
             DrawColliderOverlay(
                 entities, selectedIndex, app.Is2DWorldMode(),
+                view, projection, imageMin, imageMax,
+                ImGui::GetWindowDrawList());
+        }
+
+        constexpr bool showPhysicsPlayDebugOverlays = false;
+        if (showPhysicsPlayDebugOverlays &&
+            app.GetEditorState() == Application::EditorState::Play && !modeling)
+        {
+            DrawPhysicsContactsOverlay(
+                app, view, projection, imageMin, imageMax,
+                ImGui::GetWindowDrawList());
+            DrawPhysicsRaycastsOverlay(
                 view, projection, imageMin, imageMax,
                 ImGui::GetWindowDrawList());
         }
@@ -5573,6 +5657,51 @@ void ViewportPanel::Draw(Application& app)
         if (!scriptSnapshot.StackTrace.empty())
             ImGui::TextWrapped(UI("Stack: %s"), scriptSnapshot.StackTrace.c_str());
         ImGui::TextWrapped(UI("Variáveis: %s"), scriptSnapshot.VariablesJson.c_str());
+        ImGui::TreePop();
+    }
+
+    const NavigationSystem& navigation = ScriptingRuntime::Instance().GetNavigationSystem();
+    if (ImGui::TreeNode(UI("Diagnóstico de navegação")))
+    {
+        ImGui::Text(UI("NavMesh: %s | grade %d x %d | células caminháveis %zu"),
+            navigation.IsBaked() ? UI("pronto") : UI("não preparado"),
+            navigation.GetGridWidth(), navigation.GetGridHeight(),
+            navigation.GetWalkableCellCount());
+        ImGui::Text(UI("Tamanho da célula: %.2f m"), navigation.GetCellSize());
+        if (!navigation.GetLastError().empty())
+            ImGui::TextWrapped(UI("Último erro do bake: %s"), navigation.GetLastError().c_str());
+
+        const NavigationQueryStats& query = navigation.GetLastQueryStats();
+        const char* queryStatus = "Nenhuma consulta nesta execução";
+        switch (query.Result)
+        {
+            case NavigationQueryStats::Status::NotRun:
+                break;
+            case NavigationQueryStats::Status::NavMeshNotBaked:
+                queryStatus = "NavMesh não preparada";
+                break;
+            case NavigationQueryStats::Status::StartHasNoWalkableCell:
+                queryStatus = "Origem sem célula caminhável";
+                break;
+            case NavigationQueryStats::Status::DestinationHasNoWalkableCell:
+                queryStatus = "Destino sem célula caminhável";
+                break;
+            case NavigationQueryStats::Status::NoPath:
+                queryStatus = "Nenhum caminho encontrado";
+                break;
+            case NavigationQueryStats::Status::Found:
+                queryStatus = "Caminho encontrado";
+                break;
+        }
+        ImGui::Text(UI("Última consulta: %s | %.3f ms | %u nós expandidos"),
+            UI(queryStatus), query.QueryTimeMs, query.ExpandedNodes);
+        if (query.Result == NavigationQueryStats::Status::Found)
+            ImGui::Text(UI("Pontos: %zu | comprimento: %.2f m"),
+                query.PathPointCount, query.PathLength);
+        if (query.Result == NavigationQueryStats::Status::Found ||
+            query.Result == NavigationQueryStats::Status::NoPath)
+            ImGui::Text(UI("Ajuste ao NavMesh — origem: %.2f m | destino: %.2f m"),
+                query.StartSnapDistance, query.DestinationSnapDistance);
         ImGui::TreePop();
     }
 

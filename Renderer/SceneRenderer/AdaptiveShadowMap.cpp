@@ -22,9 +22,9 @@ void AdaptiveShadowMap::Initialize(uint32_t maxCascades)
 {
     m_CascadeCount = std::min(maxCascades, MAX_CASCADES);
 
-    // Configuração inicial com resoluções progressivas
-    // Cascade 0 (perto): alta resolução
-    // Cascade 3 (longe): baixa resolução
+    // Configura??o inicial com resolu??es progressivas
+    // Cascade 0 (perto): alta resolu??o
+    // Cascade 3 (longe): baixa resolu??o
     for (uint32_t i = 0; i < m_CascadeCount; ++i)
     {
         m_Cascades[i].nearPlane = 0.0f;
@@ -33,7 +33,7 @@ void AdaptiveShadowMap::Initialize(uint32_t maxCascades)
         m_Cascades[i].maxResolution = 3072;
         m_Cascades[i].priority = 1.0f - (static_cast<float>(i) / m_CascadeCount) * 0.5f;
 
-        // Resolução inicial baseada em prioridade
+        // Resolu??o inicial baseada em prioridade
         m_Cascades[i].resolution = static_cast<uint32_t>(
             m_Cascades[i].minResolution +
             (m_Cascades[i].maxResolution - m_Cascades[i].minResolution) * m_Cascades[i].priority
@@ -62,10 +62,10 @@ void AdaptiveShadowMap::Update(
         sum += fps;
     m_AverageFPS = sum / FPS_HISTORY_SIZE;
 
-    // Recalcula prioridades baseado em distância da câmera
+    // Recalcula prioridades baseado em dist?ncia da c?mera
     RecalculatePriorities(cameraNear, cameraFar);
 
-    // Ajusta resolução de cada cascade
+    // Ajusta resolu??o de cada cascade
     for (uint32_t i = 0; i < m_CascadeCount; ++i)
     {
         uint32_t newResolution = CalculateOptimalResolution(
@@ -90,7 +90,7 @@ void AdaptiveShadowMap::Update(
 
 void AdaptiveShadowMap::RecalculatePriorities(float cameraNear, float cameraFar)
 {
-    // Define distâncias das cascatas (exponencial)
+    // Define dist?ncias das cascatas (exponencial)
     float currentDist = cameraNear;
     float totalRange = cameraFar - cameraNear;
 
@@ -98,7 +98,7 @@ void AdaptiveShadowMap::RecalculatePriorities(float cameraNear, float cameraFar)
     {
         m_Cascades[i].nearPlane = currentDist;
 
-        // Distribuição exponencial: cascatas mais perto ocupam menos espaço
+        // Distribui??o exponencial: cascatas mais perto ocupam menos espa?o
         float cascadeRange = totalRange * std::pow(0.5f, static_cast<float>(i));
         currentDist += cascadeRange;
 
@@ -115,16 +115,16 @@ uint32_t AdaptiveShadowMap::CalculateOptimalResolution(
     float currentFPS,
     uint32_t activeLightCount)
 {
-    // Fator de performance: se FPS < target, reduz resolução
+    // Fator de performance: se FPS < target, reduz resolu??o
     float performanceFactor = std::clamp(currentFPS / m_TargetFPS, 0.5f, 1.5f);
 
-    // Fator de quantidade de luzes: mais luzes = menos resolução por cascade
+    // Fator de quantidade de luzes: mais luzes = menos resolu??o por cascade
     float lightFactor = std::clamp(1.0f / (1.0f + activeLightCount * 0.1f), 0.5f, 1.0f);
 
     // Combina fatores
     float combinedFactor = performanceFactor * lightFactor * config.priority;
 
-    // Calcula resolução alvo
+    // Calcula resolu??o alvo
     uint32_t targetResolution = static_cast<uint32_t>(
         config.minResolution +
         (config.maxResolution - config.minResolution) * combinedFactor

@@ -1,11 +1,12 @@
 #pragma once
 // ---------------------------------------------------------------------------
-// AudioReverbPreset — parâmetros de reverb/acústica para ambientes.
-// Compatível com os parâmetros do delay node do miniaudio e processamento DSP.
+// AudioReverbPreset - parâmetros de reverb/ac?stica para ambientes.
+// Compat?vel com os parâmetros do delay node do miniaudio e processamento DSP.
 // ---------------------------------------------------------------------------
 #include <string>
+#include <cstdint>
 
-enum class AudioReverbPresetID : uint8_t
+enum class AudioReverbPresetID : std::uint8_t
 {
     None        = 0,
     SmallRoom,
@@ -28,7 +29,7 @@ struct AudioReverbParams
     float Diffusion       = 0.7f;   // 0..1
     float WetLevel        = 0.3f;   // 0..1 — sinal com reverb
     float DryLevel        = 0.8f;   // 0..1 — sinal original
-    float Damping         = 0.5f;   // 0..1 — absorção de altas frequências
+    float Damping         = 0.5f;   // 0..1 - absor??o de altas frequ?ncias
     float PreDelayMs      = 20.f;   // ms — atraso das primeiras reflexões
     float EarlyReflections= 0.5f;   // 0..1 — nível das reflexões diretas
     float LPFCutoff       = 8000.f; // Hz — filtro passa-baixa no caminho wet

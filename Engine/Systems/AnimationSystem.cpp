@@ -45,7 +45,13 @@ namespace
         }
         const size_t jointCount = std::min<size_t>(asset->JointNodeIndices.size(), Shader::MAX_SKIN_JOINTS);
         const float cacheTime = animation.Clip && !animation.Clip->NodeTracks.empty() ? sampleTime : 0.0f;
-        if (animation.CachedSkinAsset == asset.get() && animation.CachedSkinClip == animation.Clip.get() &&
+        const bool isTransitionBlending = animation.TransitionBlending &&
+            animation.TransitionBlendDuration > 0.0f &&
+            animation.TransitionSourceNodeTranslations.size() == nodes.size() &&
+            animation.TransitionSourceNodeRotations.size() == nodes.size() &&
+            animation.TransitionSourceNodeScales.size() == nodes.size();
+        if (!isTransitionBlending &&
+            animation.CachedSkinAsset == asset.get() && animation.CachedSkinClip == animation.Clip.get() &&
             animation.CachedSkinSampleTime == cacheTime && animation.SkinMatrices.size() == jointCount)
             return;
 
@@ -83,6 +89,22 @@ namespace
                 if (!track.Scale.Keys.empty()) scales[i] = track.Scale.Evaluate(sampleTime);
             }
         }
+        if (isTransitionBlending)
+        {
+            const float rawAlpha = std::clamp(
+                animation.TransitionBlendElapsed / animation.TransitionBlendDuration, 0.0f, 1.0f);
+            const float blendAlpha = rawAlpha * rawAlpha * (3.0f - 2.0f * rawAlpha);
+            for (size_t i = 0; i < nodes.size(); ++i)
+            {
+                translations[i] = glm::mix(animation.TransitionSourceNodeTranslations[i], translations[i], blendAlpha);
+                glm::quat qSrc = animation.TransitionSourceNodeRotations[i];
+                glm::quat qDst = rotations[i];
+                if (glm::dot(qSrc, qDst) < 0.0f)
+                    qDst = -qDst;
+                rotations[i] = glm::slerp(qSrc, qDst, blendAlpha);
+                scales[i] = glm::mix(animation.TransitionSourceNodeScales[i], scales[i], blendAlpha);
+            }
+        }
         for (size_t i = 0; i < nodes.size(); ++i)
             local[i] = glm::translate(glm::mat4(1.0f), translations[i]) * glm::mat4_cast(rotations[i]) * glm::scale(glm::mat4(1.0f), scales[i]);
 
@@ -112,7 +134,57 @@ namespace
         }
         animation.CachedSkinAsset = asset.get();
         animation.CachedSkinClip = animation.Clip.get();
-        animation.CachedSkinSampleTime = cacheTime;
+        animation.CachedSkinSampleTime = isTransitionBlending ? -1.0f : cacheTime;
+    }
+
+    void CaptureSourceNodePose(AnimationComponent& animation)
+    {
+        const auto& asset = animation.ImportedAsset;
+        if (!asset || asset->Nodes.empty())
+        {
+            animation.TransitionSourceNodeTranslations.clear();
+            animation.TransitionSourceNodeRotations.clear();
+            animation.TransitionSourceNodeScales.clear();
+            return;
+        }
+        const auto& nodes = asset->Nodes;
+        animation.TransitionSourceNodeTranslations.resize(nodes.size());
+        animation.TransitionSourceNodeRotations.resize(nodes.size());
+        animation.TransitionSourceNodeScales.resize(nodes.size());
+        for (size_t i = 0; i < nodes.size(); ++i)
+        {
+            animation.TransitionSourceNodeTranslations[i] = nodes[i].BindTranslation;
+            animation.TransitionSourceNodeRotations[i] = nodes[i].BindRotation;
+            animation.TransitionSourceNodeScales[i] = nodes[i].BindScale;
+        }
+        if (animation.Clip && !animation.Clip->NodeTracks.empty())
+        {
+            float sampleTime = animation.Time;
+            const float duration = animation.Clip->Duration;
+            if (duration > 0.0f)
+            {
+                if (animation.Clip->Loop)
+                {
+                    sampleTime = std::fmod(sampleTime, duration);
+                    if (sampleTime < 0.0f) sampleTime += duration;
+                }
+                else
+                {
+                    sampleTime = std::clamp(sampleTime, 0.0f, duration);
+                }
+            }
+            for (const AnimationNodeTrack& track : animation.Clip->NodeTracks)
+            {
+                if (track.NodeIndex < 0 || static_cast<size_t>(track.NodeIndex) >= nodes.size()) continue;
+                const size_t i = static_cast<size_t>(track.NodeIndex);
+                if (!track.Translation.Keys.empty())
+                    animation.TransitionSourceNodeTranslations[i] = track.Translation.Evaluate(sampleTime);
+                if (!track.Rotation.Keys.empty())
+                    animation.TransitionSourceNodeRotations[i] = track.Rotation.Evaluate(sampleTime);
+                if (!track.Scale.Keys.empty())
+                    animation.TransitionSourceNodeScales[i] = track.Scale.Evaluate(sampleTime);
+            }
+        }
     }
 
     bool EnterState(Entity& entity, const std::string& stateName, float blendDuration = 0.0f)
@@ -125,6 +197,8 @@ namespace
         animation.TransitionSourcePosition = glm::vec3(source.Position.X, source.Position.Y, source.Position.Z);
         animation.TransitionSourceRotation = source.Rotation;
         animation.TransitionSourceScale = glm::vec3(source.Scale.X, source.Scale.Y, source.Scale.Z);
+        if (blendDuration > 0.0f && animation.ImportedAsset)
+            CaptureSourceNodePose(animation);
         animation.TransitionBlendElapsed = 0.0f;
         animation.TransitionBlendDuration = std::max(0.0f, blendDuration);
         animation.TransitionBlending = animation.TransitionBlendDuration > 0.0f;
@@ -239,9 +313,16 @@ void AnimationSystem::ApplyPoseAtTime(Entity& entity, float time, float deltaTim
         sampleT = tn * dur;
     }
 
-    glm::mat4 local = ac.Clip->EvaluateLocalTransform(sampleT);
-    glm::vec3 pos; glm::quat rot; glm::vec3 scl;
-    DecomposeTransform(local, pos, rot, scl);
+    // Avalia diretamente as curvas TRS (evita montar e decompor mat4 e preserva escalas negativas).
+    const glm::vec3 pos = ac.Clip->Position.Keys.empty()
+        ? glm::vec3(entity.GetTransform().Position.X, entity.GetTransform().Position.Y, entity.GetTransform().Position.Z)
+        : ac.Clip->Position.Evaluate(sampleT);
+    const glm::quat rot = ac.Clip->Rotation.Keys.empty()
+        ? entity.GetTransform().Rotation
+        : ac.Clip->Rotation.Evaluate(sampleT);
+    const glm::vec3 scl = ac.Clip->Scale.Keys.empty()
+        ? glm::vec3(entity.GetTransform().Scale.X, entity.GetTransform().Scale.Y, entity.GetTransform().Scale.Z)
+        : ac.Clip->Scale.Evaluate(sampleT);
 
     Transform& tr = entity.GetTransform();
     // Calculate eased weight (used to blend from current pose towards sampled pose)
@@ -255,9 +336,10 @@ void AnimationSystem::ApplyPoseAtTime(Entity& entity, float time, float deltaTim
     glm::quat curRot = tr.Rotation;
     glm::vec3 curScl(tr.Scale.X, tr.Scale.Y, tr.Scale.Z);
 
-    // compute the intended new pose based on easing/blend
+    // compute the intended new pose based on easing/blend (shortest-path slerp)
     glm::vec3 newPos = glm::mix(curPos, targetPos, easedWeight);
-    glm::quat newRot = glm::slerp(curRot, targetRot, easedWeight);
+    glm::quat slerpTargetRot = glm::dot(curRot, targetRot) < 0.0f ? -targetRot : targetRot;
+    glm::quat newRot = glm::slerp(curRot, slerpTargetRot, easedWeight);
     glm::vec3 newScl = glm::mix(curScl, targetScl, easedWeight);
 
     // If smoothing enabled, further smooth from the *current* towards the *intended new* using an
@@ -267,7 +349,8 @@ void AnimationSystem::ApplyPoseAtTime(Entity& entity, float time, float deltaTim
     {
         const float alpha = 1.0f - std::exp(-ac.Smoothness * deltaTime);
         glm::vec3 smoothPos = glm::mix(curPos, newPos, alpha);
-        glm::quat smoothRot = glm::slerp(curRot, newRot, alpha);
+        glm::quat smoothTargetRot = glm::dot(curRot, newRot) < 0.0f ? -newRot : newRot;
+        glm::quat smoothRot = glm::slerp(curRot, smoothTargetRot, alpha);
         glm::vec3 smoothScl = glm::mix(curScl, newScl, alpha);
         tr.Position = Vector3(smoothPos.x, smoothPos.y, smoothPos.z);
         tr.Rotation = smoothRot;
@@ -319,17 +402,31 @@ void AnimationSystem::Update(Scene& scene, float deltaTime)
         if (ac.Playing)
         {
             ac.Time += deltaTime * ac.Speed;
-            // manage runtime blend (simple linear blend-in/out)
+            bool finishedNonLoop = false;
+            if (ac.Clip->Duration > 0.0f && !ac.Clip->Loop)
+            {
+                if (ac.Speed >= 0.0f && ac.Time >= ac.Clip->Duration)
+                {
+                    ac.Time = ac.Clip->Duration;
+                    finishedNonLoop = true;
+                }
+                else if (ac.Speed < 0.0f && ac.Time <= 0.0f)
+                {
+                    ac.Time = 0.0f;
+                    finishedNonLoop = true;
+                }
+            }
+            // manage runtime blend (simple linear blend-in/out; BlendOut only applies on non-looping clips)
             if (ac.BlendIn > 0.0f && ac.Time < ac.BlendIn)
                 ac.RuntimeBlend = std::clamp(ac.Time / ac.BlendIn, 0.0f, 1.0f);
-            else if (ac.BlendOut > 0.0f && (ac.Clip->Duration - ac.Time) < ac.BlendOut)
+            else if (!ac.Clip->Loop && ac.BlendOut > 0.0f && (ac.Clip->Duration - ac.Time) < ac.BlendOut)
                 ac.RuntimeBlend = std::clamp((ac.Clip->Duration - ac.Time) / ac.BlendOut, 0.0f, 1.0f);
             else
                 ac.RuntimeBlend = 1.0f;
 
             // multiply weight by runtime blend
             // Clipes glTF controlam ossos da malha; não devem sobrescrever a
-            // posição/escala da entidade com curvas de transform vazias.
+            // posi??o/escala da entidade com curvas de transform vazias.
             if (ac.Clip->NodeTracks.empty())
             {
                 const float prevWeight = ac.Weight;
@@ -344,19 +441,27 @@ void AnimationSystem::Update(Scene& scene, float deltaTime)
                 const float alpha = ac.TransitionBlendDuration > 0.0f
                     ? std::clamp(ac.TransitionBlendElapsed / ac.TransitionBlendDuration, 0.0f, 1.0f)
                     : 1.0f;
-                Transform& transform = ent.GetTransform();
-                const glm::vec3 targetPosition(transform.Position.X, transform.Position.Y, transform.Position.Z);
-                const glm::vec3 targetScale(transform.Scale.X, transform.Scale.Y, transform.Scale.Z);
-                const glm::vec3 blendedPosition = glm::mix(ac.TransitionSourcePosition, targetPosition, alpha);
-                const glm::quat blendedRotation = glm::slerp(ac.TransitionSourceRotation, transform.Rotation, alpha);
-                const glm::vec3 blendedScale = glm::mix(ac.TransitionSourceScale, targetScale, alpha);
-                transform.Position = Vector3(blendedPosition.x, blendedPosition.y, blendedPosition.z);
-                transform.Rotation = blendedRotation;
-                transform.Scale = Vector3(blendedScale.x, blendedScale.y, blendedScale.z);
-                const glm::vec3 euler = glm::degrees(glm::eulerAngles(transform.Rotation));
-                transform.EulerRotation = Vector3(euler.x, euler.y, euler.z);
+                if (ac.Clip->NodeTracks.empty())
+                {
+                    Transform& transform = ent.GetTransform();
+                    const glm::vec3 targetPosition(transform.Position.X, transform.Position.Y, transform.Position.Z);
+                    const glm::vec3 targetScale(transform.Scale.X, transform.Scale.Y, transform.Scale.Z);
+                    const glm::vec3 blendedPosition = glm::mix(ac.TransitionSourcePosition, targetPosition, alpha);
+                    glm::quat targetRot = transform.Rotation;
+                    if (glm::dot(ac.TransitionSourceRotation, targetRot) < 0.0f)
+                        targetRot = -targetRot;
+                    const glm::quat blendedRotation = glm::slerp(ac.TransitionSourceRotation, targetRot, alpha);
+                    const glm::vec3 blendedScale = glm::mix(ac.TransitionSourceScale, targetScale, alpha);
+                    transform.Position = Vector3(blendedPosition.x, blendedPosition.y, blendedPosition.z);
+                    transform.Rotation = blendedRotation;
+                    transform.Scale = Vector3(blendedScale.x, blendedScale.y, blendedScale.z);
+                    const glm::vec3 euler = glm::degrees(glm::eulerAngles(transform.Rotation));
+                    transform.EulerRotation = Vector3(euler.x, euler.y, euler.z);
+                }
                 if (alpha >= 1.0f) ac.TransitionBlending = false;
             }
+            if (finishedNonLoop)
+                ac.Playing = false;
         }
         if (ac.ImportedAsset)
             UpdateImportedSkin(ac, ac.Time);

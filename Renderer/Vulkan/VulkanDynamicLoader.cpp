@@ -1,5 +1,6 @@
 #include "VulkanDynamicLoader.h"
 #include <iostream>
+#include <type_traits>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -112,7 +113,8 @@ bool VulkanDynamicLoader::LoadInstanceFunctions()
     // Load instance-level functions (can be loaded with vkGetInstanceProcAddr)
     auto loadFunc = [this](const char* name, auto& funcPtr) -> bool {
         std::cout << "[VulkanDynamicLoader] Loading: " << name << "\n";
-        funcPtr = reinterpret_cast<decltype(funcPtr)>(m_GetInstanceProcAddr(VK_NULL_HANDLE, name));
+        using Function = std::remove_reference_t<decltype(funcPtr)>;
+        funcPtr = reinterpret_cast<Function>(m_GetInstanceProcAddr(VK_NULL_HANDLE, name));
         if (!funcPtr)
         {
             std::cout << "[VulkanDynamicLoader] Failed to load " << name << "\n";
@@ -158,7 +160,8 @@ bool VulkanDynamicLoader::LoadDeviceFunctions(VkDevice device)
     }
 
     auto loadFunc = [getDeviceProcAddr, device](const char* name, auto& funcPtr) -> bool {
-        funcPtr = reinterpret_cast<decltype(funcPtr)>(getDeviceProcAddr(device, name));
+        using Function = std::remove_reference_t<decltype(funcPtr)>;
+        funcPtr = reinterpret_cast<Function>(getDeviceProcAddr(device, name));
         if (!funcPtr)
         {
             std::cout << "[VulkanDynamicLoader] Failed to load " << name << "\n";

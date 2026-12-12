@@ -20,6 +20,9 @@
 #include <fstream>
 #include <string>
 #include <string_view>
+#ifndef _WIN32
+#include "../../../Platform/Linux/FileDialogs.h"
+#endif
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -156,8 +159,9 @@ namespace
 
     bool ImportAssetForFilter(AssetFilter filter, const std::string& projectRoot)
     {
+        const fs::path root = projectRoot.empty() ? fs::current_path() : fs::path(projectRoot);
+        std::string filename;
 #ifdef _WIN32
-        char filename[32768] = {};
         const char* dialogFilter =
             "Todos suportados\0*.png;*.jpg;*.jpeg;*.bmp;*.tga;*.hdr;*.dds;*.webp;*.obj;*.fbx;*.gltf;*.glb;*.mesh2d;*.mat;*.material;*.wav;*.mp3;*.ogg;*.flac;*.scene;*.prefab;*.cs;*.lua;*.py\0"
             "Todos os arquivos\0*.*\0\0";
@@ -174,32 +178,45 @@ namespace
         default: break;
         }
 
+        char selectedFile[32768] = {};
         OPENFILENAMEA dialog{};
         dialog.lStructSize = sizeof(dialog);
         dialog.lpstrFilter = dialogFilter;
-        dialog.lpstrFile = filename;
-        dialog.nMaxFile = static_cast<DWORD>(sizeof(filename));
+        dialog.lpstrFile = selectedFile;
+        dialog.nMaxFile = static_cast<DWORD>(sizeof(selectedFile));
         dialog.lpstrTitle = "Importar asset para a categoria selecionada";
         dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY;
         if (!GetOpenFileNameA(&dialog)) return false;
-
+        filename = selectedFile;
+#else
+        const char* patterns = "*";
+        switch (filter)
+        {
+        case AssetFilter::Texture: patterns = "*.png *.jpg *.jpeg *.bmp *.tga *.hdr *.dds *.webp"; break;
+        case AssetFilter::Mesh3D: patterns = "*.obj *.fbx *.gltf *.glb"; break;
+        case AssetFilter::Mesh2D: patterns = "*.mesh2d"; break;
+        case AssetFilter::Material: patterns = "*.mat *.material"; break;
+        case AssetFilter::Audio: patterns = "*.wav *.mp3 *.ogg *.flac"; break;
+        case AssetFilter::Scene: patterns = "*.scene"; break;
+        case AssetFilter::Prefab: patterns = "*.prefab"; break;
+        case AssetFilter::Script: patterns = "*.cs *.lua *.py"; break;
+        default: patterns = "*.png *.jpg *.jpeg *.bmp *.tga *.hdr *.dds *.webp *.obj *.fbx *.gltf *.glb *.mesh2d *.mat *.material *.wav *.mp3 *.ogg *.flac *.scene *.prefab *.cs *.lua *.py"; break;
+        }
+        filename = MaraeLinux::SelectFile("Import asset", patterns,
+            (root / "Assets").string());
+#endif
+        if (filename.empty()) return false;
         const fs::path source(filename);
-        const fs::path root = projectRoot.empty() ? fs::current_path() : fs::path(projectRoot);
         const fs::path destinationFolder = ImportFolder(filter, root, source);
         std::error_code error;
         fs::create_directories(destinationFolder, error);
         if (error) return false;
-
         fs::path destination = destinationFolder / source.filename();
         int suffix = 1;
         while (fs::exists(destination))
             destination = destinationFolder / (source.stem().string() + "_" + std::to_string(suffix++) + source.extension().string());
         fs::copy_file(source, destination, fs::copy_options::none, error);
         return !error;
-#else
-        (void)filter; (void)projectRoot;
-        return false;
-#endif
     }
 
     bool ContainsInsensitive(std::string_view value, std::string_view lowerQuery)
@@ -462,13 +479,13 @@ void AssetBrowserPanel::Draw(Application& app)
     const auto& unusedAssets = AssetDatabase::GetUnusedAssets();
     if (!unusedAssets.empty() && ImGui::TreeNode(UI("Assets não usados##AssetUnused")))
     {
-        ImGui::TextDisabled(UI("Isto é apenas uma sugestão; nada será removido automaticamente."));
+        ImGui::TextDisabled(UI("Isto ? apenas uma sugest?o; nada ser? removido automaticamente."));
         for (const auto& path : unusedAssets)
             ImGui::BulletText("%s", path.c_str());
         ImGui::TreePop();
     }
 
-    // A navegação é apenas visual: os arquivos continuam no caminho Assets/ e
+    // A navega??o ? apenas visual: os arquivos continuam no caminho Assets/ e
     // mantêm os mesmos GUIDs usados por cenas, prefabs e scripts.
     const fs::path assetsRoot = projectRoot.empty() ? fs::path{} : fs::path(projectRoot) / "Assets";
     fs::path currentFolder = assetsRoot / m_CurrentPath;
@@ -479,7 +496,7 @@ void AssetBrowserPanel::Draw(Application& app)
         currentFolder = assetsRoot;
     }
 
-    ImGui::TextDisabled(UI("Localização"));
+    ImGui::TextDisabled(UI("Localiza??o"));
     if (ImGui::SmallButton(UI("Assets##AssetRoot")))
         m_CurrentPath.clear();
     fs::path breadcrumb;
@@ -629,7 +646,7 @@ void AssetBrowserPanel::Draw(Application& app)
 
         if (ImGui::BeginDragDropSource())
         {
-            // Não envie AssetInfo diretamente: ele contém std::string e o
+            // Não envie AssetInfo diretamente: ele cont?m std::string e o
             // payload do ImGui é apenas uma cópia de bytes. O objeto copiado
             // ficava com ponteiros internos inválidos ao chegar ao destino.
             ImGui::SetDragDropPayload("ASSET_PATH", asset.Path.c_str(), asset.Path.size() + 1);

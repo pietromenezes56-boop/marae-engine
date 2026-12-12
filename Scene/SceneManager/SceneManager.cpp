@@ -64,7 +64,7 @@ void SceneManager::RefreshProjectLevels(const std::string& projectRootPath)
         }
     }
 
-    // Ordena de modo que "Main.scene" venha primeiro por padrão
+    // Ordena de modo que "Main.scene" venha primeiro por padr?o
     std::sort(m_ProjectLevels.begin(), m_ProjectLevels.end(),
         [](const SceneLevelInfo& a, const SceneLevelInfo& b) {
             if (a.Name == "Main") return true;
@@ -197,7 +197,7 @@ bool SceneManager::LoadScene(Application& app, const std::string& path)
 {
     if (!fs::exists(path))
     {
-        std::cerr << "[SceneManager] Arquivo de cena nao encontrado: " << path << std::endl;
+        std::cerr << "[SceneManager] Arquivo de cena não encontrado: " << path << std::endl;
         return false;
     }
 
@@ -208,7 +208,7 @@ bool SceneManager::LoadSceneAdditive(Application& app, const std::string& path)
 {
     if (!fs::exists(path))
     {
-        std::cerr << "[SceneManager] Arquivo aditivo nao encontrado: " << path << std::endl;
+        std::cerr << "[SceneManager] Arquivo aditivo não encontrado: " << path << std::endl;
         return false;
     }
 

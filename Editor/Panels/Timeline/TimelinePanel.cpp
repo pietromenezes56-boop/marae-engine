@@ -358,7 +358,7 @@ void TimelinePanel::Draw(Application& app)
 
                 ImGui::NewLine();
                 ImGui::Separator();
-                ImGui::TextUnformatted(UI("Suavização e easing"));
+                ImGui::TextUnformatted(UI("Suaviza??o e easing"));
                 ImGui::SameLine();
                 if (ImGui::Checkbox(UI("Ativar##TimelineSmoothing"), &anim.UseSmoothing))
                     app.MarkDirty();
@@ -485,7 +485,7 @@ void TimelinePanel::Draw(Application& app)
                 }
 
                 // TrackLine usa SetCursorScreenPos para desenhar cada linha.
-                // Submeta um item depois da última posição manual para que o
+                // Submeta um item depois da ?ltima posi??o manual para que o
                 // ImGui registre corretamente o limite inferior do child.
                 // Sem isso, a build Debug dispara o assertion de layout.
                 ImGui::Dummy(ImVec2(1.0f, 1.0f));

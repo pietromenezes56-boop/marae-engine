@@ -33,7 +33,7 @@ namespace
         file << entity.GetName() << "\n";
 
         // Se for nó filho em uma hierarquia, gravamos o transform local para preservar o layout do prefab;
-        // caso contrário (raiz), grava o transform padrão.
+        // caso contr?rio (raiz), grava o transform padr?o.
         if (isChild)
         {
             file << t.LocalPosition.X << " " << t.LocalPosition.Y << " " << t.LocalPosition.Z << "\n";
@@ -71,6 +71,8 @@ namespace
              << (entity.ContinuousCollision ? 1 : 0) << " "
              << (entity.FreezeRotation      ? 1 : 0) << " "
              << (entity.IsTrigger ? 1 : 0) << "\n";
+        file << "@physics_filter " << std::clamp(entity.PhysicsLayer, 0, 31)
+             << " " << entity.PhysicsCollisionMask << "\n";
 
         // Material
         file << "@material "
@@ -215,11 +217,13 @@ namespace
         }
 
         // Metadata (@physics, @material, @entity, @light, @audio, @children_count, @node_end)
-        std::string physicsLine, materialLine, faceTexturesLine, entityLine, lightLine, audioLine;
+        std::string physicsLine, physicsFilterLine, materialLine, faceTexturesLine,
+                    entityLine, lightLine, audioLine;
         std::string line;
         while (std::getline(file, line))
         {
-            if (line.rfind("@physics",  0) == 0) physicsLine  = line;
+            if (line.rfind("@physics_filter", 0) == 0) physicsFilterLine = line;
+            else if (line.rfind("@physics",  0) == 0) physicsLine  = line;
             else if (line.rfind("@material", 0) == 0) materialLine = line;
             else if (line.rfind("@face_textures", 0) == 0) faceTexturesLine = line;
             else if (line.rfind("@entity",   0) == 0) entityLine   = line;
@@ -245,10 +249,22 @@ namespace
             entity.UseGravity      = gravity  != 0;
             entity.IsStatic        = stat     != 0;
             entity.ColliderEnabled = collider != 0;
-            entity.Collider = static_cast<Entity::ColliderShape>(std::clamp(shape, 0, 5));
+            entity.Collider = static_cast<Entity::ColliderShape>(std::clamp(shape, 0, 7));
             entity.ContinuousCollision = cc != 0;
             entity.FreezeRotation      = fr != 0;
             entity.IsTrigger = trigger != 0;
+        }
+
+        if (!physicsFilterLine.empty())
+        {
+            std::stringstream ss(physicsFilterLine.substr(15));
+            int layer = 0;
+            uint32_t mask = 0xFFFFFFFFu;
+            if (ss >> layer >> mask)
+            {
+                entity.PhysicsLayer = std::clamp(layer, 0, 31);
+                entity.PhysicsCollisionMask = mask;
+            }
         }
 
         if (!materialLine.empty())
@@ -409,7 +425,7 @@ namespace
         std::ifstream file(path);
         if (!file.is_open())
         {
-            std::cerr << "[Prefab] Nao foi possivel abrir: " << path << std::endl;
+            std::cerr << "[Prefab] Não foi possível abrir: " << path << std::endl;
             return false;
         }
 
@@ -525,6 +541,8 @@ namespace
         bool IsStatic = false;
         bool ColliderEnabled = true;
         bool IsTrigger = false;
+        int PhysicsLayer = 0;
+        uint32_t PhysicsCollisionMask = 0xFFFFFFFFu;
         Entity::ColliderShape Collider = Entity::ColliderShape::Box;
         float Mass = 1.0f;
         float Restitution = 0.15f;
@@ -562,6 +580,8 @@ namespace
         result->IsStatic = source.IsStatic;
         result->ColliderEnabled = source.ColliderEnabled;
         result->IsTrigger = source.IsTrigger;
+        result->PhysicsLayer = source.PhysicsLayer;
+        result->PhysicsCollisionMask = source.PhysicsCollisionMask;
         result->Collider = source.Collider;
         result->Mass = source.Mass;
         result->Restitution = source.Restitution;
@@ -617,6 +637,8 @@ namespace
         return a.PhysicsEnabled == b.PhysicsEnabled && a.UseGravity == b.UseGravity &&
                a.IsStatic == b.IsStatic && a.ColliderEnabled == b.ColliderEnabled &&
                a.IsTrigger == b.IsTrigger &&
+               a.PhysicsLayer == b.PhysicsLayer &&
+               a.PhysicsCollisionMask == b.PhysicsCollisionMask &&
                a.Collider == b.Collider && NearlyEqual(a.Mass, b.Mass) &&
                NearlyEqual(a.Restitution, b.Restitution) && NearlyEqual(a.Friction, b.Friction) &&
                NearlyEqual(a.PickingRadius, b.PickingRadius) &&
@@ -668,6 +690,8 @@ namespace
             result.IsStatic = instance.IsStatic;
             result.ColliderEnabled = instance.ColliderEnabled;
             result.IsTrigger = instance.IsTrigger;
+            result.PhysicsLayer = instance.PhysicsLayer;
+            result.PhysicsCollisionMask = instance.PhysicsCollisionMask;
             result.Collider = instance.Collider;
             result.Mass = instance.Mass;
             result.Restitution = instance.Restitution;
@@ -744,6 +768,8 @@ namespace
             instance.IsStatic = overrides.IsStatic;
             instance.ColliderEnabled = overrides.ColliderEnabled;
             instance.IsTrigger = overrides.IsTrigger;
+            instance.PhysicsLayer = overrides.PhysicsLayer;
+            instance.PhysicsCollisionMask = overrides.PhysicsCollisionMask;
             instance.Collider = overrides.Collider;
             instance.Mass = overrides.Mass;
             instance.Restitution = overrides.Restitution;
@@ -802,7 +828,7 @@ bool Prefab::Save(const Entity& entity, const std::string& path, const Scene* sc
     std::ofstream file(path);
     if (!file.is_open())
     {
-        std::cerr << "[Prefab] Nao foi possivel salvar em: " << path << std::endl;
+        std::cerr << "[Prefab] Não foi possível salvar em: " << path << std::endl;
         return false;
     }
 
@@ -814,8 +840,8 @@ bool Prefab::Save(const Entity& entity, const std::string& path, const Scene* sc
     }
     else
     {
-        // Se temos cena e não tem filhos, também salvamos no formato hierárquico v3
-        // para padronização completa de nós e transforms locais
+        // Se temos cena e não tem filhos, tamb?m salvamos no formato hier?rquico v3
+        // para padroniza??o completa de n?s e transforms locais
         file << k_HierarchyHeader << "\n";
         file << "@node_begin\n";
         WriteEntityData(file, entity, false);
@@ -904,7 +930,7 @@ bool Prefab::RevertInstance(Entity& entity, Scene* scene)
     if (scene != nullptr && HasHierarchy(prefabPath))
     {
         const uint64_t parentID = entity.GetParentID();
-        // Remove todos os filhos anteriores vinculados a essa instância do prefab
+        // Remove todos os filhos anteriores vinculados a essa inst?ncia do prefab
         std::vector<uint64_t> descendants;
         CollectPrefabDescendants(*scene, rootID, prefabPath, descendants);
         for (uint64_t did : descendants)
@@ -954,14 +980,14 @@ void Prefab::ApplyToAllInstances(Scene& scene,
     Entity prefabSource;
     if (!Prefab::Load(prefabSource, prefabPath))
     {
-        std::cerr << "[Prefab] ApplyToAllInstances: nao foi possivel carregar a fonte: "
+        std::cerr << "[Prefab] ApplyToAllInstances: não foi possível carregar a fonte: "
                   << prefabPath << "\n";
         return;
     }
 
     if (!HasHierarchy(prefabPath))
     {
-        // Se for simples, aplica diretamente nas instâncias existentes
+        // Se for simples, aplica diretamente nas inst?ncias existentes
         int updated = 0;
         for (Entity& entity : scene.GetEntities())
         {
@@ -984,13 +1010,13 @@ void Prefab::ApplyToAllInstances(Scene& scene,
         return;
     }
 
-    // Hierárquico: identifica todas as raízes das instâncias deste prefab
+    // Hier?rquico: identifica todas as ra?zes das inst?ncias deste prefab
     std::vector<uint64_t> rootIDs;
     for (const Entity& entity : scene.GetEntities())
     {
         if (entity.PrefabPath == prefabPath)
         {
-            // É raiz da instância se não tem pai OU se o pai não pertence a esse mesmo prefab
+            // ? raiz da inst?ncia se não tem pai OU se o pai não pertence a esse mesmo prefab
             Entity* parent = scene.FindParent(entity);
             if (!parent || parent->PrefabPath != prefabPath)
             {
@@ -1011,7 +1037,7 @@ void Prefab::ApplyToAllInstances(Scene& scene,
             : CaptureTransformOverride(*root, keepTransform);
         const uint64_t parentID = root->GetParentID();
 
-        // Remove filhos antigos vinculados a esta instância
+        // Remove filhos antigos vinculados a esta inst?ncia
         std::vector<uint64_t> descendants;
         CollectPrefabDescendants(scene, rid, prefabPath, descendants);
         for (uint64_t did : descendants)
@@ -1079,6 +1105,8 @@ int Prefab::RunRegressionTests()
     source.GetLightComponent().Intensity = 12.0f;
     source.AddAudio();
     source.GetAudioComponent().Volume = 0.7f;
+    source.PhysicsLayer = 4;
+    source.PhysicsCollisionMask = (1u << 4) | (1u << 2);
     if (!Save(source, path.string(), &scene))
     {
         std::cerr << "[PrefabTests] falha ao salvar prefab inicial\n";
@@ -1105,6 +1133,8 @@ int Prefab::RunRegressionTests()
     first->GetAudioComponent().Volume = 0.25f;
     first->GetAudioComponent().Loop = true;
     first->IsTrigger = true;
+    first->PhysicsLayer = 7;
+    first->PhysicsCollisionMask = 1u << 7;
     second->GetTransform().Position = Vector3(-5.0f, 1.0f, 0.0f);
 
     Entity changedSource;
@@ -1120,6 +1150,8 @@ int Prefab::RunRegressionTests()
     changedSource.GetLightComponent().Type = LightType::Spot;
     changedSource.GetLightComponent().Intensity = 33.0f;
     changedSource.GetAudioComponent().Volume = 0.4f;
+    changedSource.PhysicsLayer = 5;
+    changedSource.PhysicsCollisionMask = (1u << 5) | (1u << 1);
     if (!Save(changedSource, path.string()))
     {
         std::cerr << "[PrefabTests] falha ao salvar fonte alterada\n";
@@ -1138,7 +1170,8 @@ int Prefab::RunRegressionTests()
         NearlyEqual(first->Mass, 4.0f) && first->Tag == "override" &&
         first->HasLight() && NearlyEqual(first->GetLightComponent().Intensity, 22.0f) &&
         first->HasAudio() && NearlyEqual(first->GetAudioComponent().Volume, 0.25f) &&
-        first->GetAudioComponent().Loop && first->IsTrigger;
+        first->GetAudioComponent().Loop && first->IsTrigger &&
+        first->PhysicsLayer == 7 && first->PhysicsCollisionMask == (1u << 7);
     const bool secondUpdatedAndMovedTransformSurvived =
         second && NearlyEqual(second->GetTransform().Position.X, -5.0f) &&
         second->GetMaterialComponent().MaterialData.Type == MaterialType::Metal &&
@@ -1147,7 +1180,8 @@ int Prefab::RunRegressionTests()
         second->GetLightComponent().Type == LightType::Spot &&
         NearlyEqual(second->GetLightComponent().Intensity, 33.0f) &&
         second->HasAudio() && NearlyEqual(second->GetAudioComponent().Volume, 0.4f) &&
-        !second->IsTrigger;
+        !second->IsTrigger && second->PhysicsLayer == 5 &&
+        second->PhysicsCollisionMask == ((1u << 5) | (1u << 1));
     if (!firstOverridesSurvived || !secondUpdatedAndMovedTransformSurvived)
     {
         std::cerr << "[PrefabTests] ApplyToAllInstances perdeu override ou nao propagou fonte\n";
@@ -1159,7 +1193,9 @@ int Prefab::RunRegressionTests()
         first->GetMaterialComponent().MaterialData.Type != MaterialType::Metal ||
         !NearlyEqual(first->GetTransform().Position.X, 10.0f) ||
         !NearlyEqual(first->GetLightComponent().Intensity, 33.0f) ||
-        !NearlyEqual(first->GetAudioComponent().Volume, 0.4f) || first->IsTrigger)
+        !NearlyEqual(first->GetAudioComponent().Volume, 0.4f) || first->IsTrigger ||
+        first->PhysicsLayer != 5 ||
+        first->PhysicsCollisionMask != ((1u << 5) | (1u << 1)))
     {
         std::cerr << "[PrefabTests] RevertInstance nao restaurou fonte preservando transform\n";
         std::filesystem::remove(path, error);

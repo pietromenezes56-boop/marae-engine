@@ -12,7 +12,7 @@ class Mesh;
 class Texture;
 
 // ---------------------------------------------------------------------------
-// PaintCanvas — Buffer de textura dinâmica editável em tempo real
+// PaintCanvas - Buffer de textura din?mica edit?vel em tempo real
 // ---------------------------------------------------------------------------
 class PaintCanvas
 {
@@ -35,11 +35,11 @@ public:
     // Carimbo circular do pincel com raio, suavidade (falloff) e opacidade
     void PaintStamp(const glm::vec2& uv, const glm::vec4& color, float radius, float softness, float opacity);
 
-    // Linha reta contínua usando interpolação de carimbos (Modo Régua)
+    // Linha reta cont?nua usando interpola??o de carimbos (Modo R?gua)
     void PaintLine(const glm::vec2& startUV, const glm::vec2& endUV, const glm::vec4& color,
                    float radius, float softness, float opacity);
 
-    // Preenche um triângulo no espaço UV com cor sólida (usado para pintar faces inteiras)
+    // Preenche um tri?ngulo no espa?o UV com cor s?lida (usado para pintar faces inteiras)
     void PaintTriangleUV(const glm::vec2& uv0, const glm::vec2& uv1, const glm::vec2& uv2, const glm::vec4& color);
 
     // Envia os pixels modificados para a GPU de forma rápida via glTexSubImage2D
@@ -56,7 +56,7 @@ private:
     std::shared_ptr<Texture> m_Texture;
     bool m_Dirty = false;
 
-    // Região suja para uploads parciais rápidos
+    // Regi?o suja para uploads parciais r?pidos
     int m_DirtyMinX = 0, m_DirtyMinY = 0;
     int m_DirtyMaxX = 0, m_DirtyMaxY = 0;
 };
@@ -80,7 +80,7 @@ public:
     // Preenche a textura inteira com uma cor
     static void FillEntity(Entity& entity, const glm::vec4& color);
 
-    // Aplica traço de pincel 3D contínuo (com interpolação fluida ao arrastar o mouse)
+    // Aplica tra?o de pincel 3D cont?nuo (com interpola??o fluida ao arrastar o mouse)
     static void ApplyBrushStroke(Entity& entity, const glm::vec2& uv);
     static void EndBrushStroke();
 

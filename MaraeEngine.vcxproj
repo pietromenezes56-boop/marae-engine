@@ -44,12 +44,15 @@
     <UseDebugLibraries>true</UseDebugLibraries>
     <PlatformToolset>v145</PlatformToolset>
     <CharacterSet>Unicode</CharacterSet>
+    <IntDir>$(TEMP)\MaraeEngine\$(Platform)\$(Configuration)\</IntDir>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>
     <UseDebugLibraries>false</UseDebugLibraries>
     <PlatformToolset>v145</PlatformToolset>
-    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <!-- LTCG estoura o heap do compilador em ScriptingRuntime.cpp (C1002).
+         Desligado para manter o build Release reproduzível; /O2 se mantém. -->
+    <WholeProgramOptimization>false</WholeProgramOptimization>
     <CharacterSet>Unicode</CharacterSet>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
@@ -78,7 +81,7 @@
       <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)ThirdParty\Vulkan-Headers\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)ThirdParty\Vulkan-Headers\include;$(ProjectDir)ThirdParty\ImGuiColorTextEdit;$(ProjectDir)ThirdParty\ImGuizmo;$(ProjectDir)ThirdParty\imgui-master\imgui-master;$(ProjectDir)ThirdParty\imgui-master\imgui-master\backends;$(ProjectDir)ThirdParty;$(ProjectDir)ThirdParty\meshoptimizer;$(ProjectDir)ThirdParty\glad\include;$(ProjectDir)ThirdParty\glfw-3.4.bin.WIN64\glfw-3.4.bin.WIN64\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -98,7 +101,7 @@
       <PreprocessorDefinitions>WIN32;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)ThirdParty\Vulkan-Headers\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)ThirdParty\Vulkan-Headers\include;$(ProjectDir)ThirdParty\ImGuiColorTextEdit;$(ProjectDir)ThirdParty\ImGuizmo;$(ProjectDir)ThirdParty\imgui-master\imgui-master;$(ProjectDir)ThirdParty\imgui-master\imgui-master\backends;$(ProjectDir)ThirdParty;$(ProjectDir)ThirdParty\meshoptimizer;$(ProjectDir)ThirdParty\glad\include;$(ProjectDir)ThirdParty\glfw-3.4.bin.WIN64\glfw-3.4.bin.WIN64\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -116,7 +119,7 @@
       <PreprocessorDefinitions>_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)ThirdParty\Vulkan-Headers\include;$(ProjectDir)ThirdParty\ImGuiColorTextEdit;$(ProjectDir)ThirdParty\ImGuizmo;$(ProjectDir)ThirdParty\imgui-master\imgui-master;$(ProjectDir)ThirdParty\imgui-master\imgui-master\backends;$(ProjectDir)ThirdParty;$(ProjectDir)ThirdParty\glad\include;$(ProjectDir)ThirdParty\glfw-3.4.bin.WIN64\glfw-3.4.bin.WIN64\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)ThirdParty\Vulkan-Headers\include;$(ProjectDir)ThirdParty\ImGuiColorTextEdit;$(ProjectDir)ThirdParty\ImGuizmo;$(ProjectDir)ThirdParty\imgui-master\imgui-master;$(ProjectDir)ThirdParty\imgui-master\imgui-master\backends;$(ProjectDir)ThirdParty;$(ProjectDir)ThirdParty\meshoptimizer;$(ProjectDir)ThirdParty\glad\include;$(ProjectDir)ThirdParty\glfw-3.4.bin.WIN64\glfw-3.4.bin.WIN64\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -138,7 +141,7 @@
       <PreprocessorDefinitions>NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)ThirdParty\Vulkan-Headers\include;$(ProjectDir)ThirdParty\ImGuiColorTextEdit;$(ProjectDir)ThirdParty\ImGuizmo;$(ProjectDir)ThirdParty\imgui-master\imgui-master;$(ProjectDir)ThirdParty\imgui-master\imgui-master\backends;$(ProjectDir)ThirdParty;$(ProjectDir)ThirdParty\glad\include;$(ProjectDir)ThirdParty\glfw-3.4.bin.WIN64\glfw-3.4.bin.WIN64\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)ThirdParty\Vulkan-Headers\include;$(ProjectDir)ThirdParty\ImGuiColorTextEdit;$(ProjectDir)ThirdParty\ImGuizmo;$(ProjectDir)ThirdParty\imgui-master\imgui-master;$(ProjectDir)ThirdParty\imgui-master\imgui-master\backends;$(ProjectDir)ThirdParty;$(ProjectDir)ThirdParty\meshoptimizer;$(ProjectDir)ThirdParty\glad\include;$(ProjectDir)ThirdParty\glfw-3.4.bin.WIN64\glfw-3.4.bin.WIN64\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -164,6 +167,8 @@
     <ClCompile Include="Editor\EditorLayer.cpp" />
     <ClCompile Include="Editor\EditorObjects\EditorObjects.cpp" />
     <ClCompile Include="Editor\Exporter\GameExporter.cpp" />
+    <ClCompile Include="Editor\Exporter\WebSceneExport.cpp" />
+    <ClCompile Include="Editor\Exporter\WebRuntimeData.cpp" />
     <ClCompile Include="Engine\Audio\AudioSystem.cpp" />
     <ClCompile Include="Engine\Audio\AudioAcoustics.cpp" />
     <ClCompile Include="Engine\Audio\AudioSceneSync.cpp" />
@@ -223,6 +228,7 @@
     <ClCompile Include="Engine\UI\UIInputBridge.cpp" />
     <ClCompile Include="Engine\DemoGames\RaceGame.cpp" />
     <ClCompile Include="Engine\DemoGames\SurvivalGame.cpp" />
+    <ClCompile Include="Engine\DemoGames\FormulaGame.cpp" />
     <ClCompile Include="Engine\Physics\PhysicsWorld.cpp" />
     <ClCompile Include="Main.cpp" />
     <ClCompile Include="MCP\ProjectMcpServer.cpp" />
@@ -239,6 +245,8 @@
     <ClCompile Include="Renderer\Mesh\Mesh.cpp" />
     <ClCompile Include="Renderer\Mesh\MeshCache.cpp" />
     <ClCompile Include="Renderer\Mesh\PersistentBuffer.cpp" />
+    <ClCompile Include="Renderer\Culling\JobSystem.cpp" />
+    <ClCompile Include="Renderer\Culling\OcclusionCuller.cpp" />
     <ClCompile Include="Renderer\Renderer.cpp" />
     <ClCompile Include="Renderer\RenderMemoryPool.cpp" />
     <ClCompile Include="Renderer\VulkanRuntimeProbe.cpp" />
@@ -270,6 +278,21 @@
     <ClCompile Include="Scene\SceneManager\SceneManager.cpp" />
     <ClCompile Include="Scene\Transform\Transform.cpp" />
     <ClCompile Include="ThirdParty\glad\src\glad.c" />
+    <ClCompile Include="ThirdParty\meshoptimizer\allocator.cpp" />
+    <ClCompile Include="ThirdParty\meshoptimizer\clusterizer.cpp" />
+    <ClCompile Include="ThirdParty\meshoptimizer\indexcodec.cpp" />
+    <ClCompile Include="ThirdParty\meshoptimizer\indexgenerator.cpp" />
+    <ClCompile Include="ThirdParty\meshoptimizer\overdrawanalyzer.cpp" />
+    <ClCompile Include="ThirdParty\meshoptimizer\overdrawoptimizer.cpp" />
+    <ClCompile Include="ThirdParty\meshoptimizer\simplifier.cpp" />
+    <ClCompile Include="ThirdParty\meshoptimizer\spatialorder.cpp" />
+    <ClCompile Include="ThirdParty\meshoptimizer\stripifier.cpp" />
+    <ClCompile Include="ThirdParty\meshoptimizer\vcacheanalyzer.cpp" />
+    <ClCompile Include="ThirdParty\meshoptimizer\vcacheoptimizer.cpp" />
+    <ClCompile Include="ThirdParty\meshoptimizer\vertexcodec.cpp" />
+    <ClCompile Include="ThirdParty\meshoptimizer\vertexfilter.cpp" />
+    <ClCompile Include="ThirdParty\meshoptimizer\vfetchanalyzer.cpp" />
+    <ClCompile Include="ThirdParty\meshoptimizer\vfetchoptimizer.cpp" />
     <ClCompile Include="ThirdParty\imgui-master\imgui-master\backends\imgui_impl_glfw.cpp" />
     <ClCompile Include="ThirdParty\imgui-master\imgui-master\backends\imgui_impl_opengl3.cpp" />
     <ClCompile Include="ThirdParty\imgui-master\imgui-master\backends\imgui_impl_vulkan.cpp">
@@ -287,6 +310,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="MCP\ProjectMcpServer.h" />
+    <ClInclude Include="ThirdParty\meshoptimizer\meshoptimizer.h" />
     <ClInclude Include="Assets\AssetDatabase\AssetDatabase.h" />
     <ClInclude Include="Assets\MaterialDatabase\MaterialDatabase.h" />
     <ClInclude Include="Camera\CameraController.h" />
@@ -300,6 +324,8 @@
     <ClInclude Include="Editor\EditorLayer.h" />
     <ClInclude Include="Editor\EditorObjects\EditorObjects.h" />
     <ClInclude Include="Editor\Exporter\GameExporter.h" />
+    <ClInclude Include="Editor\Exporter\WebSceneExport.h" />
+    <ClInclude Include="Editor\Exporter\WebRuntimeData.h" />
     <ClInclude Include="Editor\HierarchyPanel\HierarchyPanel.h" />
     <ClInclude Include="Editor\InspectorPanel\InspectorPanel.h" />
     <ClInclude Include="Editor\Modeling\MeshTopology.h" />
@@ -359,6 +385,7 @@
     <ClInclude Include="Engine\DemoGames\DemoGameContext.h" />
     <ClInclude Include="Engine\DemoGames\RaceGame.h" />
     <ClInclude Include="Engine\DemoGames\SurvivalGame.h" />
+    <ClInclude Include="Engine\DemoGames\FormulaGame.h" />
     <ClInclude Include="Engine\Physics\PhysicsWorld.h" />
     <ClInclude Include="Engine\UI\UIFontLibrary.h" />
     <ClInclude Include="Engine\UI\UITextMarkup.h" />
@@ -392,6 +419,8 @@
     <ClInclude Include="Renderer\Mesh\Mesh.h" />
     <ClInclude Include="Renderer\Mesh\MeshCache.h" />
     <ClInclude Include="Renderer\Mesh\PersistentBuffer.h" />
+    <ClInclude Include="Renderer\Culling\JobSystem.h" />
+    <ClInclude Include="Renderer\Culling\OcclusionCuller.h" />
     <ClInclude Include="Renderer\Renderer.h" />
     <ClInclude Include="Renderer\RenderMemoryPool.h" />
     <ClInclude Include="Renderer\VulkanRuntimeProbe.h" />

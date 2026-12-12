@@ -91,7 +91,7 @@ void EditorObjects::CreateDefaultObjects(
 {
     CreateGrid(scene);
 
-    // Primeira abertura de uma cena/projeto: apresente iluminação pronta para
+    // Primeira abertura de uma cena/projeto: apresente ilumina??o pronta para
     // uso sem exigir que o usuário habilite um sistema avançado manualmente.
     // Cenas existentes com @lighting substituem estes valores ao carregar.
     bool hasGlobalLight = false;
@@ -143,7 +143,9 @@ void EditorObjects::CreateDefaultObjects(
             global.Saturation = 1.0f;
             global.Exposure = 0.0f;
             global.Gamma = 1.0f;
-            global.ShadowStrength = 0.8f;
+            global.ShadowStrength = 1.0f;
+            // Projeto novo abre com ajuste neutro: sem tone mapping aplicado.
+            global.ToneMapping = GlobalLightComponent::ToneMappingOperator::None;
             global.Lighting.CloudsEnabled = true;
             global.Lighting.CloudMovementEnabled = false;
             break;
@@ -171,7 +173,7 @@ void EditorObjects::CreateGlobalLight(Scene& scene)
     globalLight.SetName("Global Light");
     globalLight.SetEditorOnly(true);
     globalLight.SetGlobalLight(true);
-    // Global Light não deve ser alvo de raycast e não tem física
+    // Global Light não deve ser alvo de raycast e não tem f?sica
     globalLight.RaycastTarget = false;
     globalLight.PhysicsEnabled = false;
     globalLight.ColliderEnabled = false;

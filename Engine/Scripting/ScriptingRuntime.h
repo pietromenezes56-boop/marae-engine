@@ -14,6 +14,14 @@ class Entity;
 class ScriptingRuntime
 {
 public:
+    struct PhysicsRayDebugInfo
+    {
+        float StartX = 0, StartY = 0, StartZ = 0;
+        float EndX = 0, EndY = 0, EndZ = 0;
+        bool Hit = false;
+        uint64_t EntityID = 0;
+    };
+
     static ScriptingRuntime& Instance();
 
     ScriptingRuntime(const ScriptingRuntime&) = delete;
@@ -40,20 +48,26 @@ public:
     int RunCameraFlyRegressionTests(Scene& scene);
     // Compila e executa scripts de regressão para a API C# 2D/3D e componentes.
     int RunComponentApiRegressionTests(Scene& scene, bool world2D);
+    int RunRaycastApiRegressionTests(const std::string& projectRoot);
 
     void FireCollisionEvent(uint64_t entityA, uint64_t entityB, int eventType,
                             float cx = 0.0f, float cy = 0.0f, float cz = 0.0f,
                             float nx = 0.0f, float ny = 0.0f, float nz = 0.0f,
                             float impulse = 0.0f);
 
-    // Eventos de UI 2D disparados pelo sistema de interação nativo.
+    // Eventos de UI 2D disparados pelo sistema de intera??o nativo.
     void FireUIClicked(uint64_t entityId);
     void FireUIValueChanged(uint64_t entityId, float value);
     void FireUITextChanged(uint64_t entityId, const std::string& text);
+    void RecordPhysicsRaycast(const PhysicsRayDebugInfo& ray);
+    const std::vector<PhysicsRayDebugInfo>& GetPhysicsRaycastsThisFrame() const
+    {
+        return m_PhysicsRaycastsThisFrame;
+    }
 
-    // Inspector: retorna JSON de campos públicos de uma instância ativa.
+    // Inspector: retorna JSON de campos p?blicos de uma inst?ncia ativa.
     // Formato: {"Speed":{"type":"float","value":"60"},"Active":{"type":"bool","value":"true"},...}
-    // Retorna "" se a instância não existe ou não está em play.
+    // Retorna "" se a inst?ncia não existe ou não est? em play.
     std::string GetPublicFieldsJson(uint64_t entityId) const;
 
     // Inspector: aplica um novo valor JSON a um campo específico.
@@ -63,6 +77,7 @@ public:
     bool IsHostFxrLoaded() const { return m_HostFxrLoaded; }
 
     Scene* GetCurrentScene() const { return m_CurrentScene; }
+    const NavigationSystem& GetNavigationSystem() const { return m_NavigationSystem; }
 
 private:
     ScriptingRuntime() = default;
@@ -87,10 +102,12 @@ private:
     std::unordered_set<uint64_t>           m_StartedInstances;
     std::unordered_map<uint64_t, bool>     m_EnabledLastFrame;  // rastreia mudanças OnEnable/OnDisable
     std::vector<uint64_t> m_UpdateEntityIDsScratch;
+    std::vector<PhysicsRayDebugInfo> m_PhysicsRaycastsThisFrame;
 
     std::string m_ProjectRoot;
     NavigationSystem m_NavigationSystem;
 
     void* m_NetHostModule = nullptr;
+    void* m_HostFxrModule = nullptr;
     void* m_HostFxrContext = nullptr;
 };

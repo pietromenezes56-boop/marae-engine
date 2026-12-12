@@ -151,7 +151,7 @@ namespace
         if (!override) return;
         dst.Enabled = w >= 0.5f ? src.Enabled : dst.Enabled;
         MixF(dst.FocalDistance, src.FocalDistance, w);
-        MixF(dst.FocalRange, src.FocalRange, w);
+        MixF(dst.FocalLength,   src.FocalLength,   w);
         MixF(dst.Aperture, src.Aperture, w);
         MixF(dst.MaxBlur, src.MaxBlur, w);
     }

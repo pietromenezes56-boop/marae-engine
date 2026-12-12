@@ -1,5 +1,6 @@
 #include "AIHttp.h"
 
+#ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -14,9 +15,9 @@ static std::string WinHttpErrorMessage(const char* operation, DWORD code)
     switch (code)
     {
     case ERROR_WINHTTP_TIMEOUT:          detail = "tempo limite excedido"; break;
-    case ERROR_WINHTTP_NAME_NOT_RESOLVED: detail = "servidor nao encontrado"; break;
-    case ERROR_WINHTTP_CANNOT_CONNECT:   detail = "nao foi possivel conectar ao servidor"; break;
-    case ERROR_WINHTTP_CONNECTION_ERROR: detail = "conexao interrompida"; break;
+    case ERROR_WINHTTP_NAME_NOT_RESOLVED: detail = "servidor não encontrado"; break;
+    case ERROR_WINHTTP_CANNOT_CONNECT:   detail = "não foi possível conectar ao servidor"; break;
+    case ERROR_WINHTTP_CONNECTION_ERROR: detail = "conex?o interrompida"; break;
     case ERROR_WINHTTP_SECURE_FAILURE:   detail = "falha TLS/HTTPS"; break;
     case ERROR_WINHTTP_INVALID_URL:      detail = "URL invalida"; break;
     case ERROR_WINHTTP_CLIENT_AUTH_CERT_NEEDED: detail = "certificado do cliente necessario"; break;
@@ -109,12 +110,12 @@ std::string AIHttpPostJson(
         0);
     if (!session)
     {
-        error = "Nao foi possivel iniciar o cliente HTTP.";
+        error = "Não foi possível iniciar o cliente HTTP.";
         return {};
     }
 
     // O contexto da engine pode ser grande e modelos atuais podem levar mais
-    // de um minuto para responder. Mantemos conexao/envio curtos, mas damos
+    // de um minuto para responder. Mantemos conex?o/envio curtos, mas damos
     // tempo suficiente para o processamento da resposta.
     WinHttpSetTimeouts(session, 30000, 30000, 30000, 180000);
 
@@ -122,7 +123,7 @@ std::string AIHttpPostJson(
     if (!connect)
     {
         WinHttpCloseHandle(session);
-        error = "Nao foi possivel conectar ao servidor da API.";
+        error = "Não foi possível conectar ao servidor da API.";
         return {};
     }
 
@@ -139,7 +140,7 @@ std::string AIHttpPostJson(
     {
         WinHttpCloseHandle(connect);
         WinHttpCloseHandle(session);
-        error = "Nao foi possivel abrir a requisicao HTTP.";
+        error = "Não foi possível abrir a requisicao HTTP.";
         return {};
     }
 
@@ -237,3 +238,95 @@ std::string AIGetAppDataPath()
         return {};
     return path;
 }
+#else
+#include <curl/curl.h>
+#include <array>
+#include <cstdlib>
+#include <filesystem>
+#include <unistd.h>
+
+namespace
+{
+    std::size_t AppendCurlResponse(char* data, std::size_t size, std::size_t count, void* context)
+    {
+        const std::size_t bytes = size * count;
+        static_cast<std::string*>(context)->append(data, bytes);
+        return bytes;
+    }
+}
+
+std::string AIHttpPostJson(const std::string& url, const std::string& bearerToken,
+                           const std::string& jsonBody, std::string& error)
+{
+    static const bool curlReady = curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK;
+    if (!curlReady)
+    {
+        error = "Could not initialize the HTTPS client.";
+        return {};
+    }
+    CURL* curl = curl_easy_init();
+    if (!curl)
+    {
+        error = "Could not create the HTTPS request.";
+        return {};
+    }
+
+    std::string response;
+    struct curl_slist* headers = nullptr;
+    headers = curl_slist_append(headers, "Content-Type: application/json");
+    std::string authorization;
+    if (!bearerToken.empty())
+    {
+        authorization = "Authorization: Bearer " + bearerToken;
+        headers = curl_slist_append(headers, authorization.c_str());
+    }
+
+    curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+    curl_easy_setopt(curl, CURLOPT_POST, 1L);
+    curl_easy_setopt(curl, CURLOPT_POSTFIELDS, jsonBody.data());
+    curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(jsonBody.size()));
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, AppendCurlResponse);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response);
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 30L);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 180L);
+    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
+
+    const CURLcode result = curl_easy_perform(curl);
+    long status = 0;
+    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+    curl_slist_free_all(headers);
+    curl_easy_cleanup(curl);
+
+    if (result != CURLE_OK)
+    {
+        error = std::string("HTTPS request failed: ") + curl_easy_strerror(result);
+        return {};
+    }
+    if (status >= 400)
+    {
+        error = "HTTP " + std::to_string(status);
+        if (!response.empty()) error += ": " + response.substr(0, 500);
+        return {};
+    }
+    return response;
+}
+
+std::string AIGetExecutablePath()
+{
+    std::array<char, 4096> path{};
+    const ssize_t length = readlink("/proc/self/exe", path.data(), path.size() - 1);
+    return length > 0 ? std::string(path.data(), static_cast<std::size_t>(length)) : std::string{};
+}
+
+std::string AIGetAppDataPath()
+{
+    if (const char* config = std::getenv("XDG_CONFIG_HOME"); config && *config)
+        return (std::filesystem::path(config) / "marae").string();
+    if (const char* home = std::getenv("HOME"); home && *home)
+        return (std::filesystem::path(home) / ".config" / "marae").string();
+    return {};
+}
+#endif

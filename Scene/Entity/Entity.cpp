@@ -35,16 +35,11 @@ void Entity::CopyDataFrom(const Entity& source)
     m_IsGlobalLight = source.m_IsGlobalLight;
     m_IsGlobalScript = source.m_IsGlobalScript;
     m_MeshComponent = source.m_MeshComponent;
-    if (source.m_MeshComponent.MeshData && source.m_MeshComponent.MeshData->IsValid())
-    {
-        m_MeshComponent.MeshData = std::make_shared<Mesh>();
-        m_MeshComponent.MeshData->Create(source.m_MeshComponent.MeshData->GetVertices(),
-            source.m_MeshComponent.MeshData->GetPrimitiveType(), "Entity::CopyDataFrom");
-    }
-    else
-    {
-        m_MeshComponent.MeshData.reset();
-    }
+    // A malha é compartilhada com a origem em vez de clonada: duplicar uma
+    // entidade ou instanciar um prefab deixa de criar um VBO novo, e o
+    // renderer passa a agrupar esses objetos em um único draw instanciado.
+    // Toda edi??o de geometria chama MeshCache::EnsureUniqueMesh antes de
+    // alterar os v?rtices, ent?o o compartilhamento não vaza entre objetos.
     m_ColorComponent = source.m_ColorComponent;
     m_MaterialComponent = source.m_MaterialComponent;
     m_ScriptComponent = source.m_ScriptComponent;
@@ -83,6 +78,8 @@ void Entity::CopyDataFrom(const Entity& source)
     IsStatic = source.IsStatic;
     ColliderEnabled = source.ColliderEnabled;
     IsTrigger = source.IsTrigger;
+    PhysicsLayer = source.PhysicsLayer;
+    PhysicsCollisionMask = source.PhysicsCollisionMask;
     Collider = source.Collider;
     Mass = source.Mass;
     Restitution = source.Restitution;

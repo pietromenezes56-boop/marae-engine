@@ -59,9 +59,9 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="MCP\ProjectMcpServer.h"><Filter>MCP</Filter></ClInclude>
-  </ItemGroup>
-  <ItemGroup>
+    <ClInclude Include="MCP\ProjectMcpServer.h">
+      <Filter>MCP</Filter>
+    </ClInclude>
     <ClCompile Include="Main.cpp" />
     <ClCompile Include="Core\Application.cpp">
       <Filter>Core</Filter>
@@ -97,6 +97,12 @@
       <Filter>Renderer</Filter>
     </ClCompile>
     <ClCompile Include="Renderer\Shader\Shader.cpp">
+      <Filter>Renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="Renderer\Culling\JobSystem.cpp">
+      <Filter>Renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="Renderer\Culling\OcclusionCuller.cpp">
       <Filter>Renderer</Filter>
     </ClCompile>
     <ClCompile Include="Math\Vector3.cpp">
@@ -311,6 +317,12 @@
     <ClInclude Include="Renderer\Mesh\Mesh.h">
       <Filter>Renderer</Filter>
     </ClInclude>
+    <ClInclude Include="Renderer\Culling\JobSystem.h">
+      <Filter>Renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="Renderer\Culling\OcclusionCuller.h">
+      <Filter>Renderer</Filter>
+    </ClInclude>
     <ClInclude Include="Renderer\Shader\Shader.h">
       <Filter>Renderer</Filter>
     </ClInclude>
@@ -446,7 +458,7 @@
     <ClInclude Include="Editor\Panels\LogicCircuit\LogicCircuitPanel.h">
       <Filter>Editor</Filter>
     </ClInclude>
-    <ClInclude Include="MCP\ProjectMcpServer.h">\n      <Filter>MCP</Filter>\n    </ClInclude>\n    <ClInclude Include="Assets\AssetDatabase\AssetDatabase.h">
+    <ClInclude Include="Assets\AssetDatabase\AssetDatabase.h">
       <Filter>Assets</Filter>
     </ClInclude>
     <ClInclude Include="Engine\Assets\GUID\GUID.h">

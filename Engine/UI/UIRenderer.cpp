@@ -216,7 +216,7 @@ void UIRenderer::Init()
 
     EnsureBuffers();
 
-    // Textura branca 1x1 usada pelos retângulos sólidos, para que tudo passe
+    // Textura branca 1x1 usada pelos ret?ngulos s?lidos, para que tudo passe
     // pelo mesmo shader com amostragem de textura.
     glGenTextures(1, &m_WhiteTexture);
     glBindTexture(GL_TEXTURE_2D, m_WhiteTexture);
@@ -385,8 +385,8 @@ float UIRenderer::MeasureTextWidth(void* imFont, const char* text, float fontSiz
     if (imFont == nullptr || text == nullptr || text[0] == '\0' || fontSize <= 0.0f)
         return 0.0f;
     ImFont* font = static_cast<ImFont*>(imFont);
-    // ImGui 1.92+: os glifos são rasterizados sob demanda por tamanho; as métricas
-    // devolvidas por FindGlyph já estão na escala pedida (fontSize).
+    // ImGui 1.92+: os glifos são rasterizados sob demanda por tamanho; as m?tricas
+    // devolvidas por FindGlyph já est?o na escala pedida (fontSize).
     ImFontBaked* baked = font->GetFontBaked(fontSize);
     if (baked == nullptr)
         return 0.0f;
@@ -409,7 +409,7 @@ void UIRenderer::AddImage9Slice(GLuint texture, int texWidth, int texHeight,
 {
     if (texture == 0 || texWidth <= 0 || texHeight <= 0 || w <= 0.0f || h <= 0.0f)
         return;
-    // Garante que as bordas não ultrapassem a região nem a textura.
+    // Garante que as bordas não ultrapassem a regi?o nem a textura.
     left = std::clamp(left, 0.0f, static_cast<float>(texWidth));
     right = std::clamp(right, 0.0f, static_cast<float>(texWidth));
     top = std::clamp(top, 0.0f, static_cast<float>(texHeight));
@@ -467,7 +467,7 @@ void UIRenderer::AddText(GLuint atlasTexture, void* imFont, const char* text,
 
     ImFont* font = static_cast<ImFont*>(imFont);
     // ImGui 1.92+: obtém os dados rasterizados para o tamanho pedido. As métricas
-    // do glifo (AdvanceX, X0..Y1) já estão na escala de 'fontSize'.
+    // do glifo (AdvanceX, X0..Y1) já est?o na escala de 'fontSize'.
     ImFontBaked* baked = (fontSize > 0.0f) ? font->GetFontBaked(fontSize) : nullptr;
     if (baked == nullptr)
         return;
@@ -790,7 +790,7 @@ void UIRenderer::Render(Scene& scene, int canvasWidth, int canvasHeight)
         if (resolvedIt != resolved.end())
             rect = resolvedIt->second;
 
-        // Escala da referência (960x540) para a resolução real do alvo.
+        // Escala da refer?ncia (960x540) para a resolu??o real do alvo.
         const float px = rect.X * m_ScaleX;
         const float py = rect.Y * m_ScaleY;
         const float pw = rect.Width * m_ScaleX;

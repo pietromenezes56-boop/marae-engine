@@ -10,7 +10,7 @@
 class Application;
 
 // ---------------------------------------------------------------------------
-// Frame de animacao: cada frame tem seu proprio canvas independente
+// Frame de animação: cada frame tem seu proprio canvas independente
 // ---------------------------------------------------------------------------
 struct AnimFrame
 {

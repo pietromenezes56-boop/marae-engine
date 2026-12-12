@@ -219,9 +219,9 @@ namespace ModelingOperations
             faceMap[key].push_back(f);
         }
 
-        // Se duas faces compartilham a mesma posição e têm normais opostas,
-        // são divisórias internas (ex: blocos contíguos unidos ou extrusão com paredes internas).
-        // Ambas as faces devem ser removidas para abrir o interior e economizar triângulos.
+        // Se duas faces compartilham a mesma posi??o e t?m normais opostas,
+        // são divis?rias internas (ex: blocos cont?guos unidos ou extrusão com paredes internas).
+        // Ambas as faces devem ser removidas para abrir o interior e economizar tri?ngulos.
         for (const auto& [key, faces] : faceMap)
         {
             if (faces.size() >= 2)
@@ -281,7 +281,7 @@ namespace ModelingOperations
                         ++hits2;
                 }
 
-                // Se ambos os lados estão dentro do volume fechado (hits ímpares), a face é interna
+                // Se ambos os lados est?o dentro do volume fechado (hits ?mpares), a face ? interna
                 if ((hits1 % 2 == 1) && (hits2 % 2 == 1))
                 {
                     isInternal[f] = true;
@@ -305,7 +305,7 @@ namespace ModelingOperations
 
     void Optimize(std::vector<Vertex>& vertices, float positionTolerance)
     {
-        (void)positionTolerance; // MakeKey usa tolerância fixa para estabilidade.
+        (void)positionTolerance; // MakeKey usa toler?ncia fixa para estabilidade.
 
         RemoveDegenerate(vertices, 0.000001f);
         RemoveInternalFaces(vertices);
@@ -908,7 +908,7 @@ namespace ModelingOperations
             PushTriangle(result, aa, bb, cc);
 
             // Adicionar quads laterais apenas em arestas de borda (ocorrência == 1)
-            // Arestas internas compartilhadas entre faces selecionadas têm ocorrência >= 2 e não ganham quad!
+            // Arestas internas compartilhadas entre faces selecionadas t?m ocorr?ncia >= 2 e não ganham quad!
             const Vertex* faceVerts[3] = { &vertices[base], &vertices[base + 1], &vertices[base + 2] };
             const Vertex faceExt[3] = { aa, bb, cc };
             for (int i = 0; i < 3; ++i)

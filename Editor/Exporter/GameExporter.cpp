@@ -1,4 +1,6 @@
 #include "GameExporter.h"
+#include "WebSceneExport.h"
+#include "WebRuntimeData.h"
 
 #include <filesystem>
 #include <fstream>
@@ -9,9 +11,13 @@
 #include <set>
 #include <chrono>
 #include <cctype>
+#include <cstdlib>
 
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include <unistd.h>
+#include <sys/stat.h>
 #endif
 
 namespace fs = std::filesystem;
@@ -23,7 +29,40 @@ namespace
 {
     // Extensões necessárias fora da árvore Assets.
     const std::vector<std::string> k_ScriptExts   = { ".cs" };
-    const std::vector<std::string> k_DllExts      = { ".dll" };
+    const std::vector<std::string> k_DllExts      = {
+#ifdef _WIN32
+        ".dll"
+#else
+        ".so", ".so.1", ".so.2"
+#endif
+    };
+
+    const char* RuntimeExecutableName()
+    {
+#ifdef _WIN32
+        return "MaraeGame.exe";
+#else
+        return "MaraeGame";
+#endif
+    }
+
+    const char* EditorExecutableName()
+    {
+#ifdef _WIN32
+        return "MaraeEngine.exe";
+#else
+        return "MaraeEngine";
+#endif
+    }
+
+    const char* HostFxrLibraryName()
+    {
+#ifdef _WIN32
+        return "nethost.dll";
+#else
+        return "libhostfxr.so";
+#endif
+    }
 
     bool HasExtension(const fs::path& p, const std::vector<std::string>& exts)
     {
@@ -65,7 +104,7 @@ namespace
                    fs::is_regular_file(candidate / "MaraeEngine.Scripting.dll");
         };
         // Prefira o runtime gerado pelo checkout atual. O fallback empacotado
-        // pode pertencer a uma instalação antiga e divergir do ABI do editor.
+        // pode pertencer a uma instala??o antiga e divergir do ABI do editor.
         for (const fs::path& candidate : projectRuntimeCandidates)
             if (isUsable(candidate)) return candidate;
         for (const fs::path& candidate : bundledRuntimeCandidates)
@@ -75,16 +114,40 @@ namespace
 
     fs::path FindNetHostLibrary(const fs::path& runtimeDir)
     {
-        std::vector<fs::path> candidates = { runtimeDir / "nethost.dll" };
+        std::vector<fs::path> candidates = { runtimeDir / HostFxrLibraryName() };
         fs::path ancestor = runtimeDir;
         for (int i = 0; i < 8 && ancestor.has_parent_path(); ++i, ancestor = ancestor.parent_path())
         {
-            candidates.push_back(ancestor / "nethost.dll");
-            candidates.push_back(ancestor / "Builds" / "Windows" / "MaraeEngine-Editor-Release" / "nethost.dll");
-            candidates.push_back(ancestor / "MaraeEngine" / "Builds" / "Windows" / "MaraeEngine-Editor-Release" / "nethost.dll");
+            candidates.push_back(ancestor / HostFxrLibraryName());
+#ifdef _WIN32
+            candidates.push_back(ancestor / "Builds" / "Windows" / "MaraeEngine-Editor-Release" / HostFxrLibraryName());
+            candidates.push_back(ancestor / "MaraeEngine" / "Builds" / "Windows" / "MaraeEngine-Editor-Release" / HostFxrLibraryName());
+#else
+            candidates.push_back(ancestor / ".dotnet" / "host" / "fxr");
+            candidates.push_back(ancestor / "usr" / "share" / "dotnet" / "host" / "fxr");
+#endif
         }
         for (const fs::path& candidate : candidates)
             if (fs::is_regular_file(candidate)) return candidate;
+#ifndef _WIN32
+        std::vector<fs::path> dotnetRoots = {
+            fs::path("/usr/share/dotnet"), fs::path("/usr/lib/dotnet"),
+            fs::path("/usr/local/share/dotnet")
+        };
+        if (const char* root = std::getenv("DOTNET_ROOT"); root && *root)
+            dotnetRoots.insert(dotnetRoots.begin(), fs::path(root));
+        for (const fs::path& root : dotnetRoots)
+        {
+            const fs::path fxr = root / "host" / "fxr";
+            std::error_code error;
+            if (!fs::is_directory(fxr, error)) continue;
+            for (const auto& version : fs::directory_iterator(fxr, error))
+            {
+                const fs::path library = version.path() / HostFxrLibraryName();
+                if (fs::is_regular_file(library, error)) return library;
+            }
+        }
+#endif
         return {};
     }
 
@@ -132,7 +195,7 @@ namespace
         {
             fs::create_directories(m_destination.parent_path());
             if (!fs::create_directory(m_staging))
-                throw std::runtime_error("Não foi possível criar uma pasta temporária exclusiva para a build.");
+                throw std::runtime_error("Não foi possível criar uma pasta tempor?ria exclusiva para a build.");
             m_ownsStaging = true;
         }
 
@@ -162,7 +225,7 @@ namespace
                     fs::rename(m_backup, m_destination, rollbackError);
                     if (rollbackError)
                         result.Log.push_back("[ERR] A build anterior ficou preservada em " + m_backup.string() +
-                                             "; restauração automática falhou: " + rollbackError.message());
+                                             "; restaura??o autom?tica falhou: " + rollbackError.message());
                 }
                 throw;
             }
@@ -193,7 +256,7 @@ namespace
         try
         {
             if (!fs::is_directory(sourceDir))
-                throw std::runtime_error("Pasta necessária não encontrada: " + sourceDir.string());
+                throw std::runtime_error("Pasta necess?ria não encontrada: " + sourceDir.string());
             for (const fs::directory_entry& entry : fs::recursive_directory_iterator(
                      sourceDir, fs::directory_options::skip_permission_denied))
             {
@@ -224,7 +287,7 @@ namespace
         {
             if (!fs::exists(src))
             {
-                result.Log.push_back("[SKIP] Nao encontrado: " + src.string());
+                result.Log.push_back("[SKIP] Não encontrado: " + src.string());
                 ++result.FilesSkipped;
                 return false;
             }
@@ -252,7 +315,7 @@ namespace
     }
 
     // Copia recursivamente todos os arquivos de `srcDir` cujas extensões
-    // estão em `exts` para `dstDir`, mantendo a estrutura relativa.
+    // est?o em `exts` para `dstDir`, mantendo a estrutura relativa.
     void CopyByExtension(const fs::path& srcDir,
                          const fs::path& dstDir,
                          const std::vector<std::string>& exts,
@@ -281,7 +344,7 @@ namespace
         }
     }
 
-    // Gera o manifest de exportação
+    // Gera o manifest de exporta??o
     std::string ManifestValue(std::string value)
     {
         value.erase(std::remove(value.begin(), value.end(), '\r'), value.end());
@@ -327,7 +390,7 @@ namespace
         try
         {
             std::ofstream f(manifestPath);
-            if (!f.is_open()) throw std::runtime_error("Nao foi possivel criar o manifest");
+            if (!f.is_open()) throw std::runtime_error("Não foi possível criar o manifest");
 
             f << "name=" << ManifestValue(config.GameName) << "\n";
             if (!config.OfficialName.empty()) f << "official_name=" << ManifestValue(config.OfficialName) << "\n";
@@ -335,13 +398,13 @@ namespace
             if (!config.Description.empty()) f << "description=" << ManifestValue(config.Description) << "\n";
             f << "platform=" << GameExporter::PlatformName(config.Platform) << "\n";
             if (config.Platform == ExportPlatform::Desktop)
-                f << "runtime=MaraeGame.exe\n";
+                f << "runtime=" << RuntimeExecutableName() << "\n";
             else if (config.Platform == ExportPlatform::Android)
                 f << "runtime=android\n";
             else if (config.Platform == ExportPlatform::HTML)
                 f << "runtime=html\n";
             else
-                f << "runtime=MaraeGame.exe\n";
+                f << "runtime=" << RuntimeExecutableName() << "\n";
             f << "start_scene=" << startScene << "\n";
             f << "world=" << (config.World2D ? "2d" : "3d") << "\n";
             if (config.Platform == ExportPlatform::Desktop)
@@ -401,7 +464,7 @@ namespace
             const fs::path presentation = outputDir / "Presentation";
             fs::create_directories(presentation / "Gallery");
             std::ofstream meta(outputDir / "MaraePlatform.manifest", std::ios::binary);
-            if (!meta.is_open()) throw std::runtime_error("Nao foi possivel criar MaraePlatform.manifest");
+            if (!meta.is_open()) throw std::runtime_error("Não foi possível criar MaraePlatform.manifest");
             meta << "format=1\n";
             meta << "project_name=" << config.GameName << "\n";
             meta << "official_name=" << (config.OfficialName.empty() ? config.GameName : config.OfficialName) << "\n";
@@ -429,7 +492,7 @@ namespace
                     meta << "image=" << fs::relative(destination, outputDir).generic_string() << "\n";
             }
             meta << "package=local\n";
-            meta << "runtime=MaraeGame.exe\n";
+            meta << "runtime=" << RuntimeExecutableName() << "\n";
             result.Log.push_back("[OK] manifesto da Marae Platform: MaraePlatform.manifest");
             return true;
         }
@@ -437,6 +500,84 @@ namespace
         {
             result.ErrorMessage = ex.what();
             result.Log.push_back("[ERR] Marae Platform: " + result.ErrorMessage);
+            return false;
+        }
+    }
+
+    // Gera o pacote web: index.html com a cena embutida e web_scene.json
+    // (compatibilidade com hospedagem). Os assets já foram copiados para
+    // buildDir/Assets pela etapa comum, ent?o texturas e malhas OBJ
+    // referenciadas pela cena resolvem por caminho relativo.
+    bool WriteWebRuntime(const fs::path& outputDir,
+                         const fs::path& scenePath,
+                         ExportResult& result)
+    {
+        try
+        {
+            std::string json;
+            std::string jsonError;
+            if (!WebSceneExport::ExportSceneToJson(scenePath.string(), json, jsonError))
+                throw std::runtime_error(jsonError);
+
+            if (json.empty())
+                throw std::runtime_error("web_scene.json gerado está vazio");
+
+            const fs::path sceneJsonPath = outputDir / "web_scene.json";
+            {
+                std::ofstream sceneJson(sceneJsonPath, std::ios::binary);
+                if (!sceneJson.is_open())
+                    throw std::runtime_error("Não foi possível criar web_scene.json");
+                sceneJson << json;
+                sceneJson.flush();
+                if (!sceneJson.good())
+                    throw std::runtime_error("Erro ao escrever web_scene.json");
+            }
+            
+            // Verificar se o arquivo foi criado corretamente
+            if (!fs::exists(sceneJsonPath) || fs::file_size(sceneJsonPath) == 0)
+                throw std::runtime_error("web_scene.json não foi criado ou est? vazio");
+            
+            const fs::path indexPath = outputDir / "index.html";
+            {
+                std::string html = WebRuntimeData::GetIndexHtml();
+                const std::string marker = "__MARAE_SCENE_JSON__";
+                const std::size_t markerPos = html.find(marker);
+                if (markerPos == std::string::npos)
+                    throw std::runtime_error("marcador de cena ausente no runtime HTML");
+
+                // O elemento application/json aceita escapes JSON. Escapar '<'
+                // impede que dados da cena encerrem a tag </script> no HTML.
+                std::string embeddedScene = json;
+                std::size_t escapePos = 0;
+                while ((escapePos = embeddedScene.find('<', escapePos)) != std::string::npos)
+                {
+                    embeddedScene.replace(escapePos, 1, "\\u003c");
+                    escapePos += 6;
+                }
+                html.replace(markerPos, marker.size(), embeddedScene);
+
+                std::ofstream index(indexPath, std::ios::binary);
+                if (!index.is_open())
+                    throw std::runtime_error("Não foi possível criar index.html");
+                index << html;
+                index.flush();
+                if (!index.good())
+                    throw std::runtime_error("Erro ao escrever index.html");
+            }
+            
+            // Verificar se o arquivo foi criado corretamente
+            if (!fs::exists(indexPath) || fs::file_size(indexPath) == 0)
+                throw std::runtime_error("index.html não foi criado ou est? vazio");
+            
+            result.Log.push_back("[OK] runtime web: index.html (" + 
+                std::to_string(fs::file_size(indexPath)) + " bytes) + web_scene.json (" +
+                std::to_string(fs::file_size(sceneJsonPath)) + " bytes)");
+            return true;
+        }
+        catch (const std::exception& ex)
+        {
+            result.ErrorMessage = ex.what();
+            result.Log.push_back("[ERR] runtime web: " + result.ErrorMessage);
             return false;
         }
     }
@@ -453,7 +594,7 @@ namespace
             fs::path guide = outputDir / (platform == ExportPlatform::Android
                 ? "ANDROID_BUILD_INFO.txt" : "HTML_BUILD_INFO.txt");
             std::ofstream f(guide);
-            if (!f.is_open()) throw std::runtime_error("Nao foi possivel criar informacoes da plataforma");
+            if (!f.is_open()) throw std::runtime_error("Não foi possível criar informacoes da plataforma");
             f << "Marae Engine export\n";
             f << "game=" << gameName << "\n";
             f << "platform=" << GameExporter::PlatformName(platform) << "\n";
@@ -462,7 +603,9 @@ namespace
             if (platform == ExportPlatform::Android)
                 f << "status=Pacote de assets pronto para o runtime Android da Marae.\n";
             else
-                f << "status=Pacote de assets pronto para o runtime HTML da Marae.\n";
+                f << "status=Abra index.html diretamente ou sirva esta pasta em um navegador com WebGL2.\n"
+                  << "cena=index.html incorpora os dados para funcionar em file://; web_scene.json fica disponivel para hospedagem.\n"
+                  << "limita??es=sem f?sica, scripts C#, UI, ?udio, part?culas ou anima??o.\n";
             result.Log.push_back("[OK] informacoes da plataforma: " + guide.filename().string());
             return true;
         }
@@ -482,9 +625,14 @@ namespace
             std::ofstream readme(outputDir / "LEIA-ME.txt", std::ios::binary);
             if (!readme.is_open()) throw std::runtime_error("Não foi possível criar LEIA-ME.txt");
             readme << "Jogo: " << gameName << "\r\n\r\n"
-                   << "Para jogar, abra MaraeGame.exe. Mantenha os arquivos e pastas deste pacote juntos.\r\n"
-                   << "Este jogo foi exportado localmente pela Marae Engine.\r\n"
-                   << "Requisito: Windows x64, driver OpenGL 3.3 e .NET 8 Runtime para scripts C#.\r\n";
+                   << "Para jogar, execute " << RuntimeExecutableName()
+                   << ". Mantenha os arquivos e pastas deste pacote juntos.\r\n"
+                   << "Este jogo foi exportado localmente pela Marae Engine.\r\n";
+#ifdef _WIN32
+            readme << "Requisito: Windows x64, driver OpenGL 3.3 e .NET 8 Runtime para scripts C#.\r\n";
+#else
+            readme << "Requisito: Linux x64, driver OpenGL 3.3 e .NET 8 Runtime para scripts C#.\r\n";
+#endif
             result.Log.push_back("[OK] instruções: LEIA-ME.txt");
             return true;
         }
@@ -526,7 +674,7 @@ namespace
 } // namespace
 
 // ---------------------------------------------------------------------------
-// Implementação pública
+// Implementa??o p?blica
 // ---------------------------------------------------------------------------
 
 std::string GameExporter::RuntimeSourceDir()
@@ -540,10 +688,18 @@ std::string GameExporter::RuntimeSourceDir()
                                              static_cast<DWORD>(std::size(modulePath)));
     if (length > 0 && length < std::size(modulePath))
         exeDir = fs::path(modulePath).parent_path();
+#else
+    char modulePath[4096]{};
+    const ssize_t length = readlink("/proc/self/exe", modulePath, sizeof(modulePath) - 1);
+    if (length > 0)
+    {
+        modulePath[length] = '\0';
+        exeDir = fs::path(modulePath).parent_path();
+    }
 #endif
     if (exeDir.empty()) exeDir = fs::current_path();
 
-    if (fs::is_regular_file(exeDir / "MaraeEngine.exe"))
+    if (fs::is_regular_file(exeDir / EditorExecutableName()))
         return exeDir.string();
     return "";
 }
@@ -555,6 +711,14 @@ static fs::path CurrentMaraeExecutable()
     const DWORD length = GetModuleFileNameW(nullptr, modulePath,
                                              static_cast<DWORD>(std::size(modulePath)));
     if (length > 0 && length < std::size(modulePath)) return fs::path(modulePath);
+#else
+    char modulePath[4096]{};
+    const ssize_t length = readlink("/proc/self/exe", modulePath, sizeof(modulePath) - 1);
+    if (length > 0)
+    {
+        modulePath[length] = '\0';
+        return fs::path(modulePath);
+    }
 #endif
     return {};
 }
@@ -596,7 +760,11 @@ int GameExporter::RunRegressionTests()
     try
     {
         fs::create_directories(projectDir / "Assets" / "Scenes");
-        std::ofstream(projectDir / "Assets" / "Scenes" / "Main.scene") << "@entity\n";
+        {
+            std::ofstream mainScene(projectDir / "Assets" / "Scenes" / "Main.scene");
+            mainScene << "Hero\n0 1 0\n0 0 0 1\n1 1 1\n0.8 0.4 0.2\n\n"
+                      << "@primitive \"Cube\"\n";
+        }
         std::ofstream(projectDir / "Assets" / "Scenes" / "Alternate.scene") << "@alternate\n";
         fs::create_directories(projectDir / "Assets" / "Data");
         std::ofstream(projectDir / "Assets" / "Data" / "level.json") << "{\"seed\":42}\n";
@@ -627,9 +795,26 @@ int GameExporter::RunRegressionTests()
         html.StartScene = "Assets/Scenes/Main.scene";
         html.Platform = ExportPlatform::HTML;
         const ExportResult htmlResult = Export(html);
-        check(!htmlResult.Success && htmlResult.ErrorMessage.find("runtime/build real") != std::string::npos &&
-                  !fs::exists(html.OutputPath),
-              "HTML sem runtime real é recusado antes de criar pacote fictício");
+        std::ifstream htmlSceneJson(fs::path(html.OutputPath) / "web_scene.json");
+        const std::string htmlSceneJsonContents(
+            (std::istreambuf_iterator<char>(htmlSceneJson)), std::istreambuf_iterator<char>());
+        htmlSceneJson.close();
+        std::ifstream htmlIndex(fs::path(html.OutputPath) / "index.html");
+        const std::string htmlIndexContents(
+            (std::istreambuf_iterator<char>(htmlIndex)), std::istreambuf_iterator<char>());
+        htmlIndex.close();
+        check(htmlResult.Success &&
+                  fs::exists(fs::path(html.OutputPath) / "index.html") &&
+                  fs::exists(fs::path(html.OutputPath) / "web_scene.json") &&
+                  fs::exists(fs::path(html.OutputPath) / "MaraeExport.manifest") &&
+                  htmlSceneJsonContents.find("Hero") != std::string::npos,
+              "HTML gera index, cena serializada e manifesto");
+        check(htmlIndexContents.find("id=\"marae-scene-data\"") != std::string::npos &&
+                  htmlIndexContents.find("\"name\":\"Hero\"") != std::string::npos &&
+                  htmlIndexContents.find(
+                      "id=\"marae-scene-data\" type=\"application/json\">__MARAE_SCENE_JSON__") ==
+                      std::string::npos,
+              "HTML embute cena para abrir via file://");
 
         ExportConfig android = html;
         android.OutputPath = (testRoot / "AndroidBuild").string();
@@ -655,9 +840,9 @@ int GameExporter::RunRegressionTests()
         const std::string desktopManifestContents(
             (std::istreambuf_iterator<char>(desktopManifest)), std::istreambuf_iterator<char>());
         desktopManifest.close();
-        check(desktopResult.Success && fs::exists(fs::path(desktop.OutputPath) / "MaraeGame.exe") &&
+        check(desktopResult.Success && fs::exists(fs::path(desktop.OutputPath) / RuntimeExecutableName()) &&
                   fs::exists(fs::path(desktop.OutputPath) / "MaraeExport.manifest") &&
-                  fs::exists(fs::path(desktop.OutputPath) / "nethost.dll") &&
+                  fs::exists(fs::path(desktop.OutputPath) / HostFxrLibraryName()) &&
                   fs::exists(fs::path(desktop.OutputPath) / "Editor" / "Branding" / "MaraeIcon.png") &&
                   fs::exists(fs::path(desktop.OutputPath) / "LEIA-ME.txt") &&
                   fs::exists(fs::path(desktop.OutputPath) / "ScriptRuntime" / "MaraeEngine.Scripting.dll") &&
@@ -669,9 +854,9 @@ int GameExporter::RunRegressionTests()
                   desktopManifestContents.find("width=1600") != std::string::npos &&
                   desktopManifestContents.find("height=900") != std::string::npos &&
                   desktopManifestContents.find("window_mode=borderless") != std::string::npos,
-              "Desktop inclui runtime, manifesto e assets com extensões não conhecidas");
+              "Desktop inclui runtime, manifesto e assets com extens?es não conhecidas");
         check(fs::exists(fs::path(desktop.OutputPath) / "MaraeBuild.log"),
-              "exportação grava log de build junto ao pacote");
+              "exporta??o grava log de build junto ao pacote");
         check(fs::exists(fs::path(desktop.OutputPath) / "GameIcon.png") &&
                   desktopManifestContents.find("icon=GameIcon.png") != std::string::npos,
               "ícone configurado é copiado e registrado no manifesto");
@@ -681,14 +866,14 @@ int GameExporter::RunRegressionTests()
         invalidVersion.Version = "../../bad";
         const ExportResult invalidVersionResult = Export(invalidVersion);
         check(!invalidVersionResult.Success && !fs::exists(invalidVersion.OutputPath),
-              "versão inválida é recusada sem criar pacote");
+              "versão inv?lida ? recusada sem criar pacote");
 
         ExportConfig invalidResolution = desktop;
         invalidResolution.OutputPath = (testRoot / "InvalidResolution").string();
         invalidResolution.WindowWidth = 100;
         const ExportResult invalidResolutionResult = Export(invalidResolution);
         check(!invalidResolutionResult.Success && !fs::exists(invalidResolution.OutputPath),
-              "resolução inválida é recusada sem criar pacote");
+              "resolu??o inv?lida ? recusada sem criar pacote");
 
         std::ofstream(fs::path(desktop.OutputPath) / "stale-from-previous-build.txt") << "stale";
         const ExportResult cleanRebuildResult = Export(desktop);
@@ -699,7 +884,7 @@ int GameExporter::RunRegressionTests()
         check(cleanRebuildResult.Success &&
                   !fs::exists(fs::path(desktop.OutputPath) / "stale-from-previous-build.txt") &&
                   fs::exists(fs::path(desktop.OutputPath) / "Assets" / "Data" / "level.json"),
-              "reexportação publica uma pasta limpa sem arquivos obsoletos");
+              "reexporta??o publica uma pasta limpa sem arquivos obsoletos");
 
         std::ofstream(fs::path(desktop.OutputPath) / "preserve-existing.txt") << "preserve";
         ExportConfig refuseOverwrite = desktop;
@@ -713,7 +898,7 @@ int GameExporter::RunRegressionTests()
     }
     catch (const std::exception& ex)
     {
-        std::cout << "[ExportTest] FAIL: exceção no teste: " << ex.what() << std::endl;
+        std::cout << "[ExportTest] FAIL: exce??o no teste: " << ex.what() << std::endl;
         ++failures;
     }
 
@@ -734,7 +919,7 @@ ExportResult GameExporter::Export(const ExportConfig& config,
 {
     ExportResult result;
 
-    // ---- Validação básica ------------------------------------------------
+    // ---- Valida??o b?sica ------------------------------------------------
     if (config.ProjectPath.empty())
     {
         result.ErrorMessage = "ProjectPath nao configurado.";
@@ -755,7 +940,7 @@ ExportResult GameExporter::Export(const ExportConfig& config,
     }
     if (!IsSafeVersion(config.Version))
     {
-        result.ErrorMessage = "Versão inválida. Use letras, números, ponto, hífen ou + (ex.: 1.0.0).";
+        result.ErrorMessage = "Versão inv?lida. Use letras, n?meros, ponto, h?fen ou + (ex.: 1.0.0).";
         result.Log.push_back("[ERR] " + result.ErrorMessage);
         return result;
     }
@@ -764,7 +949,7 @@ ExportResult GameExporter::Export(const ExportConfig& config,
          config.WindowHeight < 200 || config.WindowHeight > 4320 ||
          config.WindowMode < 0 || config.WindowMode > 2))
     {
-        result.ErrorMessage = "Configuração de janela inválida: resolução ou modo fora do intervalo suportado.";
+        result.ErrorMessage = "Configura??o de janela inv?lida: resolu??o ou modo fora do intervalo suportado.";
         result.Log.push_back("[ERR] " + result.ErrorMessage);
         return result;
     }
@@ -790,58 +975,71 @@ ExportResult GameExporter::Export(const ExportConfig& config,
         packagedIconName = "GameIcon" + extension;
     }
 
-    // Não apague nem escreva dentro da pasta-fonte do projeto. A validação
+    // Não apague nem escreva dentro da pasta-fonte do projeto. A valida??o
     // acontece antes de remove_all para proteger o projeto contra destino
     // incorreto, inclusive quando o output é pai da pasta do projeto.
     try
     {
         if (!fs::exists(projectDir) || !fs::is_directory(projectDir))
-            throw std::runtime_error("A pasta do projeto não existe ou não é uma pasta.");
+            throw std::runtime_error("A pasta do projeto não existe ou não ? uma pasta.");
         std::error_code pathError;
         const fs::path canonicalProject = fs::weakly_canonical(projectDir, pathError);
         if (pathError) throw std::runtime_error("Não foi possível validar a pasta do projeto.");
         const fs::path canonicalOutput = fs::weakly_canonical(outputDir, pathError);
-        if (pathError) throw std::runtime_error("Não foi possível validar o destino da exportação.");
+        if (pathError) throw std::runtime_error("Não foi possível validar o destino da exporta??o.");
         if (fs::exists(outputDir) && !fs::is_directory(outputDir))
-            throw std::runtime_error("O destino da exportação existe e não é uma pasta.");
+            throw std::runtime_error("O destino da exporta??o existe e não ? uma pasta.");
         if (IsPathInsideOrEqual(canonicalOutput, canonicalProject) ||
             IsPathInsideOrEqual(canonicalProject, canonicalOutput))
-            throw std::runtime_error("O destino precisa ficar fora da pasta do projeto e não pode contê-la.");
+            throw std::runtime_error("O destino precisa ficar fora da pasta do projeto e não pode cont?-la.");
     }
     catch (const std::exception& ex)
     {
         result.ErrorMessage = ex.what();
-        result.Log.push_back("[ERR] Pré-validação: " + result.ErrorMessage);
+        result.Log.push_back("[ERR] Pr?-valida??o: " + result.ErrorMessage);
         return result;
     }
 
-    if (config.Platform == ExportPlatform::Android || config.Platform == ExportPlatform::HTML)
+    if (config.Platform == ExportPlatform::Android)
     {
-        result.ErrorMessage = std::string("Exportação ") + PlatformName(config.Platform) +
-            " indisponível: a Marae ainda não tem um runtime/build real para esta plataforma. "
+        result.ErrorMessage = std::string("Exporta??o ") + PlatformName(config.Platform) +
+            " indispon?vel: a Marae ainda não tem um runtime/build real para esta plataforma. "
             "Nenhum pacote incompleto foi gerado.";
         result.Log.push_back("[ERR] " + result.ErrorMessage);
         return result;
     }
 
-    const std::string runtimeSource = RuntimeSourceDir();
-    const fs::path executableSource = CurrentMaraeExecutable();
-    if (runtimeSource.empty() || executableSource.empty() || !fs::is_regular_file(executableSource))
+    // Runtime nativo só é exigido para os alvos que executam o MaraeGame.exe.
+    // HTML usa o runtime web autocontido gerado mais abaixo.
+    const bool needsNativeRuntime =
+        config.Platform == ExportPlatform::Desktop ||
+        config.Platform == ExportPlatform::MaraePlatform;
+    std::string runtimeSource;
+    fs::path executableSource;
+    fs::path managedRuntimeSource;
+    fs::path netHostSource;
+    fs::path brandingSource;
+    if (needsNativeRuntime)
     {
-        result.ErrorMessage = "Executável da Marae em execução não encontrado para gerar o runtime Desktop.";
-        result.Log.push_back("[ERR] " + result.ErrorMessage);
-        return result;
-    }
-    const fs::path runtimeDir(runtimeSource);
-    const fs::path managedRuntimeSource = FindManagedRuntimeDirectory(runtimeDir);
-    const fs::path netHostSource = FindNetHostLibrary(runtimeDir);
-    const fs::path brandingSource = FindBrandingDirectory(runtimeDir);
-    if (managedRuntimeSource.empty() || netHostSource.empty() || brandingSource.empty())
-    {
-        result.ErrorMessage = "Runtime Desktop incompleto: ScriptRuntime, nethost.dll ou Branding da janela não encontrado. "
-            "O export foi cancelado para não gerar um jogo sem suporte a scripts.";
-        result.Log.push_back("[ERR] " + result.ErrorMessage);
-        return result;
+        runtimeSource = RuntimeSourceDir();
+        executableSource = CurrentMaraeExecutable();
+        if (runtimeSource.empty() || executableSource.empty() || !fs::is_regular_file(executableSource))
+        {
+            result.ErrorMessage = "Execut?vel da Marae em execução não encontrado para gerar o runtime Desktop.";
+            result.Log.push_back("[ERR] " + result.ErrorMessage);
+            return result;
+        }
+        const fs::path runtimeDir(runtimeSource);
+        managedRuntimeSource = FindManagedRuntimeDirectory(runtimeDir);
+        netHostSource = FindNetHostLibrary(runtimeDir);
+        brandingSource = FindBrandingDirectory(runtimeDir);
+        if (managedRuntimeSource.empty() || netHostSource.empty() || brandingSource.empty())
+        {
+            result.ErrorMessage = "Runtime Desktop incompleto: ScriptRuntime, nethost.dll ou Branding da janela não encontrado. "
+                "O export foi cancelado para não gerar um jogo sem suporte a scripts.";
+            result.Log.push_back("[ERR] " + result.ErrorMessage);
+            return result;
+        }
     }
 
     if (config.StartScene.empty())
@@ -901,7 +1099,7 @@ ExportResult GameExporter::Export(const ExportConfig& config,
     catch (const std::exception& ex)
     {
         result.ErrorMessage = ex.what();
-        result.Log.push_back("[ERR] Nao foi possivel criar output: " + result.ErrorMessage);
+        result.Log.push_back("[ERR] Não foi possível criar output: " + result.ErrorMessage);
         return result;
     }
 
@@ -911,14 +1109,20 @@ ExportResult GameExporter::Export(const ExportConfig& config,
     {
         const fs::path srcDir(runtimeSource);
 
-            // Executável
+            // Executável nativo da plataforma.
+            const fs::path packagedExecutable = buildDir / RuntimeExecutableName();
             CopyOne(executableSource,
-                    buildDir / "MaraeGame.exe",
+                    packagedExecutable,
                     config.OverwriteOutput, result, "Runtime");
+#ifndef _WIN32
+            if (fs::exists(packagedExecutable))
+                chmod(packagedExecutable.c_str(), 0755);
+#endif
 
             // Todas as DLLs da pasta do runtime
             CopyEditorDlls(srcDir, buildDir, true, result);
-        CopyOne(netHostSource, buildDir / "nethost.dll",
+        const fs::path packagedHostFxr = buildDir / HostFxrLibraryName();
+        CopyOne(netHostSource, packagedHostFxr,
                 config.OverwriteOutput, result, "Host .NET");
         try
         {
@@ -937,14 +1141,14 @@ ExportResult GameExporter::Export(const ExportConfig& config,
         CopyDirectoryContents(brandingSource, buildDir / "Editor" / "Branding",
                               true, result, "Branding do runtime");
 
-        if (!fs::exists(buildDir / "MaraeGame.exe") ||
-            fs::file_size(buildDir / "MaraeGame.exe") == 0 ||
-            !fs::exists(buildDir / "nethost.dll") ||
-            fs::file_size(buildDir / "nethost.dll") == 0 ||
+        if (!fs::exists(packagedExecutable) ||
+            fs::file_size(packagedExecutable) == 0 ||
+            !fs::exists(packagedHostFxr) ||
+            fs::file_size(packagedHostFxr) == 0 ||
             !fs::exists(buildDir / "ScriptRuntime" / "MaraeEngine.Scripting.dll") ||
             !fs::exists(buildDir / "ScriptRuntime" / "MaraeEngine.Scripting.runtimeconfig.json"))
         {
-            result.ErrorMessage = "Exportação Desktop incompleta: runtime, host ou bibliotecas C# ausentes.";
+            result.ErrorMessage = "Exporta??o Desktop incompleta: runtime, host ou bibliotecas C# ausentes.";
             result.Log.push_back("[ERR] " + result.ErrorMessage);
             return result;
         }
@@ -1002,18 +1206,23 @@ ExportResult GameExporter::Export(const ExportConfig& config,
         }
         if (!WritePlatformGuide(buildDir, config.GameName, config.Platform, result))
             return result;
+        if (config.Platform == ExportPlatform::HTML)
+        {
+            if (!WriteWebRuntime(buildDir, canonicalScene, result))
+                return result;
+        }
         if (config.Platform == ExportPlatform::Desktop &&
             !WriteDesktopReadme(buildDir, config.GameName, result))
             return result;
     }
 
-    // Confirma que a cena escolhida e os binários requeridos estão realmente
+    // Confirma que a cena escolhida e os bin?rios requeridos est?o realmente
     // na pasta nova antes de substituir uma versão anterior.
     const fs::path packagedScene = buildDir / "Assets" / packagedSceneRelative;
     if (!fs::is_regular_file(packagedScene) || fs::file_size(packagedScene) == 0)
     {
         result.ErrorMessage = "A cena inicial não entrou na build: " + config.StartScene;
-        result.Log.push_back("[ERR] Validação: " + result.ErrorMessage);
+        result.Log.push_back("[ERR] Valida??o: " + result.ErrorMessage);
         return result;
     }
     if (!result.ErrorMessage.empty())
@@ -1040,7 +1249,7 @@ ExportResult GameExporter::Export(const ExportConfig& config,
     }
 
     // ---- Resumo ----------------------------------------------------------
-    progress("Exportacao concluida!", 1.0f);
+    progress("Exporta??o conclu?da!", 1.0f);
     {
         std::ostringstream summary;
         summary << "Total: " << result.FilesCopied << " copiados, "

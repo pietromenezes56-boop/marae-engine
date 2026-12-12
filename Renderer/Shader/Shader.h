@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include <glm/glm.hpp>
 #include <vector>
@@ -16,6 +16,9 @@ public:
 
     void SetModelMatrix(
         const glm::mat4& model);
+    // Alterna o shader de cena entre o caminho normal (uniform u_Model) e o
+    // caminho instanciado (matriz por instancia vinda dos atributos 5..8).
+    void SetInstanced(bool instanced);
     // Mantém espaço para as demais matrizes/uniforms mesmo no limite mínimo
     // de vertex uniforms garantido pelo OpenGL 3.3.
     static constexpr int MAX_SKIN_JOINTS = 48;
@@ -245,9 +248,15 @@ public:
     void SetShadowLightSpaceMatrix(
         const glm::mat4& matrix
     );
+    // Alterna o passe de sombra direcional entre u_Model e a matriz por
+    // instancia (atributos 5..8).
+    void SetShadowInstanced(bool instanced);
 
     bool CreatePointShadowShader();
     void UsePointShadowShader();
+    // Verdadeiro quando o shader de sombra local força os testes cedo, para
+    // que o passe de borda em resolu??o m?xima descarte o miolo antes do fragmento.
+    bool PointShadowUsesEarlyFragmentTests() const { return m_PointShadowEarlyTests; }
     void SetPointShadowModelMatrix(const glm::mat4& model);
     void SetPointShadowLightSpaceMatrix(const glm::mat4& matrix);
     void SetPointShadowLightPosition(float x, float y, float z);
@@ -263,6 +272,7 @@ private:
 
     // Cached uniform locations
     int m_LocModel = -1;
+    int m_LocInstanced = -1;
     int m_LocSkinningEnabled = -1;
     int m_LocSkinMatrices = -1;
     int m_LocView = -1;
@@ -281,6 +291,7 @@ private:
     int m_LocShadowCascadeWorldTexelSizes = -1;
     int m_LocDirectionalSourceAngularRadius = -1;
     int m_LocPointShadowAngularTexelSize = -1;
+    int m_LocPoissonDisk = -1;
     int m_LocShadowCascadeCount = -1;
     int m_LocUseShadows = -1;
     int m_LocDirectionalShadowsEnabled = -1;
@@ -413,15 +424,173 @@ private:
     };
     SpotLightLocs m_LocSpotLights[MAX_SPOT_LIGHTS];
 
+    // Cache dos valores por luz. As luzes costumam permanecer estáticas por
+    // v?rios quadros enquanto s? a c?mera se move; comparar antes de enviar
+    // evita ~10 chamadas glUniform por luz a cada quadro.
+    struct PointLightUniformCache {
+        glm::vec3 position{ 0.0f };
+        glm::vec3 color{ 0.0f };
+        float intensity = 0.0f;
+        float radius = 0.0f;
+        float sourceRadius = 0.0f;
+        float shadowSoftness = 0.0f;
+        float shadowStrength = 0.0f;
+        int   distanceSoftening = 0;
+        int   indirectContribution = 0;
+        int   shadowIndex = 0;
+        bool  valid = false;
+    };
+    PointLightUniformCache m_CachedPointLightUniforms[MAX_POINT_LIGHTS];
+
+    struct SpotLightUniformCache {
+        glm::vec3 position{ 0.0f };
+        glm::vec3 direction{ 0.0f };
+        glm::vec3 color{ 0.0f };
+        float intensity = 0.0f;
+        float range = 0.0f;
+        float innerCos = 0.0f;
+        float outerCos = 0.0f;
+        float sourceRadius = 0.0f;
+        float shadowSoftness = 0.0f;
+        float shadowStrength = 0.0f;
+        int   distanceSoftening = 0;
+        int   indirectContribution = 0;
+        int   shadowIndex = 0;
+        bool  valid = false;
+    };
+    SpotLightUniformCache m_CachedSpotLightUniforms[MAX_SPOT_LIGHTS];
+
     // Shadow shader uniform locations
     int m_LocShadowModel = -1;
     int m_LocShadowLightSpace = -1;
     int m_LocShadowOpacity = -1;
+    int m_LocShadowInstanced = -1;
 
     unsigned int m_PointShadowProgramID = 0;
+    bool m_PointShadowEarlyTests = false;
     int m_LocPointShadowModel = -1;
     int m_LocPointShadowLightSpace = -1;
     int m_LocPointShadowLightPosition = -1;
     int m_LocPointShadowFarPlane = -1;
     int m_LocPointShadowOpacity = -1;
+
+    // -----------------------------------------------------------------------
+    // Cached uniform values — evita glUniform* redundante quando o valor
+    // não mudou desde a ?ltima chamada. O estado de uniform do OpenGL
+    // persiste por programa, ent?o o cache ? v?lido enquanto o programa
+    // não for relinkado (o que não acontece em runtime).
+    // Inicializados com os valores default do OpenGL (0 / identidade).
+    // -----------------------------------------------------------------------
+    glm::mat4 m_CachedModel      = glm::mat4(1.0f);
+    glm::mat4 m_CachedView       = glm::mat4(1.0f);
+    glm::mat4 m_CachedProjection = glm::mat4(1.0f);
+    glm::mat4 m_CachedLightSpace = glm::mat4(1.0f);
+    glm::mat4 m_CachedShadowCascadeMatrices[MAX_SHADOW_CASCADES] = {
+        glm::mat4(1.0f), glm::mat4(1.0f), glm::mat4(1.0f), glm::mat4(1.0f)
+    };
+
+    glm::vec3 m_CachedColor          = glm::vec3(0.0f);
+    glm::vec3 m_CachedCameraPos      = glm::vec3(0.0f);
+    glm::vec3 m_CachedLightDirection = glm::vec3(0.0f);
+    glm::vec3 m_CachedLightColor     = glm::vec3(0.0f);
+    glm::vec3 m_CachedEmission       = glm::vec3(0.0f);
+    glm::vec3 m_CachedAmbientLightRGB = glm::vec3(0.0f);
+
+    float m_CachedOpacity             = 0.0f;
+    float m_CachedAmbientLightIntensity = 0.0f;
+    float m_CachedLightIntensity      = 0.0f;
+    float m_CachedShadowIntensity     = 0.0f;
+    float m_CachedGlobalShadowStrength = 0.0f;
+    float m_CachedMetallic            = 0.0f;
+    float m_CachedRoughness           = 0.0f;
+    float m_CachedSpecular            = 0.0f;
+    float m_CachedEmissionStrength    = 0.0f;
+
+    // Local light
+    bool  m_CachedLocalLightEnabled   = false;
+    float m_CachedSunInfluence        = 0.0f;
+    float m_CachedArtificialInfluence = 0.0f;
+    float m_CachedAmbientInfluence    = 0.0f;
+    bool  m_CachedReceiveShadows      = false;
+    float m_CachedShadowStrength      = 0.0f;
+    float m_CachedShadowBias          = 0.0f;
+    bool  m_CachedEnableReflections   = false;
+    float m_CachedReflectionStrength  = 0.0f;
+    bool  m_CachedEnableAO            = false;
+    float m_CachedAOStrength          = 0.0f;
+
+    // UV mode
+    int       m_CachedUVMode        = 0;
+    float     m_CachedUVWorldScale  = 0.0f;
+    glm::vec3 m_CachedObjectScale   = glm::vec3(0.0f);
+    glm::vec2 m_CachedUVAtlasGrid   = glm::vec2(0.0f);
+    glm::vec4 m_CachedCanvasBgColor = glm::vec4(0.0f);
+    glm::vec4 m_CachedUVExtraParams = glm::vec4(0.0f);
+
+    // Material
+    int  m_CachedMaterialType      = 0;
+    bool m_CachedHasDiffuseTexture = false;
+    int  m_CachedNormalTextureUnit = 0;
+    bool m_CachedHasNormalMap      = false;
+    float m_CachedNormalStrength   = 0.0f;
+    int  m_CachedEmissionTextureUnit = 0;
+    bool m_CachedHasEmissionMap    = false;
+
+    // Mirror
+    bool  m_CachedMirrorEnabled    = false;
+    int   m_CachedMirrorTextureUnit = 0;
+    float m_CachedMirrorIntensity  = 0.0f;
+    float m_CachedMirrorBlur       = 0.0f;
+    int   m_CachedMirrorMode       = 0;
+    glm::mat4 m_CachedMirrorViewProj = glm::mat4(1.0f);
+
+    // Reflection clip
+    bool      m_CachedReflectionClipEnabled = false;
+    glm::vec4 m_CachedReflectionClipPlane   = glm::vec4(0.0f);
+    bool      m_CachedReflectionDoubleSided = false;
+
+    // State flags
+    bool m_CachedInstanced      = false;
+    bool m_CachedUseShadows     = false;
+    bool m_CachedDirShadowsEnabled = false;
+    bool m_CachedDirShadowDistSoftening = false;
+    bool m_CachedDirShadowSubTexelFilter = false;
+    bool m_CachedAdvancedLightingEnabled = true;
+
+    // Global lighting params
+    bool  m_CachedGlobalLightEnabled = false;
+    float m_CachedGlobalIntensity    = 0.0f;
+    float m_CachedAmbientIntensity   = 0.0f;
+    float m_CachedSkyLightIntensity  = 0.0f;
+    float m_CachedSceneExposure      = 0.0f;
+    glm::vec3 m_CachedAmbientColorNew = glm::vec3(0.0f);
+    float m_CachedIndirectIntensity   = 0.0f;
+    float m_CachedContactShadowStrength = 0.0f;
+    float m_CachedContactShadowDistance = 0.0f;
+
+    // Shadow
+    glm::mat4 m_CachedShadowModel    = glm::mat4(1.0f);
+    glm::mat4 m_CachedShadowLightSpace = glm::mat4(1.0f);
+    float     m_CachedShadowOpacity  = 0.0f;
+    bool      m_CachedShadowInstanced = false;
+
+    // Point shadow
+    glm::mat4 m_CachedPointShadowModel = glm::mat4(1.0f);
+    glm::mat4 m_CachedPointShadowLightSpace = glm::mat4(1.0f);
+    glm::vec3 m_CachedPointShadowLightPos = glm::vec3(0.0f);
+    float     m_CachedPointShadowFarPlane = 0.0f;
+    float     m_CachedPointShadowOpacity  = 0.0f;
+
+    // Cascades
+    float m_CachedCascadeFarPlanes[MAX_SHADOW_CASCADES] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    float m_CachedCascadeDepthRanges[MAX_SHADOW_CASCADES] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    glm::vec2 m_CachedCascadeWorldTexelSizes[MAX_SHADOW_CASCADES] = {
+        glm::vec2(0.0f), glm::vec2(0.0f), glm::vec2(0.0f), glm::vec2(0.0f)
+    };
+    float m_CachedDirectionalSourceAngularRadius = 0.0f;
+    float m_CachedPointShadowAngularTexelSize = 0.0f;
+
+    // Point/spot light counts
+    int m_CachedPointLightCount = 0;
+    int m_CachedSpotLightCount  = 0;
 };

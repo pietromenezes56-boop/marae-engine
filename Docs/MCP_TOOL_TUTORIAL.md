@@ -218,22 +218,22 @@ Prompts are instruction templates for the AI client; they do not perform actions
 
 ## 8. Troubleshooting
 
-**The client cannot find the server**
+**The client cannot find the server**  
 Check the executable path, ensure `--mcp-server` appears before the project path, and confirm the project root contains `Assets`. Restart the MCP server in the client after changing its configuration.
 
-**The AI sees the wrong project**
+**The AI sees the wrong project**  
 Call `project_info`. If the name or path is wrong, correct the project root in the client configuration.
 
-**A tool cannot find a scene**
+**A tool cannot find a scene**  
 Call `list_scenes` and copy the returned path exactly. The path must be under `Assets/Scenes` and end in `.scene`.
 
-**The wrong entity is changed or the entity is not found**
+**The wrong entity is changed or the entity is not found**  
 Call `inspect_scene`, copy the exact name, and provide `occurrence` for duplicate names. The index starts at zero.
 
-**An MCP edit disappears after saving in Marae**
+**An MCP edit disappears after saving in Marae**  
 Close the project before editing with MCP. An editor holding a scene in memory can overwrite the file with an older version. Reopen or reload the scene after the operation.
 
-**A created script does not work in Play**
+**A created script does not work in Play**  
 Creating a file does not attach it to an object or prove that it compiles. Open and compile the script in Marae, attach the C# Script component to an entity, and check the scene dependencies.
 
 ## 9. Example requests

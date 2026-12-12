@@ -6,7 +6,7 @@
 #include <memory>
 #include <glm/glm.hpp>
 
-// InstancedRenderer - Gerencia renderização instanciada de objetos repetidos
+// InstancedRenderer - Gerencia renderiza??o instanciada de objetos repetidos
 // Detecta automaticamente objetos com o mesmo mesh e renderiza em batch
 class InstancedRenderer
 {
@@ -33,20 +33,20 @@ public:
     InstancedRenderer();
     ~InstancedRenderer();
 
-    // Adiciona uma instância para renderização
+    // Adiciona uma inst?ncia para renderiza??o
     void AddInstance(const MeshKey& key, const InstancedMesh::InstanceData& instance);
 
-    // Limpa todas as instâncias (chamado a cada frame)
+    // Limpa todas as inst?ncias (chamado a cada frame)
     void ClearInstances();
 
-    // Renderiza todas as instâncias agrupadas
+    // Renderiza todas as inst?ncias agrupadas
     void Render();
 
     // Registra um mesh base para uma chave
     void RegisterMesh(const MeshKey& key, const float* vertices, size_t vertexCount, size_t vertexStride,
                      const unsigned int* indices, size_t indexCount);
 
-    // Define capacidade máxima de instâncias por mesh
+    // Define capacidade m?xima de inst?ncias por mesh
     void SetMaxInstancesPerMesh(size_t maxInstances);
 
     // Estatísticas

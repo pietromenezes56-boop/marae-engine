@@ -2,8 +2,8 @@
 
 #include <algorithm>
 
-// Configuração global do sistema de iluminação avançada. O recurso é opt-in:
-// projetos antigos e cenas que não precisam de iluminação dinâmica continuam
+// Configura??o global do sistema de ilumina??o avan?ada. O recurso ? opt-in:
+// projetos antigos e cenas que não precisam de ilumina??o din?mica continuam
 // no caminho barato quando Enabled permanece falso.
 enum class LightingQuality
 {
@@ -12,6 +12,28 @@ enum class LightingQuality
     High = 2,
     Ultra = 3
 };
+
+// Resolu??o de shadow map travada em pot?ncias de 2. Valores ?mpares ou
+// intermedi?rios (por exemplo 1536 ou 3072) não são op??es válidas: a borda
+// da sombra precisa de um mapa quadrado e o miolo usa exatamente a metade.
+inline int SnapShadowResolution(int value, int minimum, int maximum)
+{
+    static constexpr int kSteps[] = { 128, 256, 512, 1024, 2048, 4096, 8192 };
+    int best = kSteps[0];
+    int bestDistance = 1000000;
+    for (int step : kSteps)
+    {
+        if (step < minimum || step > maximum)
+            continue;
+        const int distance = std::abs(value - step);
+        if (distance <= bestDistance)
+        {
+            bestDistance = distance;
+            best = step;
+        }
+    }
+    return best;
+}
 
 struct LightingSettings
 {
@@ -23,8 +45,8 @@ struct LightingSettings
     bool DayNightCycleEnabled = false;
     bool DirectionalDistanceSoftening = true;
 
-    // Padrão leve: iluminação local continua funcionando, mas sem custo de
-    // Ultra/irradiância pesada em todo projeto novo.
+    // Padr?o leve: ilumina??o local continua funcionando, mas sem custo de
+    // Ultra/irradi?ncia pesada em todo projeto novo.
     LightingQuality Quality = LightingQuality::Performance;
 
     int MaxPointLights = 4;
@@ -36,7 +58,7 @@ struct LightingSettings
     float ContactShadowDistance = 0.75f;
     float ShadowDistance = 220.0f;
 
-    int ShadowMapResolution = 1024;
+    int ShadowMapResolution = 2048; // Aumentado de 1024 para reduzir pixela??o das sombras
     int PointShadowMapResolution = 512;
 
     // Hora solar em horas locais (0..24); a velocidade é expressa em
@@ -44,8 +66,9 @@ struct LightingSettings
     float DayTimeHours = 12.0f;
     float DayNightCycleSpeedHoursPerSecond = 0.005f;
     float SunAzimuthDegrees = 35.0f;
-    // Diâmetro angular aparente do Sol (e da Lua quando ela assume a luz
-    // direcional), em graus. 0.53° aproxima o valor observado da Terra.
+    // Diametro angular aparente do Sol (e da Lua quando ela assume a luz
+    // direcional), em graus. O disco solar real medido da Terra e 0.53°,
+    // que e o valor usado para a penumbra fisica das sombras direcionais.
     float DirectionalSourceAngularDiameterDegrees = 0.53f;
     float SunIntensityScale = 3.0f;
 
@@ -60,8 +83,8 @@ struct LightingSettings
         ContactShadowStrength = std::clamp(ContactShadowStrength, 0.0f, 1.0f);
         ContactShadowDistance = std::clamp(ContactShadowDistance, 0.01f, 10.0f);
         ShadowDistance = std::clamp(ShadowDistance, 10.0f, 10000.0f);
-        ShadowMapResolution = std::clamp(ShadowMapResolution, 512, 4096);
-        PointShadowMapResolution = std::clamp(PointShadowMapResolution, 256, 2048);
+        ShadowMapResolution = SnapShadowResolution(ShadowMapResolution, 256, 8192);
+        PointShadowMapResolution = SnapShadowResolution(PointShadowMapResolution, 128, 4096);
         DayTimeHours = std::clamp(DayTimeHours, 0.0f, 24.0f);
         DayNightCycleSpeedHoursPerSecond = std::clamp(
             DayNightCycleSpeedHoursPerSecond, 0.00001f, 1.0f);

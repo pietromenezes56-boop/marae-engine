@@ -19,6 +19,13 @@ public:
         const LightingSettings& settings,
         unsigned int rendererResolution);
     static float ResolveShadowDistance(const LightingSettings& settings, float fallback);
+    // Alcance real das sombras: limita a dist?ncia pedida ? densidade de texels
+    // que o shadow map atual consegue sustentar com nitidez. Além desse ponto a
+    // sombra se desvanece, em vez de esticar um mapa de resolu??o fixa sobre uma
+    // área enorme e virar uma mancha escura.
+    static float ResolveEffectiveShadowDistance(
+        float shadowDistance,
+        unsigned int shadowMapResolution);
     static int ResolveCascadeCount(float shadowDistance, int requestedCascadeCount);
     static std::array<float, 4> ResolveCascadeFarPlanes(float shadowDistance, int cascadeCount);
 };

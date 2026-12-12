@@ -16,9 +16,9 @@ class Scene;
 //   Save               — salva o estado atual de uma entidade no arquivo .prefab
 //   Load               — carrega um .prefab numa entidade já existente
 //   Instantiate        — cria nova entidade na cena a partir de um .prefab
-//   ApplyToFile        — aplica as mudanças de uma instância de volta ao .prefab
-//   RevertInstance     — restaura a instância ao estado do .prefab
-//   ApplyToAllInstances— propaga o .prefab para todas as instâncias na cena
+//   ApplyToFile        - aplica as mudan?as de uma inst?ncia de volta ao .prefab
+//   RevertInstance     - restaura a inst?ncia ao estado do .prefab
+//   ApplyToAllInstances- propaga o .prefab para todas as inst?ncias na cena
 // ---------------------------------------------------------------------------
 class Prefab
 {
@@ -34,16 +34,16 @@ public:
     // Vincula a raiz (e opcionalmente filhos) preenchendo PrefabPath.
     static Entity& Instantiate(Scene& scene, const std::string& path);
 
-    // Sobrescreve o arquivo .prefab com o estado atual da entidade-instância e sua hierarquia de filhos.
+    // Sobrescreve o arquivo .prefab com o estado atual da entidade-inst?ncia e sua hierarquia de filhos.
     // Retorna false se a entidade não tiver PrefabPath definido.
     static bool ApplyToFile(const Entity& entity, const Scene* scene = nullptr);
 
     // Restaura a entidade (e seus filhos de prefab se scene != nullptr) ao estado salvo no .prefab.
     static bool RevertInstance(Entity& entity, Scene* scene = nullptr);
 
-    // Aplica o .prefab a todas as instâncias na cena que compartilham o mesmo PrefabPath.
-    // Preserva a posição/rotação/escala mundial de cada instância raiz se keepTransform == true.
-    // Recria / atualiza todos os nós filhos vinculados ao prefab em cada instância!
+    // Aplica o .prefab a todas as inst?ncias na cena que compartilham o mesmo PrefabPath.
+    // Preserva a posi??o/rota??o/escala mundial de cada inst?ncia raiz se keepTransform == true.
+    // Recria / atualiza todos os n?s filhos vinculados ao prefab em cada inst?ncia!
     static void ApplyToAllInstances(Scene& scene,
                                     const std::string& prefabPath,
                                     bool keepTransform = true);

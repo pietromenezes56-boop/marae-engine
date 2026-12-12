@@ -27,13 +27,13 @@ public:
     void CreateBaseMesh(const float* vertices, size_t vertexCount, size_t vertexStride,
                         const unsigned int* indices, size_t indexCount);
 
-    // Define capacidade máxima de instâncias
+    // Define capacidade m?xima de inst?ncias
     void SetMaxInstances(size_t maxInstances);
 
-    // Atualiza os dados das instâncias
+    // Atualiza os dados das inst?ncias
     void UpdateInstances(const std::vector<InstanceData>& instances);
 
-    // Renderiza todas as instâncias em um draw call
+    // Renderiza todas as inst?ncias em um draw call
     void Draw();
 
     // Limpa recursos

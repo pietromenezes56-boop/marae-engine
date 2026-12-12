@@ -197,7 +197,7 @@ void RaceGame::Update(const DemoGameContext& ctx, float deltaTime)
     }
 
     // IA simples baseada na mesma rota fechada. Ela já é suficiente para
-    // validar movimentação, câmera e colisões do projeto de corrida.
+    // validar movimenta??o, c?mera e colis?es do projeto de corrida.
     for (size_t i = 0; i < m_AICarIDs.size(); ++i)
     {
         Entity* ai = ctx.Scene.FindEntityByID(m_AICarIDs[i]);
@@ -217,7 +217,7 @@ void RaceGame::Update(const DemoGameContext& ctx, float deltaTime)
         ai->Velocity = Vector3(0.0f, 0.0f, 0.0f);
     }
 
-    // Câmera de perseguição: o botão direito ainda permite olhar livremente.
+    // C?mera de persegui??o: o bot?o direito ainda permite olhar livremente.
     const bool freeLook = glfwGetMouseButton(
         ctx.Window.GetNativeWindow(), GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS;
     if (!freeLook)

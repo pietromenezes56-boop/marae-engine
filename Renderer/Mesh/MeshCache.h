@@ -11,10 +11,20 @@ public:
     static std::shared_ptr<Mesh> GetCube();
     // Quad imutável compartilhado por sprites 2D; o Modelador usa copy-on-write.
     static std::shared_ptr<Mesh> GetQuad();
+    static std::shared_ptr<Mesh> GetSphere();
+    static std::shared_ptr<Mesh> GetCylinder();
+    static std::shared_ptr<Mesh> GetCone();
 
-    // Cada entidade precisa possuir uma malha própria: o modo Modelador pode
-    // editar os vértices sem deformar todos os cubos da cena.
+    // Retorna o cubo compartilhado do cache. Vários cubos default apontam
+    // para a mesma malha, o que permite desenhá-los em uma única chamada
+    // instanciada. Como a posse deixa de ser exclusiva, todo caminho de
+    // edi??o precisa chamar EnsureUniqueMesh antes de alterar os v?rtices.
     static std::shared_ptr<Mesh> CreateCubeInstance();
+
+    // Garante posse exclusiva da malha antes de editá-la. Malhas
+    // compartilhadas (cubo/quad padr?o, assets em cache) são clonadas para
+    // que a edi??o não se propague ?s demais entidades.
+    static void EnsureUniqueMesh(std::shared_ptr<Mesh>& mesh);
 
     static std::shared_ptr<Mesh> Load(const std::string& path);
 

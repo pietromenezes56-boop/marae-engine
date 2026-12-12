@@ -156,7 +156,7 @@ private:
         int fgShadowW = -1; int fgMidW = -1; int fgHighW = -1;
 
         int dEnabled = -1;
-        int dFocalDist = -1; int dFocalRange = -1;
+        int dFocalDist = -1; int dFocalLength = -1;
         int dAperture = -1; int dMaxBlur = -1;
 
         int mbEnabled = -1; int mbIntensity = -1; int mbSamples = -1;

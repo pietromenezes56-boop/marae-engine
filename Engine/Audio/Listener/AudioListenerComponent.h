@@ -5,8 +5,8 @@
 // Deve existir exatamente UM listener ativo na cena. O AudioSystem usa o
 // primeiro listener ativo encontrado.
 //
-// A posição/orientação vêm do Transform da entidade a cada frame.
-// A velocidade é derivada da variação de posição entre frames (para Doppler).
+// A posi??o/orienta??o v?m do Transform da entidade a cada frame.
+// A velocidade ? derivada da varia??o de posi??o entre frames (para Doppler).
 // ---------------------------------------------------------------------------
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -18,11 +18,11 @@ struct AudioListenerComponent
     // Escala global de volume para este listener (normalmente 1)
     float VolumeScale     = 1.0f;
 
-    // Se verdadeiro, o AudioSystem atualiza automaticamente a posição/orientação
+    // Se verdadeiro, o AudioSystem atualiza automaticamente a posi??o/orienta??o
     // a partir do Transform da entidade. Se falso, usa os campos abaixo.
     bool  AutoFollowTransform = true;
 
-    // ---- Posição/orientação manual (usados quando AutoFollow=false) ------
+    // ---- Posi??o/orienta??o manual (usados quando AutoFollow=false) ------
     glm::vec3 ManualPosition  = glm::vec3(0.f);
     glm::vec3 ManualForward   = glm::vec3(0.f, 0.f, -1.f);
     glm::vec3 ManualUp        = glm::vec3(0.f, 1.f,  0.f);
@@ -31,7 +31,7 @@ struct AudioListenerComponent
     glm::vec3 WorldPosition   = glm::vec3(0.f);
     glm::vec3 WorldForward    = glm::vec3(0.f, 0.f, -1.f);
     glm::vec3 WorldUp         = glm::vec3(0.f, 1.f,  0.f);
-    glm::vec3 Velocity        = glm::vec3(0.f);   // m/s, derivada de posição
+    glm::vec3 Velocity        = glm::vec3(0.f);   // m/s, derivada de posi??o
 
     // Índice do listener no miniaudio (sempre 0 para projetos com 1 listener)
     uint32_t ListenerIndex    = 0;

@@ -5,6 +5,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <map>
 #include <utility>
 #include "../Renderer/Framebuffer/Framebuffer.h"
 #include "../Window/Window.h"
@@ -20,6 +21,7 @@
 #include "../Engine/Systems/AnimationSystem.h"
 #include "../Engine/DemoGames/RaceGame.h"
 #include "../Engine/DemoGames/SurvivalGame.h"
+#include "../Engine/DemoGames/FormulaGame.h"
 #include "../Engine/Audio/AudioSystem.h"
 #include "../Engine/Audio/AudioSceneSync.h"
 #include "../Editor/CodeEditor/CodeEditor.h"
@@ -73,6 +75,19 @@ class Application
     friend class SceneManager;
 public:
 
+    struct PhysicsContactDebugInfo
+    {
+        uint64_t EntityA = 0;
+        uint64_t EntityB = 0;
+        float PointX = 0.0f;
+        float PointY = 0.0f;
+        float PointZ = 0.0f;
+        float NormalX = 0.0f;
+        float NormalY = 0.0f;
+        float NormalZ = 0.0f;
+        bool IsTrigger = false;
+    };
+
     Window& GetWindow();
 
     // Construtor padrão (legado — usado em testes sem hub)
@@ -111,6 +126,8 @@ public:
     void RequestGraphicsAPISwitch(GraphicsAPI api);
     // Executa testes determinísticos do solver sem iniciar o loop do editor.
     int RunPhysicsRegressionTests();
+    // Verifica o layout inicial do ImGui sem criar janela gráfica.
+    static int RunDefaultDockLayoutRegressionTests();
     int RunUIRegressionTests();
     int RunRecoveryRegressionTests();
     int RunSceneRegressionTests();
@@ -159,6 +176,8 @@ public:
     Camera GetViewportCamera() const;
     const Entity* GetActiveSceneCamera() const;
     AudioSystem& GetAudioSystem();
+    const std::map<std::pair<uint64_t, uint64_t>, PhysicsContactDebugInfo>&
+        GetPhysicsContactDebugInfo() const { return m_PhysicsContactDebugInfo; }
     void RenderCameraPreview(Entity& cameraEntity, int width = 320, int height = 180);
     uint32_t GetCameraPreviewTexture() const { return m_CameraPreviewFramebuffer.GetTexture(); }
     int GetCameraPreviewWidth() const { return m_CameraPreviewFramebuffer.GetWidth(); }
@@ -296,6 +315,7 @@ public:
     void MarkDirty();
     bool IsDirty() const { return m_SceneDirty; }
     void ClearDirty() { m_SceneDirty = false; }
+    void RequestEditorClose();
 
     // Audio preview controls for Inspector
     void PreviewAudioForSelectedEntity();
@@ -509,6 +529,9 @@ private:
     // Solver de física 2D/3D (passos fixos, broadphase, contatos, impulsos).
     // O estado do acumulador e dos pares de contato vive no módulo.
     PhysicsWorld m_PhysicsWorld;
+    // Último ponto/normal reportado pelo solver para cada par ativo. Só é
+    // atualizado nos callbacks de contato, sem custo de polling no frame.
+    std::map<std::pair<uint64_t, uint64_t>, PhysicsContactDebugInfo> m_PhysicsContactDebugInfo;
     std::unordered_map<uint64_t, float> m_ScriptTimes;
     AudioSceneSync m_AudioSceneSync;
 
@@ -517,6 +540,7 @@ private:
     // do ciclo de vida do editor.
     RaceGame m_RaceGame;
     SurvivalGame m_SurvivalGame;
+    FormulaGame m_FormulaGame;
     DemoGameContext MakeDemoGameContext();
 
     bool m_SceneDirty = false;
@@ -529,6 +553,7 @@ private:
 
     bool m_EditorSettingsLoaded = false;
     bool m_EditorSettingsSavePending = false;
+    int m_EditorDockLayoutVersion = 0;
     double m_EditorSettingsLastChangeTime = 0.0;
     std::string m_LastEditorSettingsSnapshot;
 

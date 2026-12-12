@@ -3,8 +3,8 @@
 // ---------------------------------------------------------------------------
 // VulkanLightingProcessor
 //
-// Processador de iluminação artificial pesada usando Vulkan.
-// Gerencia cálculos de iluminação para muitas luzes Point/Spot/Area.
+// Processador de ilumina??o artificial pesada usando Vulkan.
+// Gerencia c?lculos de ilumina??o para muitas luzes Point/Spot/Area.
 // Ativado automaticamente quando há muitas luzes na cena.
 // ---------------------------------------------------------------------------
 
@@ -27,9 +27,9 @@ struct LightData
 struct VulkanLightingConfig
 {
     bool Enabled = false;
-    int MaxLights = 256;  // Muito mais que o limite padrão do OpenGL
+    int MaxLights = 256;  // Muito mais que o limite padr?o do OpenGL
     int LightCountThreshold = 32;  // Ativa quando tem >32 luzes
-    bool UseComputeShaders = true;  // Usar compute shaders para cálculo de iluminação
+    bool UseComputeShaders = true;  // Usar compute shaders para c?lculo de ilumina??o
 };
 
 class VulkanLightingProcessor

@@ -26,7 +26,7 @@ public:
     const std::vector<std::shared_ptr<AudioEvent>>& GetAll() const;
 
     // --- Trigger ----------------------------------------------------------
-    // Dispara um evento em posição 3D
+    // Dispara um evento em posi??o 3D
     AudioVoiceID Trigger(const std::string& name,
                          const glm::vec3& position = glm::vec3(0.f),
                          float currentTime = 0.f);

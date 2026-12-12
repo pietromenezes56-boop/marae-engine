@@ -26,13 +26,44 @@
 #include <fstream>
 #include <sstream>
 #include <chrono>
+#include <thread>
+#ifndef _WIN32
+#include <sys/sysinfo.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 #include <algorithm>
 #include <iostream>
+#include <cerrno>
 #include <cstring>
 #include <ctime>
 #include <cctype>
 
 namespace fs = std::filesystem;
+
+#ifndef _WIN32
+static bool OpenLocalFolder(const std::string& path)
+{
+    const pid_t child = fork();
+    if (child < 0) return false;
+    if (child == 0)
+    {
+        const pid_t detachedChild = fork();
+        if (detachedChild < 0) _exit(126);
+        if (detachedChild > 0) _exit(0);
+        setsid();
+        execlp("xdg-open", "xdg-open", path.c_str(), static_cast<char*>(nullptr));
+        _exit(127);
+    }
+    int status = 0;
+    while (waitpid(child, &status, 0) < 0)
+    {
+        if (errno != EINTR) return false;
+    }
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+#endif
 
 // ---------------------------------------------------------------------------
 // Carrega logo
@@ -449,7 +480,7 @@ void ProjectHub::RenderMainWindow()
             ImGui::Dummy({0,8.f});
         }
 
-        // --- Configuracoes ---
+        // --- Configurações ---
         ImGui::SetCursorPosX(btnX);
         if (GhostBtn((std::string("  ") + L("hub.settings") + "   ##cfg").c_str(),
                      {btnW, btnH}, m_ShowSettings && !m_ShowTerms))
@@ -697,6 +728,8 @@ void ProjectHub::RenderProjectList()
             {
 #ifdef _WIN32
                 ShellExecuteA(nullptr, "open", sel.Path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+#else
+                OpenLocalFolder(sel.Path);
 #endif
             }
             if (ImGui::Button(UI("Remover da lista"), {-1.f, 28.f}))
@@ -718,7 +751,8 @@ void ProjectHub::RenderProjectList()
 
     if (m_ShowRenameModal)     RenderRenameProjectModal();
     if (m_ShowDeleteModal)     RenderDeleteProjectModal();
-    if (m_ShowHardwareWarning) RenderHardwareWarningModal();
+    // Hardware check desativado - modal não mais exibido
+    // if (m_ShowHardwareWarning) RenderHardwareWarningModal();
 }
 
 // ---------------------------------------------------------------------------
@@ -848,7 +882,7 @@ void ProjectHub::RenderNewProjectModal()
     struct WCard { ProjectWorldType t; const char* label; const char* desc; };
     static const WCard wc[] = {
         {ProjectWorldType::World2D, "2D", "Sprites, UI e jogos ortograficos."},
-        {ProjectWorldType::World3D, "3D", "Viewport 3D, iluminacao e assets tridimensionais."},
+        {ProjectWorldType::World3D, "3D", "Viewport 3D, iluminação e assets tridimensionais."},
     };
     const float wcW = (ImGui::GetContentRegionAvail().x - 8.f) * 0.5f;
     const float wcH = 60.f;
@@ -885,7 +919,7 @@ void ProjectHub::RenderNewProjectModal()
     ImGui::Separator();
     ImGui::Dummy({0,10.f});
 
-    // --- Qualidade grafica ---
+    // --- Qualidade gráfica ---
     if (m_FontBold) ImGui::PushFont(m_FontBold);
     ImGui::TextUnformatted(L("hub.graphics_quality"));
     if (m_FontBold) ImGui::PopFont();
@@ -965,7 +999,7 @@ void ProjectHub::RenderNewProjectModal()
 }
 
 // ---------------------------------------------------------------------------
-// Configuracoes
+// Configurações
 // ---------------------------------------------------------------------------
 void ProjectHub::RenderSettingsPanel()
 {
@@ -1108,60 +1142,75 @@ void ProjectHub::RenderSettingsPanel()
 // ---------------------------------------------------------------------------
 void ProjectHub::OpenProject(const ProjectInfo& project)
 {
-    if (project.WorldType == ProjectWorldType::World3D)
-    {
-        MEMORYSTATUSEX mem{}; mem.dwLength=sizeof(mem);
-        const bool hasMem = GlobalMemoryStatusEx(&mem)!=FALSE;
-        SYSTEM_INFO cpu{}; GetSystemInfo(&cpu);
-        const uint64_t ramGB = hasMem ? mem.ullTotalPhys/(1024ull*1024ull*1024ull) : 0;
-        const unsigned cores = cpu.dwNumberOfProcessors;
-        const GLubyte* rb = glGetString(GL_RENDERER);
-        const std::string gpu = rb ? reinterpret_cast<const char*>(rb) : "Unknown GPU";
-        std::string gpuL=gpu; std::transform(gpuL.begin(),gpuL.end(),gpuL.begin(),[](unsigned char c){return (char)std::tolower(c);});
-        const bool sw = gpuL.find("microsoft basic")!=std::string::npos||gpuL.find("gdi generic")!=std::string::npos||gpuL.find("llvmpipe")!=std::string::npos||gpuL.find("swiftshader")!=std::string::npos;
-        const bool arc = gpuL.find("arc")!=std::string::npos;
-        const bool intelRisk = !arc&&(gpuL.find("intel(r) uhd")!=std::string::npos||gpuL.find("intel uhd")!=std::string::npos||gpuL.find("intel(r) hd graphics")!=std::string::npos||gpuL.find("intel hd graphics")!=std::string::npos);
-        uint64_t minRam=4; unsigned minCores=2; bool needHW=false;
-        switch(project.Quality){ case GraphicsQuality::Performance:minRam=4;minCores=2;break; case GraphicsQuality::Balanced:minRam=8;minCores=4;break; case GraphicsQuality::HighFidelity:minRam=12;minCores=6;break; case GraphicsQuality::Ultra:minRam=16;minCores=8;needHW=true;break; default:break; }
-        const bool below = (hasMem&&ramGB<minRam)||cores<minCores||(needHW&&sw);
-        if (below||intelRisk)
-        {
-            m_PendingHardwareProject=project; m_HardwareDriverRisk=intelRisk;
-            char det[512];
-            std::snprintf(det,sizeof(det),"Profile: %s\nRAM: %s%llu GB (min %llu GB)\nCores: %u (min %u)\nGPU: %s%s%s",
-                QName(project.Quality),hasMem?"":"unavailable; ",(unsigned long long)ramGB,(unsigned long long)minRam,
-                cores,minCores,gpu.c_str(),sw?" — software":"",intelRisk?"\nIntegrated Intel driver has a known failure risk.":"");
-            m_HardwareWarningDetails=det; m_ShowHardwareWarning=true; return;
-        }
-    }
+    // Hardware check desativado - projeto abre diretamente sem verifica??o de RAM/Cores/GPU
+    // if (project.WorldType == ProjectWorldType::World3D)
+    // {
+    // #ifdef _WIN32
+    //     MEMORYSTATUSEX mem{}; mem.dwLength=sizeof(mem);
+    //     const bool hasMem = GlobalMemoryStatusEx(&mem)!=FALSE;
+    //     SYSTEM_INFO cpu{}; GetSystemInfo(&cpu);
+    //     const uint64_t ramGB = hasMem ? mem.ullTotalPhys/(1024ull*1024ull*1024ull) : 0;
+    //     const unsigned cores = cpu.dwNumberOfProcessors;
+    // #else
+    //     struct sysinfo mem{};
+    //     const bool hasMem = ::sysinfo(&mem) == 0;
+    //     const uint64_t ramBytes = hasMem
+    //         ? static_cast<uint64_t>(mem.totalram) * mem.mem_unit : 0;
+    //     const uint64_t ramGB = ramBytes / (1024ull * 1024ull * 1024ull);
+    //     const unsigned cores = std::thread::hardware_concurrency();
+    // #endif
+    //     const GLubyte* rb = glGetString(GL_RENDERER);
+    //     const std::string gpu = rb ? reinterpret_cast<const char*>(rb) : "Unknown GPU";
+    //     std::string gpuL=gpu; std::transform(gpuL.begin(),gpuL.end(),gpuL.begin(),[](unsigned char c){return (char)std::tolower(c);});
+    //     const bool sw = gpuL.find("microsoft basic")!=std::string::npos||gpuL.find("gdi generic")!=std::string::npos||gpuL.find("llvmpipe")!=std::string::npos||gpuL.find("swiftshader")!=std::string::npos;
+    //     const bool arc = gpuL.find("arc")!=std::string::npos;
+    // #ifdef _WIN32
+    //     const bool intelRisk = !arc&&(gpuL.find("intel(r) uhd")!=std::string::npos||gpuL.find("intel uhd")!=std::string::npos||gpuL.find("intel(r) hd graphics")!=std::string::npos||gpuL.find("intel hd graphics")!=std::string::npos);
+    // #else
+    //     const bool intelRisk = false;
+    // #endif
+    //     uint64_t minRam=4; unsigned minCores=2; bool needHW=false;
+    //     switch(project.Quality){ case GraphicsQuality::Performance:minRam=4;minCores=2;break; case GraphicsQuality::Balanced:minRam=8;minCores=4;break; case GraphicsQuality::HighFidelity:minRam=12;minCores=6;break; case GraphicsQuality::Ultra:minRam=16;minCores=8;needHW=true;break; default:break; }
+    //     const bool below = (hasMem&&ramGB<minRam)||cores<minCores||(needHW&&sw);
+    //     if (below||intelRisk)
+    //     {
+    //         m_PendingHardwareProject=project; m_HardwareDriverRisk=intelRisk;
+    //         char det[512];
+    //         std::snprintf(det,sizeof(det),"Profile: %s\nRAM: %s%llu GB (min %llu GB)\nCores: %u (min %u)\nGPU: %s%s%s",
+    //             QName(project.Quality),hasMem?"":"unavailable; ",(unsigned long long)ramGB,(unsigned long long)minRam,
+    //             cores,minCores,gpu.c_str(),sw?" — software":"",intelRisk?"\nIntegrated Intel driver has a known failure risk.":"");
+    //         m_HardwareWarningDetails=det; m_ShowHardwareWarning=true; return;
+    //     }
+    // }
     LaunchProject(project);
 }
 
-void ProjectHub::RenderHardwareWarningModal()
-{
-    ImGui::OpenPopup("Hardware check##HW");
-    ImGui::SetNextWindowSize({460.f,0.f},ImGuiCond_Always);
-    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(),ImGuiCond_Always,{0.5f,0.5f});
-    if (!ImGui::BeginPopupModal("Hardware check##HW",nullptr,ImGuiWindowFlags_AlwaysAutoResize|ImGuiWindowFlags_NoMove)) return;
-    ImGui::TextWrapped(UI("%s"), m_HardwareDriverRisk
-        ? "This integrated Intel GPU has a known critical driver issue that may cause a black screen or crash."
-        : "Hardware is below the recommended requirements for this profile. The project may run slowly or fail to open.");
-    ImGui::Dummy({0,6.f});
-    if (m_FontSmall) ImGui::PushFont(m_FontSmall);
-    ImGui::PushStyleColor(ImGuiCol_Text, C_TXT_D);
-    ImGui::TextWrapped(UI("%s"),m_HardwareWarningDetails.c_str());
-    ImGui::PopStyleColor();
-    if (m_FontSmall) ImGui::PopFont();
-    ImGui::Dummy({0,8.f}); ImGui::Separator(); ImGui::Dummy({0,6.f});
-    if (ImGui::Button(UI("Voltar"),{130.f,30.f})) { m_ShowHardwareWarning=false; m_HardwareDriverRisk=false; ImGui::CloseCurrentPopup(); }
-    ImGui::SameLine();
-    ImGui::PushStyleColor(ImGuiCol_Button, C_DANGER);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered,{0.95f,0.25f,0.25f,1.f});
-    if (ImGui::Button(UI("Continuar mesmo assim"),{190.f,30.f}))
-    { const ProjectInfo p=m_PendingHardwareProject; m_ShowHardwareWarning=false; m_HardwareDriverRisk=false; ImGui::CloseCurrentPopup(); LaunchProject(p, true); }
-    ImGui::PopStyleColor(2);
-    ImGui::EndPopup();
-}
+// Hardware check desativado - modal não mais exibido
+// void ProjectHub::RenderHardwareWarningModal()
+// {
+//     ImGui::OpenPopup("Hardware check##HW");
+//     ImGui::SetNextWindowSize({460.f,0.f},ImGuiCond_Always);
+//     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(),ImGuiCond_Always,{0.5f,0.5f});
+//     if (!ImGui::BeginPopupModal("Hardware check##HW",nullptr,ImGuiWindowFlags_AlwaysAutoResize|ImGuiWindowFlags_NoMove)) return;
+//     ImGui::TextWrapped(UI("%s"), m_HardwareDriverRisk
+//         ? "This integrated Intel GPU has a known critical driver issue that may cause a black screen or crash."
+//         : "Hardware is below the recommended requirements for this profile. The project may run slowly or fail to open.");
+//     ImGui::Dummy({0,6.f});
+//     if (m_FontSmall) ImGui::PushFont(m_FontSmall);
+//     ImGui::PushStyleColor(ImGuiCol_Text, C_TXT_D);
+//     ImGui::TextWrapped(UI("%s"),m_HardwareWarningDetails.c_str());
+//     ImGui::PopStyleColor();
+//     if (m_FontSmall) ImGui::PopFont();
+//     ImGui::Dummy({0,8.f}); ImGui::Separator(); ImGui::Dummy({0,6.f});
+//     if (ImGui::Button(UI("Voltar"),{130.f,30.f})) { m_ShowHardwareWarning=false; m_HardwareDriverRisk=false; ImGui::CloseCurrentPopup(); }
+//     ImGui::SameLine();
+//     ImGui::PushStyleColor(ImGuiCol_Button, C_DANGER);
+//     ImGui::PushStyleColor(ImGuiCol_ButtonHovered,{0.95f,0.25f,0.25f,1.f});
+//     if (ImGui::Button(UI("Continuar mesmo assim"),{190.f,30.f}))
+//     { const ProjectInfo p=m_PendingHardwareProject; m_ShowHardwareWarning=false; m_HardwareDriverRisk=false; ImGui::CloseCurrentPopup(); LaunchProject(p, true); }
+//     ImGui::PopStyleColor(2);
+//     ImGui::EndPopup();
+// }
 
 void ProjectHub::LaunchProject(const ProjectInfo& project, bool hardwareRiskAccepted)
 {

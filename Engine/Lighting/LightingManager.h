@@ -18,7 +18,7 @@ public:
         Moon.Color = Vector3{1.0f, 1.0f, 1.0f};
         Moon.Intensity = 0.08f;
         Moon.SourceRadius = 0.25f;
-        Moon.ShadowSoftness = 0.45f;
+        Moon.ShadowSoftness = 1.0f;
     }
 
     LightingSettings Settings;
@@ -27,8 +27,8 @@ public:
 
     DirectionalLight Sun;
 
-    // Fonte celeste noturna. Ela usa o mesmo caminho de iluminação e sombras
-    // do sol; durante o ciclo, sua direção é calculada como o oposto do sol.
+    // Fonte celeste noturna. Ela usa o mesmo caminho de ilumina??o e sombras
+    // do sol; durante o ciclo, sua dire??o ? calculada como o oposto do sol.
     DirectionalLight Moon;
 
     std::vector<PointLight> PointLights;

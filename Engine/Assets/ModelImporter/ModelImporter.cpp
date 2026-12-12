@@ -38,6 +38,8 @@ using json = nlohmann::json;
 #include <commdlg.h>
 #undef GUID
 #pragma comment(lib, "comdlg32.lib")
+#else
+#include "../../../Platform/Linux/FileDialogs.h"
 #endif
 
 namespace fs = std::filesystem;
@@ -219,6 +221,9 @@ std::string ModelImporter::OpenFileDialog()
 
     if (GetOpenFileNameA(&ofn))
         return std::string(filename);
+#else
+    return MaraeLinux::SelectFile("Import 2D Mesh / Model",
+        "*.fbx *.gltf *.glb *.obj *.mesh2d");
 #endif
 
     return {};
@@ -331,7 +336,7 @@ std::string ModelImporter::ImportFileToAssets(const std::string& filepath)
     {
         // FBX costuma referenciar texturas por caminho relativo. Copiamos as
         // imagens vizinhas para o diretório do asset, onde o Blender poderá
-        // resolvê-las durante a conversão para glTF.
+        // resolv?-las durante a conversão para glTF.
         for (const auto& entry : fs::directory_iterator(source.parent_path(), error))
         {
             if (!entry.is_regular_file()) continue;
@@ -345,7 +350,7 @@ std::string ModelImporter::ImportFileToAssets(const std::string& filepath)
         const ImportedModelData convertedData = LoadFBX(copiedFbx.string());
         if (convertedData.Vertices.empty() || !fs::exists(converted))
         {
-            std::cout << "[ModelImporter] FBX não gerou uma malha utilizável: " << copiedFbx << std::endl;
+            std::cout << "[ModelImporter] FBX não gerou uma malha utiliz?vel: " << copiedFbx << std::endl;
             return {};
         }
         const fs::path nativeAsset = modelsDir / (source.stem().string() + ".glb");
@@ -530,7 +535,7 @@ std::vector<Vertex> ModelImporter::LoadMesh2DVertices(const std::string& filepat
     }
     catch (const std::exception& error)
     {
-        std::cout << "[ModelImporter] Mesh2D invÃ¡lido: " << error.what() << std::endl;
+        std::cout << "[ModelImporter] Mesh2D inválido: " << error.what() << std::endl;
     }
     return result;
 }
@@ -1034,8 +1039,8 @@ ImportedModelData ModelImporter::LoadGLTF(const std::string& filepath)
                 if (!clip->NodeTracks.empty()) asset->Clips.push_back(std::move(clip));
             }
         }
-        // glTF também permite animação de objeto sem armature/skin. Como a
-        // Marae representa cada importação como uma entidade, convertemos o
+        // glTF tamb?m permite anima??o de objeto sem armature/skin. Como a
+        // Marae representa cada importa??o como uma entidade, convertemos o
         // canal do nó da malha para o AnimationClip de transform existente.
         if (asset->JointNodeIndices.empty() && asset->MeshNodeIndex >= 0)
         {

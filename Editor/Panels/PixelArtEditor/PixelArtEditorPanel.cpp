@@ -158,7 +158,7 @@ const char* PixelArtEditorPanel::ToolName(Tool t)
 }
 
 // ---------------------------------------------------------------------------
-// Paleta padrao limpa
+// Paleta padrão limpa
 // ---------------------------------------------------------------------------
 static void EnsurePalette(std::vector<glm::vec4>& palette)
 {
@@ -461,7 +461,7 @@ void PixelArtEditorPanel::HandleInput()
     bool focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
     bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
 
-    // Tecla Espaco para modo Mover temporario
+    // Tecla Espaco para modo Mover temporário
     const bool spaceHeld = ImGui::IsKeyDown(ImGuiKey_Space);
     const bool isPanningTool = (s_Tool == Tool::Pan) || spaceHeld;
 
@@ -1151,7 +1151,7 @@ void PixelArtEditorPanel::DrawCanvasRegion()
         dl->AddRect(s_CanvasMin, s_CanvasMax, IM_COL32(85, 115, 160, 255));
         dl->AddText(ImVec2(s_CanvasMin.x + 12.0f, s_CanvasMin.y + 12.0f),
                     IM_COL32(205, 215, 232, 255),
-                    "Canvas GL: edição disponível; preview de textura requer OpenGL.");
+                    "Canvas GL: edi??o dispon?vel; preview de textura requer OpenGL.");
     }
 
     // 4. Previa de formas geometricas durante arraste
@@ -1601,7 +1601,7 @@ void PixelArtEditorPanel::Draw(Application& app)
     EnsurePalette(s_Palette);
     EnsureFrames();
 
-    // Atualizacao da animacao
+    // Atualizacao da animação
     if (s_AnimPlaying && (int)s_Frames.size() > 1)
     {
         float dt = ImGui::GetIO().DeltaTime;
@@ -1656,7 +1656,7 @@ void PixelArtEditorPanel::Draw(Application& app)
     ImGui::Separator();
     DrawHUD(app);
 
-    // Painel de animacao de frames
+    // Painel de animação de frames
     DrawAnimationPanel();
 
     ImGui::End();

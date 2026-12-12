@@ -13,7 +13,6 @@
 #include "../UI/EditorIcons.h"
 #include <string>
 #include <cstring>
-#include <cstdio>
 #include <imgui.h>
 #include <algorithm>
 #include <cstdint>
@@ -22,6 +21,7 @@
 #include <filesystem>
 #include <memory>
 #include <unordered_set>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -30,6 +30,10 @@
 namespace
 {
     std::unordered_set<uint64_t> s_HierarchyVisitedEntities;
+    // Mapa pai -> filhos visiveis, preenchido uma vez por frame antes de
+    // desenhar a arvore. Evita uma varredura O(n) por no (O(n^2) no total)
+    // tanto para decidir se ha filhos quanto para listar os filhos.
+    std::unordered_map<uint64_t, std::vector<uint64_t>> s_HierarchyChildrenByParent;
     std::vector<std::pair<std::string, uint64_t>> s_PendingHierarchyAssetDrops;
     struct HierarchySelectionRow
     {
@@ -47,7 +51,7 @@ namespace
     // Rastreia se o usuário começou a arrastar um item já selecionado (multi-drag)
     // Valor = entityIndex do item que originou o drag; -1 = nenhum
     int s_MultiDragSourceIndex = -1;
-    bool s_MultiDragStarted = false; // true após threshold de distância
+    bool s_MultiDragStarted = false; // true ap?s threshold de dist?ncia
     enum class HierarchyContextAction { Duplicate, Delete };
     std::vector<std::pair<HierarchyContextAction, uint64_t>> s_PendingHierarchyContextActions;
     uint64_t s_PendingChildParentID = 0;
@@ -242,7 +246,7 @@ namespace
             return;
         }
 
-        // SetSelectedEntity limpa a seleção anterior; depois recompomos o
+        // SetSelectedEntity limpa a sele??o anterior; depois recompomos o
         // conjunto para que o item clicado seja o ativo quando continuar nele.
         app.SetSelectedEntity(index);
         app.SetMultiSelectedEntities(selection);
@@ -547,7 +551,7 @@ namespace
             if (ImGui::MenuItem(UI("Focar"), "F"))
                 FocusHierarchyEntity(app, entity.GetID());
             bool selectionLocked = entity.SelectionLocked;
-            if (ImGui::MenuItem(selectionLocked ? UI("Desbloquear seleção") : UI("Bloquear seleção")))
+            if (ImGui::MenuItem(selectionLocked ? UI("Desbloquear sele??o") : UI("Bloquear sele??o")))
             {
                 entity.SelectionLocked = !selectionLocked;
                 app.MarkDirty();
@@ -652,9 +656,9 @@ static void CreateUIElementEntity(Application& app, UIElementType type)
 {
     Entity& entity = app.GetScene().CreateEntity();
     entity.AddUI(type);
-    // UI 2D não é uma malha 3D. A entidade continua existindo na cena para
-    // seleção, hierarquia e serialização, mas não deve carregar o Cube
-    // padrão do Entity/MeshComponent.
+    // UI 2D não ? uma malha 3D. A entidade continua existindo na cena para
+    // sele??o, hierarquia e serializa??o, mas não deve carregar o Cube
+    // padr?o do Entity/MeshComponent.
     entity.GetMeshComponent().MeshData.reset();
     entity.GetMeshComponent().MeshPath.clear();
     entity.GetMeshComponent().PrimitiveType = "UI";
@@ -668,7 +672,7 @@ static void CreateUIElementEntity(Application& app, UIElementType type)
     ui.Width = type == UIElementType::ScreenGui ? 960.0f : 240.0f;
     ui.Height = type == UIElementType::ScreenGui ? 540.0f : 64.0f;
 
-    // Valores padrão por widget, para que o elemento já apareça utilizável.
+    // Valores padr?o por widget, para que o elemento já apare?a utiliz?vel.
     switch (type)
     {
     case UIElementType::TextLabel:
@@ -696,7 +700,7 @@ static void CreateUIElementEntity(Application& app, UIElementType type)
         ui.Height = 24.0f;
         break;
     case UIElementType::Dropdown:
-        ui.Options = { "Opção 1", "Opção 2", "Opção 3" };
+        ui.Options = { "Op??o 1", "Op??o 2", "Op??o 3" };
         ui.SelectedIndex = 0;
         ui.Width = 220.0f;
         ui.Height = 32.0f;
@@ -732,7 +736,7 @@ static void DrawAddComponentPopup(Application& app, Entity& entity)
     ImGui::Dummy({0.f, 2.f});
 
     // ---- Contêineres ----
-    MaraeUI::DrawIconLabel(MaraeUI::EditorIcon::Folder, UI("Organização"), ImVec4(1, 1, 1, 1));
+    MaraeUI::DrawIconLabel(MaraeUI::EditorIcon::Folder, UI("Organiza??o"), ImVec4(1, 1, 1, 1));
     ImGui::Separator();
     if (!entity.IsFolder && !entity.IsModel)
     {
@@ -840,7 +844,7 @@ static void DrawAddComponentPopup(Application& app, Entity& entity)
                     ui.type == UIElementType::TextBox || ui.type == UIElementType::Checkbox)
                     addedUI.Text = UIElementTypeName(ui.type);
                 else if (ui.type == UIElementType::Dropdown)
-                    addedUI.Options = { "Opção 1", "Opção 2", "Opção 3" };
+                    addedUI.Options = { "Op??o 1", "Op??o 2", "Op??o 3" };
                 else if (ui.type == UIElementType::ProgressBar || ui.type == UIElementType::Slider)
                     addedUI.Value = 0.5f;
                 else if (ui.type == UIElementType::ScrollingFrame)
@@ -867,7 +871,7 @@ static void DrawAddComponentPopup(Application& app, Entity& entity)
     ImGui::Dummy({0.f, 4.f});
 
     // ---- Light ----
-    // Luzes são componentes do espaço 3D; não aparecem no menu quando o
+    // Luzes são componentes do espa?o 3D; não aparecem no menu quando o
     // usuário está trabalhando no mundo 2D.
     if (!app.Is2DWorldMode())
     {
@@ -917,7 +921,7 @@ static void DrawAddComponentPopup(Application& app, Entity& entity)
     ImGui::Dummy({0.f, 4.f});
     }
 
-    // Emissor de sprites 2D voltados para a câmera, dentro do mundo 3D.
+    // Emissor de sprites 2D voltados para a c?mera, dentro do mundo 3D.
     if (!app.Is2DWorldMode())
     {
         MaraeUI::DrawIconLabel(MaraeUI::EditorIcon::Animation,
@@ -1103,7 +1107,7 @@ void HierarchyPanel::DrawComponentNode(
     ImGui::PopStyleColor(4);
 
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip(UI("Componente anexado ao objeto; não é um objeto 3D independente."));
+        ImGui::SetTooltip(UI("Componente anexado ao objeto; não ? um objeto 3D independente."));
 
     // Selecionar ao clicar no componente
     if (ImGui::IsItemClicked(0))
@@ -1170,32 +1174,16 @@ void HierarchyPanel::DrawEntityNode(
     if (entity.GetAnimationComponent().Clip && !entity.GetAnimationComponent().Clip->Name.empty()) ++componentCount;
     if (entity.HasUI()) ++componentCount;
 
-    bool hasChildren = false;
-    for (const Entity& child : app.GetScene().GetEntities())
-    {
-        if (child.GetParentID() == entity.GetID() &&
-            IsHierarchyEntityVisible(app, child))
-        {
-            hasChildren = true;
-            break;
-        }
-    }
+    const bool hasChildren =
+        s_HierarchyChildrenByParent.find(entity.GetID()) !=
+        s_HierarchyChildrenByParent.end();
     if (!hasChildren && componentCount == 0)
         flags |= ImGuiTreeNodeFlags_Leaf;
 
-    const auto& entities = app.GetEntities();
-    int entityIndex = -1;
-
-    for (size_t i = 0; i < entities.size(); i++)
-    {
-        if (entities[i].GetID() == entity.GetID())
-        {
-            entityIndex = static_cast<int>(i);
-            if (app.GetSelectedID() == entity.GetID() || app.IsMultiSelectedEntity(entityIndex))
-                flags |= ImGuiTreeNodeFlags_Selected;
-            break;
-        }
-    }
+    const int entityIndex = app.GetScene().FindEntityIndexByID(entity.GetID());
+    if (entityIndex >= 0 &&
+        (app.GetSelectedID() == entity.GetID() || app.IsMultiSelectedEntity(entityIndex)))
+        flags |= ImGuiTreeNodeFlags_Selected;
 
     const bool selected = (flags & ImGuiTreeNodeFlags_Selected) != 0;
     const bool editingName = s_InlineRenameEntityID == entity.GetID();
@@ -1239,7 +1227,7 @@ void HierarchyPanel::DrawEntityNode(
     MaraeUI::DrawEditorIcon(ImGui::GetWindowDrawList(), EntityIcon(entity),
         ImVec2(rowMin.x + 18.0f, rowMin.y + (rowMax.y - rowMin.y - iconSize) * 0.5f), iconSize);
 
-    // Botão / Ícone interativo de bloqueio de seleção no lado direito da linha
+    // Bot?o / ?cone interativo de bloqueio de sele??o no lado direito da linha
     const float lockBtnSize = 16.0f;
     const float lockBtnX = (ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x) - lockBtnSize - 4.0f;
     const float lockBtnY = rowMin.y + (rowMax.y - rowMin.y - lockBtnSize) * 0.5f;
@@ -1261,8 +1249,8 @@ void HierarchyPanel::DrawEntityNode(
         {
             ImGui::GetWindowDrawList()->AddRectFilled(lockMin, lockMax, IM_COL32(255, 255, 255, 35), 3.0f);
             ImGui::SetTooltip(entity.SelectionLocked
-                ? UI("Seleção bloqueada no viewport. Clique para desbloquear.")
-                : UI("Bloquear seleção no viewport"));
+                ? UI("Sele??o bloqueada no viewport. Clique para desbloquear.")
+                : UI("Bloquear sele??o no viewport"));
         }
 
         MaraeUI::DrawEditorIcon(ImGui::GetWindowDrawList(),
@@ -1284,19 +1272,19 @@ void HierarchyPanel::DrawEntityNode(
     {
         ImGui::SetTooltip(entity.IsModel
             ? UI("Modelo: grupo espacial; mover, girar ou escalar afeta os filhos.")
-            : UI("Pasta: organização da árvore; filhos não herdam transformações da pasta."));
+            : UI("Pasta: organiza??o da árvore; filhos não herdam transforma??es da pasta."));
     }
 
     const bool isAlreadySelected = (app.GetSelectedID() == entity.GetID()) ||
                                    (entityIndex >= 0 && app.IsMultiSelectedEntity(entityIndex));
     const bool hasMultiSelection = app.GetMultiSelectedEntities().size() > 1;
 
-    // Seleção simples/Ctrl+clique múltipla sem confundir componentes virtuais
+    // Sele??o simples/Ctrl+clique m?ltipla sem confundir componentes virtuais
     // com entidades reais.
     if (ImGui::IsItemClicked(0) && !lockHovered)
     {
-        // Se o item clicado já faz parte da seleção múltipla e não há modificador (Ctrl/Shift),
-        // NÃO desseleciona no clique (MouseDown) para permitir que o usuário arraste todos os selecionados juntos!
+        // Se o item clicado já faz parte da sele??o m?ltipla e não h? modificador (Ctrl/Shift),
+        // N?O desseleciona no clique (MouseDown) para permitir que o usu?rio arraste todos os selecionados juntos!
         if (isAlreadySelected && hasMultiSelection && !ImGui::GetIO().KeyCtrl && !ImGui::GetIO().KeyShift)
         {
             s_PotentialSingleSelectIndex = entityIndex;
@@ -1511,20 +1499,17 @@ void HierarchyPanel::DrawEntityNode(
             }
         }
 
-        // ParentID é a relação canônica; isso também recupera filhos quando
-        // a lista auxiliar ChildrenIDs ficou desatualizada após um drop.
-        std::vector<uint64_t> childIDs;
-        for (const Entity& child : app.GetScene().GetEntities())
+        // ParentID ? a rela??o can?nica; o mapa por frame tamb?m recupera
+        // filhos quando a lista auxiliar ChildrenIDs ficou desatualizada.
+        const auto childrenIt = s_HierarchyChildrenByParent.find(entity.GetID());
+        if (childrenIt != s_HierarchyChildrenByParent.end())
         {
-            if (child.GetParentID() == entity.GetID() &&
-                IsHierarchyEntityVisible(app, child))
-                childIDs.push_back(child.GetID());
-        }
-        for (uint64_t childID : childIDs)
-        {
-            Entity* child = app.GetScene().FindEntityByID(childID);
-            if (child && child->GetParentID() == entity.GetID())
-                DrawEntityNode(app, *child);
+            for (uint64_t childID : childrenIt->second)
+            {
+                Entity* child = app.GetScene().FindEntityByID(childID);
+                if (child && child->GetParentID() == entity.GetID())
+                    DrawEntityNode(app, *child);
+            }
         }
 
         ImGui::TreePop();
@@ -1618,7 +1603,7 @@ static void DrawCreateEntityPopup(Application& app)
             ImGui::Spacing();
             ImGui::Separator();
             ImGui::TextUnformatted(UI("Pixel Art e Sprites"));
-            ImGui::TextDisabled(UI("Crie um Sprite / Quad e use o Inspector 2D para snap, paleta e animação."));
+            ImGui::TextDisabled(UI("Crie um Sprite / Quad e use o Inspector 2D para snap, paleta e anima??o."));
             if (ImGui::Button(UI("Sprite / Quad 2D"), btnSize))
             {
                 app.CreateQuadEntity();
@@ -1634,7 +1619,7 @@ static void DrawCreateEntityPopup(Application& app)
         if (ImGui::BeginTabItem(UI("UI 2D")))
         {
             ImGui::TextUnformatted(UI("Blocos de interface 2D"));
-            ImGui::TextDisabled(UI("ScreenGui funciona como contêiner; os demais são GuiObjects."));
+            ImGui::TextDisabled(UI("ScreenGui funciona como cont?iner; os demais são GuiObjects."));
             ImGui::Separator();
 
             if (ImGui::Button(UI("ScreenGui"), btnSize))
@@ -1678,7 +1663,7 @@ static void DrawCreateEntityPopup(Application& app)
 
             ImGui::Spacing();
             ImGui::Separator();
-            ImGui::TextDisabled(UI("Propriedades comuns: posição, tamanho, âncora, rotação, ZIndex, cor, transparência e texto/imagem."));
+            ImGui::TextDisabled(UI("Propriedades comuns: posi??o, tamanho, ?ncora, rota??o, ZIndex, cor, transpar?ncia e texto/imagem."));
             ImGui::TextDisabled(UI("Os controles (Slider, Checkbox, ProgressBar, Dropdown) têm propriedades próprias no Inspector."));
             ImGui::EndTabItem();
         }
@@ -1713,9 +1698,9 @@ static void DrawCreateEntityPopup(Application& app)
             }
 
             ImGui::Spacing();
-            ImGui::TextUnformatted(UI("Animação de grupo"));
-            ImGui::TextWrapped(UI("Cria um pai com um único clip e coloca nele os objetos selecionados. Anime o pai para mover o boneco inteiro; anime as partes individualmente no mesmo Timeline quando precisar de articulação."));
-            if (ImGui::Button(UI("Criar grupo de animação"), ImVec2(-1.0f, 0.0f)))
+            ImGui::TextUnformatted(UI("Anima??o de grupo"));
+            ImGui::TextWrapped(UI("Cria um pai com um ?nico clip e coloca nele os objetos selecionados. Anime o pai para mover o boneco inteiro; anime as partes individualmente no mesmo Timeline quando precisar de articula??o."));
+            if (ImGui::Button(UI("Criar grupo de anima??o"), ImVec2(-1.0f, 0.0f)))
             {
                 CreateAnimationGroup(app);
                 ImGui::CloseCurrentPopup();
@@ -1729,8 +1714,8 @@ static void DrawCreateEntityPopup(Application& app)
 
             if (app.Is2DWorldMode())
             {
-                ImGui::TextDisabled(UI("O mundo 2D usa uma câmera ortográfica integrada."));
-                ImGui::TextDisabled(UI("Câmeras, luzes e física 3D ficam disponíveis apenas em mundos 3D."));
+                ImGui::TextDisabled(UI("O mundo 2D usa uma c?mera ortogr?fica integrada."));
+                ImGui::TextDisabled(UI("C?meras, luzes e f?sica 3D ficam dispon?veis apenas em mundos 3D."));
             }
 
             ImGui::Spacing();
@@ -1970,7 +1955,7 @@ static void DrawCreateEntityPopup(Application& app)
         }
 
         // =========================================================
-        // Aba 6: Scripts & Animação
+        // Aba 6: Scripts & Anima??o
         // =========================================================
         if (ImGui::BeginTabItem(L(UI("create.scripts_animation"))))
         {
@@ -2203,8 +2188,8 @@ void HierarchyPanel::Draw(
                 {
                     ImGui::GetWindowDrawList()->AddRectFilled(lockMin, lockMax, IM_COL32(255, 255, 255, 35), 3.0f);
                     ImGui::SetTooltip(entity.SelectionLocked
-                        ? UI("Seleção bloqueada no viewport. Clique para desbloquear.")
-                        : UI("Bloquear seleção no viewport"));
+                        ? UI("Sele??o bloqueada no viewport. Clique para desbloquear.")
+                        : UI("Bloquear sele??o no viewport"));
                 }
 
                 MaraeUI::DrawEditorIcon(ImGui::GetWindowDrawList(),
@@ -2238,14 +2223,43 @@ void HierarchyPanel::Draw(
     }
     else
     {
-        // Árvore hierárquica com recuperação de órfãos/ciclos, para que uma
+        // árvore hier?rquica com recupera??o de ?rf?os/ciclos, para que uma
         // referência de pai inválida nunca faça um objeto sumir do painel.
         s_HierarchyVisitedEntities.clear();
-        for (Entity& entity : entities)
+        s_HierarchyChildrenByParent.clear();
+        for (const Entity& entity : entities)
         {
-            if (!IsHierarchyEntityVisible(app, entity)) continue;
-            if (entity.GetParentID() != 0) continue;
-            DrawEntityNode(app, entity);
+            const uint64_t parentID = entity.GetParentID();
+            if (parentID != 0 && IsHierarchyEntityVisible(app, entity))
+                s_HierarchyChildrenByParent[parentID].push_back(entity.GetID());
+        }
+        if (s_HierarchyChildrenByParent.empty() &&
+            s_InlineRenameEntityID == 0 &&
+            !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId))
+        {
+            static std::vector<int> s_VisibleRootIndices;
+            s_VisibleRootIndices.clear();
+            for (size_t i = 0; i < entities.size(); ++i)
+            {
+                if (entities[i].GetParentID() == 0 && IsHierarchyEntityVisible(app, entities[i]))
+                    s_VisibleRootIndices.push_back(static_cast<int>(i));
+            }
+            ImGuiListClipper clipper;
+            clipper.Begin(static_cast<int>(s_VisibleRootIndices.size()));
+            while (clipper.Step())
+            {
+                for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row)
+                    DrawEntityNode(app, entities[static_cast<size_t>(s_VisibleRootIndices[static_cast<size_t>(row)])]);
+            }
+        }
+        else
+        {
+            for (Entity& entity : entities)
+            {
+                if (!IsHierarchyEntityVisible(app, entity)) continue;
+                if (entity.GetParentID() != 0) continue;
+                DrawEntityNode(app, entity);
+            }
         }
 
         bool hasDisconnectedEntities = false;
@@ -2272,7 +2286,7 @@ void HierarchyPanel::Draw(
     }
     s_HierarchyForceTreeState = -1;
 
-    // ---- Ações do Marquee (Seleção translúcida por caixa) ----
+    // ---- A??es do Marquee (Sele??o transl?cida por caixa) ----
     ImGuiIO& io = ImGui::GetIO();
     const ImVec2 windowPos = ImGui::GetWindowPos();
     const ImVec2 windowSize = ImGui::GetWindowSize();
@@ -2285,8 +2299,8 @@ void HierarchyPanel::Draw(
     const bool clickStartedInHierarchy = clickStart.x >= canvasLeft && clickStart.x <= canvasRight &&
                                          clickStart.y >= canvasTop && clickStart.y <= canvasBottom;
 
-    // Iniciar marquee arrastando com botão esquerdo em qualquer lugar da hierarquia (se não for arrasto de item selecionado)
-    // Não inicia se: já há marquee, há payload de dragdrop ativo, ou se o usuário clicou num item selecionado (multi-drag)
+    // Iniciar marquee arrastando com bot?o esquerdo em qualquer lugar da hierarquia (se não for arrasto de item selecionado)
+    // Não inicia se: já h? marquee, h? payload de dragdrop ativo, ou se o usu?rio clicou num item selecionado (multi-drag)
     if (!s_HierarchyMarqueeActive && ImGui::GetDragDropPayload() == nullptr &&
         s_MultiDragSourceIndex < 0 && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 3.0f) &&
         clickStartedInHierarchy)
@@ -2363,7 +2377,7 @@ void HierarchyPanel::Draw(
     }
     s_PendingHierarchyAssetDrops.clear();
 
-    // Área vazia restante do painel: clique limpa seleção, arrasto inicia marquee, drop desanexa/importa
+    // ?rea vazia restante do painel: clique limpa sele??o, arrasto inicia marquee, drop desanexa/importa
     const float dropHeight = std::max(40.0f, ImGui::GetContentRegionAvail().y);
     ImGui::InvisibleButton("##HierarchyAssetDropArea", ImVec2(-1.0f, dropHeight));
     const bool dropAreaActive = ImGui::IsItemActive();
@@ -2375,7 +2389,7 @@ void HierarchyPanel::Draw(
         app.ClearMultiSelection();
     }
 
-    // Clique com botão direito na área vazia abre popup de criação
+    // Clique com bot?o direito na ?rea vazia abre popup de cria??o
     if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
     {
         s_PendingChildParentID = 0;

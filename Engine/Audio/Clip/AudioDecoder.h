@@ -1,7 +1,7 @@
 #pragma once
 // ---------------------------------------------------------------------------
 // AudioDecoder — detecta formato e lê metadados de arquivos de áudio.
-// Usa miniaudio para decodificação; não mantém estado.
+// Usa miniaudio para decodifica??o; não mantém estado.
 // ---------------------------------------------------------------------------
 #include "AudioClip.h"
 #include <string>

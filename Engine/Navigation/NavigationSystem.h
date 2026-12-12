@@ -23,6 +23,27 @@ struct NavigationPath
     float Length = 0.0f;
 };
 
+struct NavigationQueryStats
+{
+    enum class Status
+    {
+        NotRun,
+        NavMeshNotBaked,
+        StartHasNoWalkableCell,
+        DestinationHasNoWalkableCell,
+        NoPath,
+        Found
+    };
+
+    Status Result = Status::NotRun;
+    unsigned int ExpandedNodes = 0;
+    std::size_t PathPointCount = 0;
+    float PathLength = 0.0f;
+    float StartSnapDistance = 0.0f;
+    float DestinationSnapDistance = 0.0f;
+    double QueryTimeMs = 0.0;
+};
+
 // Grid-baked navigation over static collider tops with collider-based clearance.
 // Deliberately bounded: projects with oversized navigation bounds fail with a
 // diagnostic rather than allocating an unbounded grid.
@@ -35,6 +56,9 @@ public:
     std::size_t GetWalkableCellCount() const { return m_WalkableCellCount; }
     const std::string& GetLastError() const { return m_LastError; }
     float GetCellSize() const { return m_Settings.CellSize; }
+    int GetGridWidth() const { return m_Width; }
+    int GetGridHeight() const { return m_Height; }
+    const NavigationQueryStats& GetLastQueryStats() const { return m_LastQueryStats; }
 
     static bool RunRegressionTests();
 
@@ -57,4 +81,5 @@ private:
     std::size_t m_WalkableCellCount = 0;
     bool m_Baked = false;
     std::string m_LastError;
+    mutable NavigationQueryStats m_LastQueryStats;
 };

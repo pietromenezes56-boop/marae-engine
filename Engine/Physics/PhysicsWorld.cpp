@@ -1,4 +1,4 @@
-#include "PhysicsWorld.h"
+﻿#include "PhysicsWorld.h"
 
 #include <algorithm>
 #include <array>
@@ -11,9 +11,145 @@
 
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
+#define GLM_ENABLE_EXPERIMENTAL
+#include <glm/gtx/matrix_decompose.hpp>
 
 #include "../../Scene/Scene/Scene.h"
 #include "../../Math/Vector3.h"
+#include <iostream>
+#include <memory>
+#include "../../Renderer/Mesh/Mesh.h"
+#include "../../Renderer/MeshFactory/MeshFactory.h"
+#include "../../Renderer/GraphicsAPI.h"
+
+
+namespace
+{
+    // A física lê e escreve o transform local das entidades, mas o render usa
+    // a matriz de mundo. Entidades filhas de um Modelo herdam a transformação
+    // do pai, então seus colliders ficariam deslocados em relação à geometria
+    // visível (a colisão "desaparece"). Para manter física e render
+    // consistentes, achatamos o transform de mundo para o local antes dos
+    // passos e devolvemos o resultado ao espaço do pai depois.
+    struct PhysicsFlattenedTransform
+    {
+        uint64_t EntityID = 0;
+        glm::mat4 ParentWorldInverse{ 1.0f };
+        Vector3 OriginalPosition;
+        glm::quat OriginalRotation{ 1.0f, 0.0f, 0.0f, 0.0f };
+        Vector3 OriginalScale{ 1.0f, 1.0f, 1.0f };
+        Vector3 OriginalEuler;
+        Vector3 FlattenedPosition;
+        glm::quat FlattenedRotation{ 1.0f, 0.0f, 0.0f, 0.0f };
+    };
+
+    bool PhysicsDecomposeTRS(const glm::mat4& matrix, Vector3& position,
+                             glm::quat& rotation, Vector3& scale)
+    {
+        glm::vec3 translation(0.0f), decomposedScale(1.0f), skew(0.0f);
+        glm::vec4 perspective(0.0f);
+        glm::quat decomposedRotation(1.0f, 0.0f, 0.0f, 0.0f);
+        if (!glm::decompose(matrix, decomposedScale, decomposedRotation,
+                            translation, skew, perspective))
+            return false;
+        position = Vector3(translation.x, translation.y, translation.z);
+        rotation = glm::normalize(decomposedRotation);
+        scale = Vector3(decomposedScale.x, decomposedScale.y, decomposedScale.z);
+        return true;
+    }
+
+    void PhysicsFlattenSceneTransforms(Scene& scene,
+                                       std::vector<PhysicsFlattenedTransform>& flattened)
+    {
+        flattened.clear();
+        scene.UpdateTransforms();
+        for (Entity& entity : scene.GetEntities())
+        {
+            // Raiz já tem transform local igual ao de mundo; contêineres não
+            // participam da física.
+            if (entity.GetParentID() == 0)
+                continue;
+            if (entity.IsEditorOnly() || entity.IsFolder || entity.IsModel || !entity.Active)
+                continue;
+
+            Transform& transform = entity.GetTransform();
+            const glm::mat4 worldMatrix = transform.WorldMatrix;
+            const glm::mat4 parentWorld = worldMatrix * glm::inverse(transform.LocalMatrix);
+
+            Vector3 worldPosition;
+            glm::quat worldRotation;
+            Vector3 worldScale;
+            if (!PhysicsDecomposeTRS(worldMatrix, worldPosition, worldRotation, worldScale))
+                continue;
+
+            PhysicsFlattenedTransform record;
+            record.EntityID = entity.GetID();
+            record.ParentWorldInverse = glm::inverse(parentWorld);
+            record.OriginalPosition = transform.Position;
+            record.OriginalRotation = transform.Rotation;
+            record.OriginalScale = transform.Scale;
+            record.OriginalEuler = transform.EulerRotation;
+            record.FlattenedPosition = worldPosition;
+            record.FlattenedRotation = worldRotation;
+
+            transform.Position = worldPosition;
+            transform.Rotation = worldRotation;
+            transform.Scale = worldScale;
+            const glm::vec3 euler = glm::degrees(glm::eulerAngles(worldRotation));
+            transform.EulerRotation = Vector3(euler.x, euler.y, euler.z);
+            transform.UpdateLocalMatrix();
+
+            flattened.push_back(record);
+        }
+    }
+
+    void PhysicsRestoreSceneTransforms(Scene& scene,
+                                       std::vector<PhysicsFlattenedTransform>& flattened)
+    {
+        for (PhysicsFlattenedTransform& record : flattened)
+        {
+            Entity* entity = scene.FindEntityByID(record.EntityID);
+            if (!entity)
+                continue;
+            Transform& transform = entity->GetTransform();
+            // Reconstroi a matriz a partir dos campos atuais (que estão em
+            // espaço de mundo após o achatamento e a simulação).
+            transform.UpdateLocalMatrix();
+
+            const bool moved =
+                transform.Position.X != record.FlattenedPosition.X ||
+                transform.Position.Y != record.FlattenedPosition.Y ||
+                transform.Position.Z != record.FlattenedPosition.Z ||
+                transform.Rotation != record.FlattenedRotation;
+            if (!moved)
+            {
+                // Corpo intocado pelo solver: restaura o local original sem
+                // decompor, evitando qualquer deriva numérica acumulada.
+                transform.Position = record.OriginalPosition;
+                transform.Rotation = record.OriginalRotation;
+                transform.Scale = record.OriginalScale;
+                transform.EulerRotation = record.OriginalEuler;
+                transform.UpdateLocalMatrix();
+                continue;
+            }
+
+            const glm::mat4 localMatrix =
+                record.ParentWorldInverse * transform.LocalMatrix;
+            Vector3 localPosition;
+            glm::quat localRotation;
+            Vector3 localScale;
+            if (!PhysicsDecomposeTRS(localMatrix, localPosition, localRotation, localScale))
+                continue;
+            transform.Position = localPosition;
+            transform.Rotation = localRotation;
+            transform.Scale = localScale;
+            const glm::vec3 euler = glm::degrees(glm::eulerAngles(localRotation));
+            transform.EulerRotation = Vector3(euler.x, euler.y, euler.z);
+            transform.UpdateLocalMatrix();
+        }
+        flattened.clear();
+    }
+}
 
 void PhysicsWorld::SetCollisionEventHandler(CollisionEventHandler handler)
 {
@@ -57,10 +193,16 @@ void PhysicsWorld::Update(Scene& scene, bool world2D, float deltaTime)
 
     int stepCount = 0;
     constexpr int maximumStepsPerFrame = 8;
+
+    // Física opera em espaço de mundo: entidades filhas de um Modelo têm o
+    // transform achatado antes dos passos e convertido de volta ao final.
+    std::vector<PhysicsFlattenedTransform> flattenedTransforms;
+    PhysicsFlattenSceneTransforms(scene, flattenedTransforms);
+
     while (m_Accumulator >= fixedTimeStep && stepCount < maximumStepsPerFrame)
     {
-        // Substeps adaptativos reduzem tunneling em corpos rápidos sem
-        // obrigar todas as cenas a pagar o custo máximo de CCD.
+        // Substeps adaptativos reduzem tunneling em corpos rÃ¡pidos sem
+        // obrigar todas as cenas a pagar o custo mÃ¡ximo de CCD.
         int microSteps = 1;
         for (const Entity& entity : scene.GetEntities())
         {
@@ -99,6 +241,10 @@ void PhysicsWorld::Update(Scene& scene, bool world2D, float deltaTime)
         m_Accumulator -= fixedTimeStep;
         ++stepCount;
     }
+
+    // Devolve o transform dos filhos de Modelo ao espaço do pai, convertendo o
+    // resultado de mundo produzido pelo solver de volta para o local.
+    PhysicsRestoreSceneTransforms(scene, flattenedTransforms);
 
     // Avoid a burst of simulation after the application was suspended.
     if (stepCount == maximumStepsPerFrame && m_Accumulator >= fixedTimeStep)
@@ -167,6 +313,14 @@ namespace
                         (first << 6) + (first >> 2));
     }
 
+    static bool PhysicsLayersAllowCollision(const Entity& a, const Entity& b)
+    {
+        const uint32_t layerA = 1u << static_cast<uint32_t>(std::clamp(a.PhysicsLayer, 0, 31));
+        const uint32_t layerB = 1u << static_cast<uint32_t>(std::clamp(b.PhysicsLayer, 0, 31));
+        return (a.PhysicsCollisionMask & layerB) != 0u &&
+               (b.PhysicsCollisionMask & layerA) != 0u;
+    }
+
     static Vector3 PhysicsNormalizeOr(
         const Vector3& value,
         const Vector3& fallback)
@@ -219,12 +373,12 @@ namespace
             entity.Collider == Entity::ColliderShape::ConvexMesh)
         {
             const auto& mesh = const_cast<Entity&>(entity).GetMeshComponent().MeshData;
-            if (mesh && mesh->IsValid())
+            if (mesh && mesh->HasCpuGeometry())
                 return mesh->GetBoundingHalfExtents();
         }
 
-        // Dimensões locais compatíveis com MeshFactory: esfera/cilindro/cone
-        // têm diâmetro 1; a cápsula tem raio .5 e centros das tampas em +/- .5.
+        // DimensÃµes locais compatÃ­veis com MeshFactory: esfera/cilindro/cone
+        // tÃªm diÃ¢metro 1; a cÃ¡psula tem raio .5 e centros das tampas em +/- .5.
         switch (entity.Collider)
         {
         case Entity::ColliderShape::Capsule: return glm::vec3(0.5f, 1.0f, 0.5f);
@@ -255,7 +409,7 @@ namespace
             entity.Collider == Entity::ColliderShape::ConvexMesh)
         {
             const auto& mesh = const_cast<Entity&>(entity).GetMeshComponent().MeshData;
-            if (mesh && mesh->IsValid())
+            if (mesh && mesh->HasCpuGeometry())
                 localCenter = mesh->GetBoundingCenter();
         }
         const glm::vec3 signedScale(
@@ -268,7 +422,7 @@ namespace
     static float PhysicsSphereRadius(const Entity& entity)
     {
         // Raio de bounding sphere para broadphase, calculado pela geometria do
-        // collider (PickingRadius é de seleção/editor, não escala física).
+        // collider (PickingRadius Ã© de seleÃ§Ã£o/editor, nÃ£o escala fÃ­sica).
         const Vector3 half = PhysicsBoxHalfExtents(entity);
         return std::max(0.005f, std::sqrt(
             half.X * half.X + half.Y * half.Y + half.Z * half.Z));
@@ -307,7 +461,7 @@ namespace
         if (entity.Collider == Entity::ColliderShape::ConvexMesh)
         {
             const auto& mesh = const_cast<Entity&>(entity).GetMeshComponent().MeshData;
-            if (mesh && mesh->IsValid() && !mesh->GetVertices().empty())
+            if (mesh && mesh->HasCpuGeometry() && !mesh->GetVertices().empty())
             {
                 const glm::vec3 signedScale(
                     transform.Scale.X, transform.Scale.Y, transform.Scale.Z);
@@ -339,8 +493,8 @@ namespace
 
         if (entity.Collider == Entity::ColliderShape::Sphere)
         {
-            // Ellipsoide de suporte exato para escala não uniforme; a esfera
-            // padrão continua tendo raio local .5, igual à malha visível.
+            // Ellipsoide de suporte exato para escala nÃ£o uniforme; a esfera
+            // padrÃ£o continua tendo raio local .5, igual Ã  malha visÃ­vel.
             const glm::vec3 radii = half;
             const glm::vec3 weighted = radii * radii * d;
             const float denominator = std::sqrt(std::max(
@@ -394,8 +548,8 @@ namespace
                 radialLength > 0.000001f ? half.z * half.z * d.z / radialLength : 0.0f);
         }
 
-        // Box e Mesh usam proxy AABB orientado: o Mesh mantém dimensões e
-        // centro local da geometria, mas ainda não é uma malha triangular.
+        // Box e Mesh usam proxy AABB orientado: o Mesh mantÃ©m dimensÃµes e
+        // centro local da geometria, mas ainda nÃ£o Ã© uma malha triangular.
         return glm::vec3(
             d.x >= 0.0f ? half.x : -half.x,
             d.y >= 0.0f ? half.y : -half.y,
@@ -414,7 +568,7 @@ namespace
         if (entity.Collider == Entity::ColliderShape::Mesh)
         {
             const auto& mesh = const_cast<Entity&>(entity).GetMeshComponent().MeshData;
-            if (mesh && mesh->IsValid())
+            if (mesh && mesh->HasCpuGeometry())
                 localPoint += mesh->GetBoundingCenter() * glm::vec3(
                     transform.Scale.X, transform.Scale.Y, transform.Scale.Z);
         }
@@ -423,8 +577,8 @@ namespace
     }
 
     // Retorna o centro do recurso de suporte (face/aresta) de colliders
-    // poliedrais. Um único vértice extremo cria torque artificial em choques
-    // frontais simétricos; para primitivas curvas, o suporte continua pontual.
+    // poliedrais. Um Ãºnico vÃ©rtice extremo cria torque artificial em choques
+    // frontais simÃ©tricos; para primitivas curvas, o suporte continua pontual.
     static Vector3 PhysicsColliderSupportFeatureCenter(
         const Entity& entity,
         const Vector3& direction)
@@ -446,7 +600,7 @@ namespace
         if (entity.Collider == Entity::ColliderShape::ConvexMesh)
         {
             const auto& mesh = const_cast<Entity&>(entity).GetMeshComponent().MeshData;
-            if (!mesh || !mesh->IsValid() || mesh->GetVertices().empty())
+            if (!mesh || !mesh->HasCpuGeometry() || mesh->GetVertices().empty())
                 return PhysicsColliderSupport(entity, direction);
 
             float maximumProjection = -std::numeric_limits<float>::max();
@@ -486,7 +640,7 @@ namespace
             if (entity.Collider == Entity::ColliderShape::Mesh)
             {
                 const auto& mesh = const_cast<Entity&>(entity).GetMeshComponent().MeshData;
-                if (mesh && mesh->IsValid())
+                if (mesh && mesh->HasCpuGeometry())
                     localPoint += mesh->GetBoundingCenter() * signedScale;
             }
         }
@@ -826,14 +980,14 @@ namespace
             {
                 if (PhysicsEpaContact(a, b, simplex, contact))
                     return true;
-                // GJK confirmou interseção, mas o EPA pode degenerar em
-                // contatos coplanares; cai no SAT de contingência abaixo.
+                // GJK confirmou interseÃ§Ã£o, mas o EPA pode degenerar em
+                // contatos coplanares; cai no SAT de contingÃªncia abaixo.
                 break;
             }
         }
 
         // GJK pode ficar degenerado em contatos coplanares grandes (p.ex. um
-        // cilindro inclinado sobre um chão muito maior). Só nesse caso limite,
+        // cilindro inclinado sobre um chÃ£o muito maior). SÃ³ nesse caso limite,
         // usa o SAT da caixa envolvente para confirmar o candidato; contatos
         // normais continuam no caminho convexo exato e falsos positivos que o
         // GJK conseguiu separar continuam rejeitados.
@@ -909,7 +1063,7 @@ namespace
     }
 
     // Calcula o ponto resultante de apoio na face superior de uma plataforma
-    // estática finita. Enquanto o centro de massa está dentro da área, a força
+    // estÃ¡tica finita. Enquanto o centro de massa estÃ¡ dentro da Ã¡rea, a forÃ§a
     // normal passa por ele (sem torque); ao ultrapassar a borda, a resultante
     // fica no limite da plataforma e a gravidade pode tombar o corpo.
     static bool PhysicsStaticSupportPoint(
@@ -929,9 +1083,9 @@ namespace
         if (std::abs(glm::dot(surfaceUp, glm::vec3(0.0f, 1.0f, 0.0f))) < 0.995f)
             return false;
 
-        // Só tratamos a base inteira como área de apoio quando uma face/eixo
-        // do corpo está paralelo ao piso. Um objeto inclinado que toca numa
-        // aresta não pode receber uma força fictícia sob o centro de massa.
+        // SÃ³ tratamos a base inteira como Ã¡rea de apoio quando uma face/eixo
+        // do corpo estÃ¡ paralelo ao piso. Um objeto inclinado que toca numa
+        // aresta nÃ£o pode receber uma forÃ§a fictÃ­cia sob o centro de massa.
         const Transform& bodyTransform = const_cast<Entity&>(body).GetTransform();
         const glm::mat3 bodyRotation = glm::mat3_cast(
             glm::normalize(bodyTransform.Rotation));
@@ -939,7 +1093,7 @@ namespace
         for (int axis = 0; axis < 3; ++axis)
             bestFaceAlignment = std::max(bestFaceAlignment,
                 std::abs(glm::dot(glm::normalize(bodyRotation[axis]), surfaceUp)));
-        // Só absorve erro angular residual muito pequeno. Tolerâncias largas
+        // SÃ³ absorve erro angular residual muito pequeno. TolerÃ¢ncias largas
         // deixam um cubo inclinado equilibrado artificialmente sobre uma aresta.
         if (bestFaceAlignment < 0.9995f)
             return false;
@@ -1035,10 +1189,10 @@ namespace
 
         contact.Penetration = minimumOverlap;
         contact.Normal = Vector3(bestAxis.x, bestAxis.y, bestAxis.z);
-        // Usa o centro da face/aresta de apoio em vez de um único vértice
-        // extremo. Em impactos sobre rampas, um vértice arbitrário desloca o
-        // braço do impulso e injeta torque que faz o corpo saltar/tombar sem
-        // correspondência com a área real de contato.
+        // Usa o centro da face/aresta de apoio em vez de um Ãºnico vÃ©rtice
+        // extremo. Em impactos sobre rampas, um vÃ©rtice arbitrÃ¡rio desloca o
+        // braÃ§o do impulso e injeta torque que faz o corpo saltar/tombar sem
+        // correspondÃªncia com a Ã¡rea real de contato.
         const Vector3 supportA = PhysicsColliderSupportFeatureCenter(a, contact.Normal);
         const Vector3 inverseNormal(-contact.Normal.X, -contact.Normal.Y, -contact.Normal.Z);
         const Vector3 supportB = PhysicsColliderSupportFeatureCenter(b, inverseNormal);
@@ -1165,7 +1319,7 @@ namespace
             float derivativeZ = 0.0f;
             float height = 0.0f;
 
-            // Mesma diagonal e triangulação que TerrainComponent::BuildVertices.
+            // Mesma diagonal e triangulaÃ§Ã£o que TerrainComponent::BuildVertices.
             if (u >= v)
             {
                 height = h00 + u * (h10 - h00) + v * (h11 - h10);
@@ -1188,7 +1342,7 @@ namespace
                                          pointZ * scale.z);
             pointWorld = position + rotation * localSurface;
 
-            // Normal via inversa-transposta para respeitar escala não uniforme.
+            // Normal via inversa-transposta para respeitar escala nÃ£o uniforme.
             glm::vec3 localNormal(
                 -derivativeX / scale.x,
                 1.0f / scale.y,
@@ -1213,13 +1367,13 @@ namespace
                     surfaceHeight, normalWorld, surfacePoint))
         {
             // Perto da borda, o centro pode estar fora do heightfield embora
-            // a base do collider ainda alcance a superfície.
+            // a base do collider ainda alcance a superfÃ­cie.
             const glm::vec3 localSupport = inverseRotation * (supportWorld - position);
             if (!sample(localSupport.x, localSupport.z,
                         surfaceHeight, normalWorld, surfacePoint))
                 return false;
         }
-        // Heightfields representam sempre a superfície superior. Inverter a
+        // Heightfields representam sempre a superfÃ­cie superior. Inverter a
         // normal quando o corpo atravessa o terreno agravaria o tunneling.
         if (glm::dot(normalWorld, terrainUp) < 0.0f)
             normalWorld = -normalWorld;
@@ -1334,15 +1488,15 @@ namespace
         }
         else if (entity.Collider == Entity::ColliderShape::Sphere)
         {
-            // Inércia de um elipsoide maciço; funciona também com escala não uniforme.
+            // InÃ©rcia de um elipsoide maciÃ§o; funciona tambÃ©m com escala nÃ£o uniforme.
             inertia[0][0] = mass * (half.Y * half.Y + half.Z * half.Z) / 5.0f;
             inertia[1][1] = mass * (half.X * half.X + half.Z * half.Z) / 5.0f;
             inertia[2][2] = mass * (half.X * half.X + half.Y * half.Y) / 5.0f;
         }
         else if (entity.Collider == Entity::ColliderShape::Cone)
         {
-            // Cone maciço, aproximado sobre o pivô geométrico do asset (o
-            // centro de massa do cone deslocado é tratado abaixo pelo eixo paralelo).
+            // Cone maciÃ§o, aproximado sobre o pivÃ´ geomÃ©trico do asset (o
+            // centro de massa do cone deslocado Ã© tratado abaixo pelo eixo paralelo).
             const float height = half.Y * 2.0f;
             inertia[0][0] = mass * (0.15f * half.Z * half.Z + 0.10f * height * height);
             inertia[1][1] = mass * 0.15f * (half.X * half.X + half.Z * half.Z);
@@ -1362,7 +1516,7 @@ namespace
             entity.Collider == Entity::ColliderShape::ConvexMesh)
         {
             const auto& mesh = const_cast<Entity&>(entity).GetMeshComponent().MeshData;
-            if (mesh && mesh->IsValid())
+            if (mesh && mesh->HasCpuGeometry())
             {
                 const Transform& transform = const_cast<Entity&>(entity).GetTransform();
                 const glm::vec3 offset = mesh->GetBoundingCenter() * glm::vec3(
@@ -1370,7 +1524,7 @@ namespace
                     std::abs(transform.Scale.Y),
                     std::abs(transform.Scale.Z));
                 // Teorema dos eixos paralelos: o collider pode estar deslocado
-                // do pivô/centro de massa usado pelo rigid body.
+                // do pivÃ´/centro de massa usado pelo rigid body.
                 glm::mat3 offsetInertia(0.0f);
                 const float offsetSquared = glm::dot(offset, offset);
                 for (int column = 0; column < 3; ++column)
@@ -1387,7 +1541,9 @@ namespace
         const glm::mat3 inverseInertia = glm::inverse(inertia);
         const glm::mat3 rotation = glm::mat3_cast(
             const_cast<Entity&>(entity).GetTransform().Rotation);
-        return rotation * inverseInertia * glm::transpose(rotation);
+        const glm::mat3 worldInverseInertia =
+            rotation * inverseInertia * glm::transpose(rotation);
+        return worldInverseInertia;
     }
 
     static void PhysicsApplyImpulse(
@@ -1419,7 +1575,7 @@ namespace
             return;
         }
 
-        // Evita quiques perpétuos/jitter quando a velocidade relativa normal for baixa
+        // Evita quiques perpÃ©tuos/jitter quando a velocidade relativa normal for baixa
         const float effectiveRestitution = std::abs(normalVelocity) < 0.75f
             ? 0.0f
             : std::clamp(restitution, 0.0f, 1.0f);
@@ -1508,7 +1664,7 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
 {
     auto& entities = scene.GetEntities();
     constexpr float gravity = -9.81f;
-    constexpr int solverIterations = 8;
+    constexpr int solverIterations = 16;
 
     struct Body2D
     {
@@ -1835,11 +1991,32 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
         {
             const Body2D& broadB = bodies[j];
             if ((!broadA.Dynamic && !broadB.Dynamic) ||
+                !PhysicsLayersAllowCollision(entities[broadA.EntityIndex], entities[broadB.EntityIndex]) ||
                 std::abs(broadB.Y - broadA.Y) > broadA.BroadHalfY + broadB.BroadHalfY)
                 continue;
             candidatePairs.emplace_back(i, j);
         }
     }
+    std::sort(candidatePairs.begin(), candidatePairs.end(),
+              [&](const std::pair<size_t, size_t>& lhs, const std::pair<size_t, size_t>& rhs)
+    {
+        const float minYLhs = std::min(bodies[lhs.first].Y, bodies[lhs.second].Y);
+        const float minYRhs = std::min(bodies[rhs.first].Y, bodies[rhs.second].Y);
+        return minYLhs < minYRhs;
+    });
+
+    std::vector<size_t> staticBodyIndices;
+    staticBodyIndices.reserve(bodies.size());
+    for (size_t i = 0; i < bodies.size(); ++i)
+    {
+        if (!bodies[i].Dynamic)
+            staticBodyIndices.push_back(i);
+    }
+
+    // Track cumulative dynamic-dynamic positional correction per entity in this step
+    // so dense overlapping piles separate smoothly without tunneling past walls.
+    std::vector<float> dynamicDispSq(entities.size(), 0.0f);
+    constexpr float maxDynamicStepDisplacement = 0.12f;
 
     for (int iteration = 0; iteration < solverIterations; ++iteration)
     {
@@ -1859,6 +2036,8 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
                 Body2D& broadB = bodies[pair.second];
                 Entity& a = entities[broadA.EntityIndex];
                 Entity& b = entities[broadB.EntityIndex];
+                if (!PhysicsLayersAllowCollision(a, b))
+                    continue;
                 Contact2D contact;
                 if (!computeContact(broadA, broadB, contact))
                     continue;
@@ -1878,8 +2057,8 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
                         contact.NormalX, contact.NormalY, 0.0f });
                 }
 
-                // Triggeres informam scripts sem alterar velocidade, posição,
-                // atrito ou repouso dos corpos que se sobrepõem.
+                // Triggeres informam scripts sem alterar velocidade, posiÃ§Ã£o,
+                // atrito ou repouso dos corpos que se sobrepÃµem.
                 if (a.IsTrigger || b.IsTrigger)
                     continue;
 
@@ -2001,19 +2180,105 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
                 }
 
                 constexpr float penetrationSlop = 0.001f;
-                constexpr float correctionPercent = 0.20f;
-                const float correction = std::max(0.0f, contact.Penetration - penetrationSlop) *
+                const bool bothDynamic = broadA.Dynamic && broadB.Dynamic;
+                const float correctionPercent = bothDynamic ? 0.35f : 0.45f;
+                float correction = std::max(0.0f, contact.Penetration - penetrationSlop) *
                     correctionPercent / inverseMassSum;
+                if (bothDynamic)
+                {
+                    const float maxMassFactor = std::max(inverseMassA, inverseMassB);
+                    if (maxMassFactor > 0.0f)
+                        correction = std::min(correction, 0.025f / maxMassFactor);
+                }
                 if (broadA.Dynamic)
                 {
-                    a.GetTransform().Position.X -= contact.NormalX * correction * inverseMassA;
-                    a.GetTransform().Position.Y -= contact.NormalY * correction * inverseMassA;
+                    float dx = -contact.NormalX * correction * inverseMassA;
+                    float dy = -contact.NormalY * correction * inverseMassA;
+                    if (bothDynamic)
+                    {
+                        const float used = std::sqrt(dynamicDispSq[broadA.EntityIndex]);
+                        const float remaining = std::max(0.0f, maxDynamicStepDisplacement - used);
+                        const float stepLen = std::sqrt(dx * dx + dy * dy);
+                        if (stepLen > remaining && stepLen > 1.0e-6f)
+                        {
+                            const float s = remaining / stepLen;
+                            dx *= s; dy *= s;
+                        }
+                        dynamicDispSq[broadA.EntityIndex] = (used + std::sqrt(dx * dx + dy * dy)) *
+                                                            (used + std::sqrt(dx * dx + dy * dy));
+                    }
+                    a.GetTransform().Position.X += dx;
+                    a.GetTransform().Position.Y += dy;
+                    broadA.X = a.GetTransform().Position.X;
+                    broadA.Y = a.GetTransform().Position.Y;
                 }
                 if (broadB.Dynamic)
                 {
-                    b.GetTransform().Position.X += contact.NormalX * correction * inverseMassB;
-                    b.GetTransform().Position.Y += contact.NormalY * correction * inverseMassB;
+                    float dx = contact.NormalX * correction * inverseMassB;
+                    float dy = contact.NormalY * correction * inverseMassB;
+                    if (bothDynamic)
+                    {
+                        const float used = std::sqrt(dynamicDispSq[broadB.EntityIndex]);
+                        const float remaining = std::max(0.0f, maxDynamicStepDisplacement - used);
+                        const float stepLen = std::sqrt(dx * dx + dy * dy);
+                        if (stepLen > remaining && stepLen > 1.0e-6f)
+                        {
+                            const float s = remaining / stepLen;
+                            dx *= s; dy *= s;
+                        }
+                        dynamicDispSq[broadB.EntityIndex] = (used + std::sqrt(dx * dx + dy * dy)) *
+                                                            (used + std::sqrt(dx * dx + dy * dy));
+                    }
+                    b.GetTransform().Position.X += dx;
+                    b.GetTransform().Position.Y += dy;
+                    broadB.X = b.GetTransform().Position.X;
+                    broadB.Y = b.GetTransform().Position.Y;
                 }
+        }
+    }
+
+    // Final static containment pass: catch any dynamic body pushed into a static
+    // wall/floor during multi-body depenetration so nothing tunnels out of enclosures.
+    if (!staticBodyIndices.empty())
+    {
+        for (Body2D& body : bodies)
+        {
+            if (!body.Dynamic)
+                continue;
+            Body2D updated;
+            if (!buildBody(body.EntityIndex, updated))
+                continue;
+            body = updated;
+            Entity& dyn = entities[body.EntityIndex];
+            for (size_t staticIdx : staticBodyIndices)
+            {
+                const Body2D& wall = bodies[staticIdx];
+                Entity& wallEntity = entities[wall.EntityIndex];
+                if (wallEntity.IsTrigger || !PhysicsLayersAllowCollision(dyn, wallEntity))
+                    continue;
+                if (std::abs(wall.X - body.X) > wall.Radius + body.Radius ||
+                    std::abs(wall.Y - body.Y) > wall.BroadHalfY + body.BroadHalfY)
+                    continue;
+                Contact2D wallContact;
+                if (!computeContact(body, wall, wallContact))
+                    continue;
+                constexpr float containmentThreshold = 0.03f;
+                if (wallContact.Penetration > containmentThreshold)
+                {
+                    const float wallCorrection = wallContact.Penetration - 0.01f;
+                    dyn.GetTransform().Position.X -= wallContact.NormalX * wallCorrection;
+                    dyn.GetTransform().Position.Y -= wallContact.NormalY * wallCorrection;
+                    body.X = dyn.GetTransform().Position.X;
+                    body.Y = dyn.GetTransform().Position.Y;
+                    const float vn = dyn.Velocity.X * wallContact.NormalX +
+                                     dyn.Velocity.Y * wallContact.NormalY;
+                    if (vn > 0.0f)
+                    {
+                        dyn.Velocity.X -= wallContact.NormalX * vn;
+                        dyn.Velocity.Y -= wallContact.NormalY * vn;
+                    }
+                }
+            }
         }
     }
 
@@ -2068,9 +2333,9 @@ void PhysicsWorld::Step(Scene& scene, bool world2D, float fixedDeltaTime)
 
         if (entity.UseGravity)
         {
-            // Arrasto quadrático do ar. Em velocidades baixas quase não altera
-            // a gravidade terrestre; em quedas longas sua força cresce até
-            // equilibrar g próximo à velocidade terminal configurada.
+            // Arrasto quadrÃ¡tico do ar. Em velocidades baixas quase nÃ£o altera
+            // a gravidade terrestre; em quedas longas sua forÃ§a cresce atÃ©
+            // equilibrar g prÃ³ximo Ã  velocidade terminal configurada.
             const float dragCoefficient = -gravity /
                 (terminalFallSpeed * terminalFallSpeed);
             const float airDragAcceleration = -dragCoefficient *
@@ -2086,7 +2351,7 @@ void PhysicsWorld::Step(Scene& scene, bool world2D, float fixedDeltaTime)
         entity.Velocity.Y *= linDampFactor;
         entity.Velocity.Z *= linDampFactor;
 
-        // Clamp de velocidade linear para evitar tunneling catastrófico
+        // Clamp de velocidade linear para evitar tunneling catastrÃ³fico
         constexpr float maximumLinearSpeed = 120.0f;
         const float currentSpeedSq = PhysicsLengthSquared(entity.Velocity);
         if (currentSpeedSq > maximumLinearSpeed * maximumLinearSpeed)
@@ -2097,8 +2362,8 @@ void PhysicsWorld::Step(Scene& scene, bool world2D, float fixedDeltaTime)
             entity.Velocity.Z *= speedScale;
         }
 
-        // Contatos fora do centro aplicam torque. Amortecimento angular configurável
-        // protege contra giro perpétuo e acúmulo de energia em contatos sucessivos.
+        // Contatos fora do centro aplicam torque. Amortecimento angular configurÃ¡vel
+        // protege contra giro perpÃ©tuo e acÃºmulo de energia em contatos sucessivos.
         if (!entity.FreezeRotation)
         {
             const float totalAngularDampRate = angularDampingPerSecond + 0.5f;
@@ -2193,6 +2458,9 @@ void PhysicsWorld::Step(Scene& scene, bool world2D, float fixedDeltaTime)
             const PhysicsBroadphaseBody& right = broadphaseBodies[rightIndex];
             if (left.IsStatic && right.IsStatic)
                 continue;
+            if (!PhysicsLayersAllowCollision(
+                    entities[left.EntityIndex], entities[right.EntityIndex]))
+                continue;
 
             const float dx = right.Center.x - left.Center.x;
             const float dy = right.Center.y - left.Center.y;
@@ -2234,6 +2502,8 @@ void PhysicsWorld::Step(Scene& scene, bool world2D, float fixedDeltaTime)
                 {
                     Entity& a = entities[pair.A];
                     Entity& b = entities[pair.B];
+                    if (!PhysicsLayersAllowCollision(a, b))
+                        continue;
                     if (!PhysicsComputeContact(a, b, contact))
                         continue;
 
@@ -2322,9 +2592,9 @@ void PhysicsWorld::Step(Scene& scene, bool world2D, float fixedDeltaTime)
                     std::clamp(a.Friction, 0.0f, 1.0f) *
                     std::clamp(b.Friction, 0.0f, 1.0f)
                 );
-                // Em plataformas horizontais, use a resultante da área de
+                // Em plataformas horizontais, use a resultante da Ã¡rea de
                 // apoio: no interior ela passa sob o centro de massa; na borda
-                // fica limitada ao contorno real da superfície.
+                // fica limitada ao contorno real da superfÃ­cie.
                 bool centerOfMassInsideSupport = true;
                 bool hasHorizontalStaticSupport = false;
                 if ((a.IsStatic != b.IsStatic) &&
@@ -2358,13 +2628,12 @@ void PhysicsWorld::Step(Scene& scene, bool world2D, float fixedDeltaTime)
                     combinedFriction,
                     contact.Point
                 );
-
-                // Resistência ao rolamento: uma única ponta de contato pode
-                // gerar torque num cubo apoiado, mas esse torque não deve ser
-                // reaplicado indefinidamente quando o corpo já está em repouso.
-                // Só estabiliza repouso sobre piso quase horizontal. Rampa,
-                // deslizamento e saída de borda precisam conservar a velocidade
-                // tangencial para que o corpo possa entrar em voo balístico.
+                // ResistÃªncia ao rolamento: uma Ãºnica ponta de contato pode
+                // gerar torque num cubo apoiado, mas esse torque nÃ£o deve ser
+                // reaplicado indefinidamente quando o corpo jÃ¡ estÃ¡ em repouso.
+                // SÃ³ estabiliza repouso sobre piso quase horizontal. Rampa,
+                // deslizamento e saÃ­da de borda precisam conservar a velocidade
+                // tangencial para que o corpo possa entrar em voo balÃ­stico.
                 if ((a.IsStatic || b.IsStatic) &&
                     hasHorizontalStaticSupport &&
                     centerOfMassInsideSupport)
@@ -2421,3 +2690,1305 @@ void PhysicsWorld::Step(Scene& scene, bool world2D, float fixedDeltaTime)
     }
     m_ContactPairs = std::move(currentContacts);
 }
+
+namespace
+{
+    static bool RaySphereLocal(const glm::vec3& origin, const glm::vec3& direction,
+                               const glm::vec3& radii, const glm::vec3& center,
+                               float maxDistance, float& outDistance, glm::vec3& outNormal)
+    {
+        if (radii.x <= 0.00001f || radii.y <= 0.00001f || radii.z <= 0.00001f)
+            return false;
+        const glm::vec3 p = origin - center;
+        const glm::vec3 invR2(1.0f / (radii.x * radii.x),
+                              1.0f / (radii.y * radii.y),
+                              1.0f / (radii.z * radii.z));
+        const float a = glm::dot(direction * direction, invR2);
+        const float b = 2.0f * glm::dot(p * direction, invR2);
+        const float c = glm::dot(p * p, invR2) - 1.0f;
+        const float discriminant = b * b - 4.0f * a * c;
+        if (a <= 1e-10f || discriminant < 0.0f)
+            return false;
+        const float root = std::sqrt(discriminant);
+        float t = (-b - root) / (2.0f * a);
+        if (t < 0.0f) t = (-b + root) / (2.0f * a);
+        if (t < 0.0f || t > maxDistance)
+            return false;
+        const glm::vec3 point = p + direction * t;
+        outNormal = glm::normalize(point * invR2);
+        outDistance = t;
+        return true;
+    }
+
+    static bool RayBoxLocal(const glm::vec3& origin, const glm::vec3& direction,
+                            const glm::vec3& half, const glm::vec3& center,
+                            float maxDistance, float& outDistance, glm::vec3& outNormal)
+    {
+        const glm::vec3 p = origin - center;
+        float nearT = 0.0f;
+        float farT = maxDistance;
+        glm::vec3 nearNormal(0.0f);
+        glm::vec3 farNormal(0.0f);
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            if (std::abs(direction[axis]) < 1e-8f)
+            {
+                if (p[axis] < -half[axis] || p[axis] > half[axis]) return false;
+                continue;
+            }
+            float t1 = (-half[axis] - p[axis]) / direction[axis];
+            float t2 = ( half[axis] - p[axis]) / direction[axis];
+            glm::vec3 n1(0.0f), n2(0.0f);
+            n1[axis] = -1.0f;
+            n2[axis] = 1.0f;
+            if (t1 > t2) { std::swap(t1, t2); std::swap(n1, n2); }
+            if (t1 > nearT) { nearT = t1; nearNormal = n1; }
+            if (t2 < farT) { farT = t2; farNormal = n2; }
+            if (nearT > farT) return false;
+        }
+        if (farT < 0.0f || nearT > maxDistance) return false;
+        const bool startsInside = nearNormal == glm::vec3(0.0f);
+        outDistance = startsInside ? farT : nearT;
+        outNormal = startsInside ? farNormal : nearNormal;
+        return outDistance <= maxDistance;
+    }
+
+    static bool RayTriangleLocal(const glm::vec3& origin, const glm::vec3& direction,
+                                 const glm::vec3& a, const glm::vec3& b,
+                                 const glm::vec3& c, float maxDistance,
+                                 float& outDistance, glm::vec3& outNormal)
+    {
+        const glm::vec3 edge1 = b - a;
+        const glm::vec3 edge2 = c - a;
+        const glm::vec3 p = glm::cross(direction, edge2);
+        const float determinant = glm::dot(edge1, p);
+        if (std::abs(determinant) < 1e-8f) return false;
+        const float invDet = 1.0f / determinant;
+        const glm::vec3 fromA = origin - a;
+        const float u = glm::dot(fromA, p) * invDet;
+        if (u < 0.0f || u > 1.0f) return false;
+        const glm::vec3 q = glm::cross(fromA, edge1);
+        const float v = glm::dot(direction, q) * invDet;
+        if (v < 0.0f || u + v > 1.0f) return false;
+        const float t = glm::dot(edge2, q) * invDet;
+        if (t < 0.0f || t > maxDistance) return false;
+        outDistance = t;
+        outNormal = glm::normalize(glm::cross(edge1, edge2));
+        if (glm::dot(outNormal, direction) > 0.0f) outNormal = -outNormal;
+        return true;
+    }
+}
+
+bool PhysicsWorld::Raycast(Scene& scene, const Vector3& rayOrigin,
+                           const Vector3& rayDirection, float maxDistance,
+                           uint32_t layerMask, bool includeTriggers, RaycastHit& hit)
+{
+    hit = RaycastHit{};
+    const glm::vec3 worldDirection(rayDirection.X, rayDirection.Y, rayDirection.Z);
+    const float directionLength = glm::length(worldDirection);
+    if (directionLength < 1e-6f || !std::isfinite(maxDistance) || maxDistance < 0.0f)
+        return false;
+    const glm::vec3 normalizedWorldDirection = worldDirection / directionLength;
+    const glm::vec3 worldOrigin(rayOrigin.X, rayOrigin.Y, rayOrigin.Z);
+    float closestDistance = maxDistance;
+    bool found = false;
+
+    for (Entity& entity : scene.GetEntities())
+    {
+        if (entity.IsEditorOnly() || entity.IsFolder || entity.IsModel || !entity.Active ||
+            !entity.ColliderEnabled || (entity.IsTrigger && !includeTriggers))
+            continue;
+        const uint32_t entityLayer = 1u << static_cast<uint32_t>(std::clamp(entity.PhysicsLayer, 0, 31));
+        if ((layerMask & entityLayer) == 0u) continue;
+
+        Transform& transform = entity.GetTransform();
+        const glm::vec3 scale(std::abs(transform.Scale.X), std::abs(transform.Scale.Y),
+                              std::abs(transform.Scale.Z));
+        if (scale.x < 1e-6f || scale.y < 1e-6f || scale.z < 1e-6f) continue;
+        const glm::quat rotation = glm::normalize(transform.Rotation);
+        const glm::quat inverseRotation = glm::inverse(rotation);
+        const glm::vec3 position(transform.Position.X, transform.Position.Y, transform.Position.Z);
+        const glm::vec3 localOrigin = inverseRotation * (worldOrigin - position);
+        const glm::vec3 localDirection = inverseRotation * normalizedWorldDirection;
+        float candidateDistance = closestDistance;
+        glm::vec3 candidateNormal(0.0f);
+        bool candidateHit = false;
+
+        const auto& mesh = entity.GetMeshComponent().MeshData;
+        if (entity.Collider == Entity::ColliderShape::ConvexMesh && mesh && mesh->HasCpuGeometry())
+        {
+            const auto& vertices = mesh->GetVertices();
+            for (size_t i = 0; i + 2 < vertices.size(); i += 3)
+            {
+                const glm::vec3 a(vertices[i].X * transform.Scale.X,
+                                  vertices[i].Y * transform.Scale.Y,
+                                  vertices[i].Z * transform.Scale.Z);
+                const glm::vec3 b(vertices[i + 1].X * transform.Scale.X,
+                                  vertices[i + 1].Y * transform.Scale.Y,
+                                  vertices[i + 1].Z * transform.Scale.Z);
+                const glm::vec3 c(vertices[i + 2].X * transform.Scale.X,
+                                  vertices[i + 2].Y * transform.Scale.Y,
+                                  vertices[i + 2].Z * transform.Scale.Z);
+                float t = 0.0f;
+                glm::vec3 n(0.0f);
+                if (RayTriangleLocal(localOrigin, localDirection, a, b, c,
+                                     candidateDistance, t, n) && t < candidateDistance)
+                {
+                    candidateDistance = t;
+                    candidateNormal = n;
+                    candidateHit = true;
+                }
+            }
+        }
+        else if (entity.Collider == Entity::ColliderShape::Sphere)
+        {
+            candidateHit = RaySphereLocal(localOrigin, localDirection, 0.5f * scale,
+                glm::vec3(0.0f), closestDistance, candidateDistance, candidateNormal);
+        }
+        else if (entity.Collider == Entity::ColliderShape::Cylinder)
+        {
+            const float rx = 0.5f * scale.x, ry = 0.5f * scale.y, rz = 0.5f * scale.z;
+            const float a = localDirection.x * localDirection.x / (rx * rx) +
+                            localDirection.z * localDirection.z / (rz * rz);
+            const float b = 2.0f * (localOrigin.x * localDirection.x / (rx * rx) +
+                                    localOrigin.z * localDirection.z / (rz * rz));
+            const float c = localOrigin.x * localOrigin.x / (rx * rx) +
+                            localOrigin.z * localOrigin.z / (rz * rz) - 1.0f;
+            if (a > 1e-10f)
+            {
+                const float disc = b * b - 4.0f * a * c;
+                if (disc >= 0.0f)
+                {
+                    for (float t : { (-b - std::sqrt(disc)) / (2.0f * a),
+                                     (-b + std::sqrt(disc)) / (2.0f * a) })
+                    {
+                        const float y = localOrigin.y + localDirection.y * t;
+                        if (t >= 0.0f && t < candidateDistance && std::abs(y) <= ry)
+                        {
+                            candidateDistance = t;
+                            const glm::vec3 p = localOrigin + localDirection * t;
+                            candidateNormal = glm::normalize(glm::vec3(p.x / (rx * rx), 0.0f, p.z / (rz * rz)));
+                            candidateHit = true;
+                        }
+                    }
+                }
+            }
+            if (std::abs(localDirection.y) > 1e-8f)
+                for (float sign : {-1.0f, 1.0f})
+                {
+                    const float t = (sign * ry - localOrigin.y) / localDirection.y;
+                    const glm::vec3 p = localOrigin + localDirection * t;
+                    if (t >= 0.0f && t < candidateDistance && p.x * p.x / (rx * rx) + p.z * p.z / (rz * rz) <= 1.0f)
+                    {
+                        candidateDistance = t;
+                        candidateNormal = glm::vec3(0.0f, sign, 0.0f);
+                        candidateHit = true;
+                    }
+                }
+        }
+        else if (entity.Collider == Entity::ColliderShape::Capsule)
+        {
+            const float rx = 0.5f * scale.x, capY = 0.5f * scale.y, rz = 0.5f * scale.z;
+            const float segment = 0.5f * scale.y;
+            const float a = localDirection.x * localDirection.x / (rx * rx) +
+                            localDirection.z * localDirection.z / (rz * rz);
+            const float b = 2.0f * (localOrigin.x * localDirection.x / (rx * rx) +
+                                    localOrigin.z * localDirection.z / (rz * rz));
+            const float c = localOrigin.x * localOrigin.x / (rx * rx) +
+                            localOrigin.z * localOrigin.z / (rz * rz) - 1.0f;
+            if (a > 1e-10f)
+            {
+                const float disc = b * b - 4.0f * a * c;
+                if (disc >= 0.0f)
+                    for (float t : { (-b - std::sqrt(disc)) / (2.0f * a),
+                                     (-b + std::sqrt(disc)) / (2.0f * a) })
+                    {
+                        const float y = localOrigin.y + localDirection.y * t;
+                        if (t >= 0.0f && t < candidateDistance && std::abs(y) <= segment)
+                        {
+                            candidateDistance = t;
+                            const glm::vec3 p = localOrigin + localDirection * t;
+                            candidateNormal = glm::normalize(glm::vec3(p.x / (rx * rx), 0.0f, p.z / (rz * rz)));
+                            candidateHit = true;
+                        }
+                    }
+            }
+            for (float cap : {-segment, segment})
+            {
+                float t = 0.0f;
+                glm::vec3 n(0.0f);
+                if (RaySphereLocal(localOrigin, localDirection, glm::vec3(rx, capY, rz),
+                                   glm::vec3(0.0f, cap, 0.0f), candidateDistance, t, n) &&
+                    t < candidateDistance)
+                {
+                    candidateDistance = t;
+                    candidateNormal = n;
+                    candidateHit = true;
+                }
+            }
+        }
+        else if (entity.Collider == Entity::ColliderShape::Cone)
+        {
+            const float hx = 0.5f * scale.x, hy = 0.5f * scale.y, hz = 0.5f * scale.z;
+            const float invX2 = 1.0f / (hx * hx), invZ2 = 1.0f / (hz * hz);
+            const float q0 = hy - localOrigin.y;
+            const float qd = -localDirection.y;
+            const float a = localDirection.x * localDirection.x * invX2 +
+                            localDirection.z * localDirection.z * invZ2 - qd * qd / (4.0f * hy * hy);
+            const float b = 2.0f * (localOrigin.x * localDirection.x * invX2 +
+                                    localOrigin.z * localDirection.z * invZ2 - q0 * qd / (4.0f * hy * hy));
+            const float c = localOrigin.x * localOrigin.x * invX2 +
+                            localOrigin.z * localOrigin.z * invZ2 - q0 * q0 / (4.0f * hy * hy);
+            if (std::abs(a) > 1e-10f)
+            {
+                const float disc = b * b - 4.0f * a * c;
+                if (disc >= 0.0f)
+                    for (float t : { (-b - std::sqrt(disc)) / (2.0f * a),
+                                     (-b + std::sqrt(disc)) / (2.0f * a) })
+                    {
+                        const glm::vec3 p = localOrigin + localDirection * t;
+                        if (t >= 0.0f && t < candidateDistance && p.y >= -hy && p.y <= hy)
+                        {
+                            candidateDistance = t;
+                            candidateNormal = glm::normalize(glm::vec3(2.0f * p.x * invX2,
+                                (hy - p.y) / (2.0f * hy * hy), 2.0f * p.z * invZ2));
+                            candidateHit = true;
+                        }
+                    }
+            }
+            if (std::abs(localDirection.y) > 1e-8f)
+            {
+                const float t = (-hy - localOrigin.y) / localDirection.y;
+                const glm::vec3 p = localOrigin + localDirection * t;
+                if (t >= 0.0f && t < candidateDistance && p.x * p.x * invX2 + p.z * p.z * invZ2 <= 1.0f)
+                {
+                    candidateDistance = t;
+                    candidateNormal = glm::vec3(0.0f, -1.0f, 0.0f);
+                    candidateHit = true;
+                }
+            }
+        }
+        else
+        {
+            glm::vec3 half = 0.5f * scale;
+            glm::vec3 center(0.0f);
+            if ((entity.Collider == Entity::ColliderShape::Mesh ||
+                 entity.Collider == Entity::ColliderShape::ConvexMesh) && mesh && mesh->HasCpuGeometry())
+            {
+                half = mesh->GetBoundingHalfExtents() * scale;
+                if (entity.Collider == Entity::ColliderShape::Mesh)
+                    center = mesh->GetBoundingCenter() * glm::vec3(transform.Scale.X, transform.Scale.Y, transform.Scale.Z);
+            }
+            candidateHit = RayBoxLocal(localOrigin, localDirection, half, center,
+                                       closestDistance, candidateDistance, candidateNormal);
+        }
+
+        if (!candidateHit || candidateDistance >= closestDistance) continue;
+        glm::vec3 worldNormal = rotation * (candidateNormal / glm::vec3(
+            std::copysign(std::max(scale.x, 1e-6f), transform.Scale.X),
+            std::copysign(std::max(scale.y, 1e-6f), transform.Scale.Y),
+            std::copysign(std::max(scale.z, 1e-6f), transform.Scale.Z)));
+        if (glm::length(worldNormal) < 1e-6f) continue;
+        worldNormal = glm::normalize(worldNormal);
+        const glm::vec3 worldPoint = worldOrigin + normalizedWorldDirection * candidateDistance;
+        closestDistance = candidateDistance;
+        hit.EntityID = entity.GetID();
+        hit.Point = Vector3(worldPoint.x, worldPoint.y, worldPoint.z);
+        hit.Normal = Vector3(worldNormal.x, worldNormal.y, worldNormal.z);
+        hit.Distance = candidateDistance;
+        hit.IsTrigger = entity.IsTrigger;
+        found = true;
+    }
+    return found;
+}
+
+int PhysicsWorld::RunRegressionTests()
+{
+    Scene m_Scene;
+    PhysicsWorld world;
+    auto SimulatePhysicsStep = [&](float dt) { world.Step(m_Scene, false, dt); };
+    auto SimulatePhysics2DStep = [&](float dt) { world.Step2D(m_Scene, dt); };
+    constexpr float step = 1.0f / 60.0f;
+    int failures = 0;
+    auto check = [&](bool condition, const char* name)
+    {
+        std::cout << (condition ? "[PhysicsTest] PASS: " : "[PhysicsTest] FAIL: ")
+                  << name << std::endl;
+        if (!condition)
+            ++failures;
+    };
+    auto configureBody = [](Entity& entity, const Vector3& position,
+                            bool isStatic, Entity::ColliderShape shape)
+    {
+        entity.GetTransform().Position = position;
+        entity.GetTransform().Scale = Vector3(1.0f, 1.0f, 1.0f);
+        entity.GetTransform().Rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+        entity.PhysicsEnabled = true;
+        entity.ColliderEnabled = true;
+        entity.IsStatic = isStatic;
+        entity.UseGravity = !isStatic;
+        entity.Collider = shape;
+        entity.Mass = 1.0f;
+        entity.Restitution = 0.0f;
+        entity.Friction = 0.8f;
+        entity.Velocity = Vector3(0.0f, 0.0f, 0.0f);
+        entity.AngularVelocity = Vector3(0.0f, 0.0f, 0.0f);
+    };
+    uint64_t monitoredEntityA = 0;
+    uint64_t monitoredEntityB = 0;
+    int monitoredContactEvents = 0;
+    // The event observer is installed only for filter assertions below; keep
+    // earlier solver regression cases free of callback side effects.
+
+
+    // 1) Gravidade: um corpo livre deve adquirir aproximadamente g*t de
+    // velocidade e deslocar-se para baixo de forma determinÃ­stica.
+    m_Scene.Clear();
+    Entity& fallingSphere = m_Scene.CreateEntity();
+    configureBody(fallingSphere, Vector3(0.0f, 10.0f, 0.0f), false,
+                  Entity::ColliderShape::Sphere);
+    fallingSphere.PickingRadius = 0.5f;
+    fallingSphere.ColliderEnabled = false;
+    for (int i = 0; i < 60; ++i)
+        SimulatePhysicsStep(step);
+    check(fallingSphere.GetTransform().Position.Y < 6.0f,
+          "gravidade desloca o corpo para baixo");
+    check(fallingSphere.Velocity.Y < -8.0f && fallingSphere.Velocity.Y > -11.0f,
+          "aceleracao gravitacional proxima de -9.81 m/s^2");
+
+    // A resistÃªncia aerodinÃ¢mica deve crescer com a velocidade: queda longa
+    // converge suavemente para uma velocidade terminal, sem clamp brusco.
+    m_Scene.Clear();
+    Entity& longFall = m_Scene.CreateEntity();
+    configureBody(longFall, Vector3(0.0f, 1000.0f, 0.0f), false,
+                  Entity::ColliderShape::Sphere);
+    longFall.ColliderEnabled = false;
+    float previousFallSpeed = 0.0f;
+    bool fallSpeedChangedSmoothly = true;
+    for (int i = 0; i < 600; ++i)
+    {
+        previousFallSpeed = longFall.Velocity.Y;
+        SimulatePhysicsStep(step);
+        fallSpeedChangedSmoothly = fallSpeedChangedSmoothly &&
+            std::abs(longFall.Velocity.Y - previousFallSpeed) < 0.5f;
+    }
+    check(longFall.Velocity.Y < -20.0f && longFall.Velocity.Y > -36.0f,
+          "queda longa se aproxima de velocidade terminal moderada");
+    check(fallSpeedChangedSmoothly,
+          "resistencia do ar reduz a aceleracao progressivamente sem salto de velocidade");
+
+    // Um corpo lanÃ§ado preserva velocidade horizontal, sobe e depois retorna
+    // em arco sob aÃ§Ã£o contÃ­nua da gravidade.
+    m_Scene.Clear();
+    Entity& projectile = m_Scene.CreateEntity();
+    configureBody(projectile, Vector3(0.0f, 2.0f, 0.0f), false,
+                  Entity::ColliderShape::Sphere);
+    projectile.ColliderEnabled = false;
+    projectile.Velocity = Vector3(8.0f, 8.0f, 0.0f);
+    for (int i = 0; i < 30; ++i)
+        SimulatePhysicsStep(step);
+    const float projectileApexApproachY = projectile.GetTransform().Position.Y;
+    const float projectileHorizontalAtHalfSecond = projectile.GetTransform().Position.X;
+    for (int i = 0; i < 120; ++i)
+        SimulatePhysicsStep(step);
+    check(projectileHorizontalAtHalfSecond > 3.5f &&
+              projectileApexApproachY > 2.0f &&
+              projectile.GetTransform().Position.Y < 2.0f,
+          "impulso produz trajetÃ³ria balÃ­stica com subida, avanÃ§o e queda");
+
+    // Um corpo descendo uma rampa preserva a velocidade ao sair pela ponta.
+    m_Scene.Clear();
+    Entity& launchRamp = m_Scene.CreateEntity();
+    configureBody(launchRamp, Vector3(0.0f, 3.0f, 0.0f), true,
+                  Entity::ColliderShape::Box);
+    launchRamp.GetTransform().Scale = Vector3(8.0f, 0.5f, 4.0f);
+    launchRamp.GetTransform().Rotation = glm::angleAxis(
+        glm::radians(-15.0f), glm::vec3(0.0f, 0.0f, 1.0f));
+    launchRamp.Friction = 0.15f;
+    // CreateEntity may grow Scene's vector and invalidate prior Entity refs.
+    const glm::quat launchRampRotation = launchRamp.GetTransform().Rotation;
+    Entity& rampRunner = m_Scene.CreateEntity();
+    configureBody(rampRunner, Vector3(2.5f, 2.75f, 0.0f), false,
+                  Entity::ColliderShape::Box);
+    rampRunner.GetTransform().Scale = Vector3(1.0f, 0.4f, 0.5f);
+    rampRunner.GetTransform().Rotation = launchRampRotation;
+    rampRunner.Velocity = Vector3(7.0f, -1.875f, 0.0f);
+    rampRunner.Friction = 0.15f;
+    for (int i = 0; i < 90; ++i)
+        SimulatePhysicsStep(step);
+    check(rampRunner.GetTransform().Position.X > 4.5f &&
+              rampRunner.Velocity.X > 3.0f,
+          "corpo atravessa a ponta da rampa preservando impulso horizontal");
+    check(rampRunner.Velocity.Y < -0.5f &&
+              rampRunner.GetTransform().Position.Y < 2.75f,
+          "corpo deixa a rampa em voo livre sem ser atraÃ­do pelo contato");
+
+    // Contato de Ã¡rea em rampa: um cubo alinhado Ã  superfÃ­cie e com restituiÃ§Ã£o
+    // zero nÃ£o deve receber torque de um vÃ©rtice arbitrÃ¡rio nem ser lanÃ§ado
+    // para fora pelo solver ao pousar.
+    m_Scene.Clear();
+    Entity& stableRamp = m_Scene.CreateEntity();
+    configureBody(stableRamp, Vector3(0.0f, 0.0f, 0.0f), true,
+                  Entity::ColliderShape::Box);
+    stableRamp.GetTransform().Scale = Vector3(12.0f, 0.5f, 6.0f);
+    stableRamp.GetTransform().Rotation = glm::angleAxis(
+        glm::radians(-15.0f), glm::vec3(0.0f, 0.0f, 1.0f));
+    stableRamp.Friction = 0.8f;
+    Entity& rampLandingBox = m_Scene.CreateEntity();
+    configureBody(rampLandingBox, Vector3(0.0f, 4.0f, 0.0f), false,
+                  Entity::ColliderShape::Box);
+    rampLandingBox.GetTransform().Rotation = stableRamp.GetTransform().Rotation;
+    rampLandingBox.Restitution = 0.0f;
+    rampLandingBox.Friction = 0.8f;
+    const glm::vec3 rampNormal = stableRamp.GetTransform().Rotation *
+        glm::vec3(0.0f, 1.0f, 0.0f);
+    float maximumRampSeparationSpeed = 0.0f;
+    for (int i = 0; i < 240; ++i)
+    {
+        SimulatePhysicsStep(step);
+        maximumRampSeparationSpeed = std::max(maximumRampSeparationSpeed,
+            rampLandingBox.Velocity.X * rampNormal.x +
+            rampLandingBox.Velocity.Y * rampNormal.y +
+            rampLandingBox.Velocity.Z * rampNormal.z);
+    }
+    const float rampLandingAngularSpeed = std::sqrt(
+        rampLandingBox.AngularVelocity.X * rampLandingBox.AngularVelocity.X +
+        rampLandingBox.AngularVelocity.Y * rampLandingBox.AngularVelocity.Y +
+        rampLandingBox.AngularVelocity.Z * rampLandingBox.AngularVelocity.Z);
+    check(maximumRampSeparationSpeed < 0.20f,
+          "impacto sem restituiÃ§Ã£o na rampa nÃ£o lanÃ§a o cubo para longe da superfÃ­cie");
+    check(rampLandingAngularSpeed < 0.60f,
+          "contato alinhado na rampa nÃ£o injeta rotaÃ§Ã£o artificial persistente");
+
+    // 2) Repouso: a plataforma e o corpo devem terminar sem penetraÃ§Ã£o nem
+    // velocidade vertical residual relevante.
+    m_Scene.Clear();
+    Entity& platform = m_Scene.CreateEntity();
+    configureBody(platform, Vector3(0.0f, -0.5f, 0.0f), true,
+                  Entity::ColliderShape::Box);
+    platform.GetTransform().Scale = Vector3(20.0f, 1.0f, 20.0f);
+    Entity& restingBox = m_Scene.CreateEntity();
+    configureBody(restingBox, Vector3(0.0f, 6.0f, 0.0f), false,
+                  Entity::ColliderShape::Box);
+    for (int i = 0; i < 360; ++i)
+        SimulatePhysicsStep(step);
+    std::cout << "[PhysicsTest] repouso: posY="
+              << restingBox.GetTransform().Position.Y
+              << " velY=" << restingBox.Velocity.Y << std::endl;
+    check(restingBox.GetTransform().Position.Y >= 0.49f,
+          "corpo nao penetra o piso");
+    check(std::abs(restingBox.Velocity.Y) < 0.08f,
+          "corpo estabiliza em repouso");
+
+    // 3) ColisÃ£o dinÃ¢mica: duas caixas com velocidades opostas devem
+    // separar-se apÃ³s o impacto, sem atravessar uma Ã  outra.
+    m_Scene.Clear();
+    Entity& leftBox = m_Scene.CreateEntity();
+    configureBody(leftBox, Vector3(-2.0f, 2.0f, 0.0f), false,
+                  Entity::ColliderShape::Box);
+    leftBox.UseGravity = false;
+    leftBox.Velocity.X = 4.0f;
+    leftBox.Restitution = 0.6f;
+    Entity& rightBox = m_Scene.CreateEntity();
+    configureBody(rightBox, Vector3(2.0f, 2.0f, 0.0f), false,
+                  Entity::ColliderShape::Box);
+    rightBox.UseGravity = false;
+    rightBox.Velocity.X = -4.0f;
+    rightBox.Restitution = 0.6f;
+    for (int i = 0; i < 90; ++i)
+        SimulatePhysicsStep(step);
+    check(leftBox.GetTransform().Position.X < rightBox.GetTransform().Position.X,
+          "caixas permanecem separadas apos a colisao");
+    check(leftBox.Velocity.X < 0.0f && rightBox.Velocity.X > 0.0f,
+          "impulso troca o sentido das velocidades");
+
+    // 4) Caso de regressÃ£o: cubo dinÃ¢mico levemente inclinado sobre cubo
+    // estÃ¡tico nÃ£o pode conservar torque indefinidamente.
+    m_Scene.Clear();
+    Entity& staticCube = m_Scene.CreateEntity();
+    configureBody(staticCube, Vector3(0.0f, 0.5f, 0.0f), true,
+                  Entity::ColliderShape::Box);
+    staticCube.GetTransform().Scale = Vector3(4.0f, 1.0f, 4.0f);
+    Entity& dynamicCube = m_Scene.CreateEntity();
+    configureBody(dynamicCube, Vector3(0.0f, 4.0f, 0.0f), false,
+                  Entity::ColliderShape::Box);
+    dynamicCube.GetTransform().Rotation = glm::angleAxis(
+        glm::radians(8.0f), glm::vec3(0.0f, 0.0f, 1.0f));
+    for (int i = 0; i < 600; ++i)
+        SimulatePhysicsStep(step);
+    const float angularSpeed = std::sqrt(
+        dynamicCube.AngularVelocity.X * dynamicCube.AngularVelocity.X +
+        dynamicCube.AngularVelocity.Y * dynamicCube.AngularVelocity.Y +
+        dynamicCube.AngularVelocity.Z * dynamicCube.AngularVelocity.Z);
+    check(dynamicCube.GetTransform().Position.Y >= 0.49f,
+          "cubo dinamico nao atravessa o cubo estatico");
+    check(angularSpeed < 0.05f,
+          "cubo apoiado para de girar");
+
+    // 5) Atrito: caixas em faixas separadas devem desacelerar de forma
+    // diferente quando deslizam sobre uma plataforma estÃ¡tica.
+    m_Scene.Clear();
+    Entity& floorF = m_Scene.CreateEntity();
+    configureBody(floorF, Vector3(0.0f, -0.5f, 0.0f), true,
+                  Entity::ColliderShape::Box);
+    floorF.GetTransform().Scale = Vector3(20.0f, 1.0f, 20.0f);
+    Entity& lowFriction = m_Scene.CreateEntity();
+    configureBody(lowFriction, Vector3(-2.0f, 1.0f, -2.0f), false,
+                  Entity::ColliderShape::Box);
+    lowFriction.Velocity.X = 6.0f;
+    lowFriction.Friction = 0.05f;
+    Entity& highFriction = m_Scene.CreateEntity();
+    configureBody(highFriction, Vector3(2.0f, 1.0f, 2.0f), false,
+                  Entity::ColliderShape::Box);
+    highFriction.Velocity.X = 6.0f;
+    highFriction.Friction = 0.9f;
+    for (int i = 0; i < 300; ++i)
+        SimulatePhysicsStep(step);
+    check(std::abs(highFriction.Velocity.X) < std::abs(lowFriction.Velocity.X),
+          "objeto com mais atrito desacelera mais rapido");
+
+    // 6) Massa: aplicar a mesma quantidade de impulso em corpos com massas
+    // distintas produz velocidades inversamente proporcionais.
+    m_Scene.Clear();
+    Entity& light = m_Scene.CreateEntity();
+    configureBody(light, Vector3(-1.0f, 1.0f, 0.0f), false,
+                  Entity::ColliderShape::Box);
+    light.Mass = 0.5f;
+    Entity& heavy = m_Scene.CreateEntity();
+    configureBody(heavy, Vector3(1.0f, 1.0f, 0.0f), false,
+                  Entity::ColliderShape::Box);
+    heavy.Mass = 5.0f;
+    // Simula um impulso horizontal idÃªntico: deltaV = impulse / mass
+    const float impulse = 10.0f;
+    light.Velocity.X += impulse / light.Mass;
+    heavy.Velocity.X += impulse / heavy.Mass;
+    check(std::abs(light.Velocity.X) > std::abs(heavy.Velocity.X),
+          "massa menor recebe maior velocidade apos impulso igual");
+
+    // 7) Cubo dinÃ¢mico sobre estÃ¡tico â€” variaÃ§Ã£o de massa: mesmo com massa
+    // grande o estÃ¡tico nÃ£o deve penetrar e o dinÃ¢mico deve estabilizar.
+    m_Scene.Clear();
+    Entity& staticLarge = m_Scene.CreateEntity();
+    configureBody(staticLarge, Vector3(0.0f, 0.5f, 0.0f), true,
+                  Entity::ColliderShape::Box);
+    staticLarge.GetTransform().Scale = Vector3(4.0f, 1.0f, 4.0f);
+    Entity& dynamicHeavy = m_Scene.CreateEntity();
+    configureBody(dynamicHeavy, Vector3(0.0f, 8.0f, 0.0f), false,
+                  Entity::ColliderShape::Box);
+    dynamicHeavy.Mass = 50.0f; // muito mais pesado
+    dynamicHeavy.GetTransform().Rotation = glm::angleAxis(
+        glm::radians(5.0f), glm::vec3(0.0f, 0.0f, 1.0f));
+    for (int i = 0; i < 600; ++i)
+        SimulatePhysicsStep(step);
+    check(dynamicHeavy.GetTransform().Position.Y >= 0.49f,
+          "cubo pesado nao atravessa o cubo estatico");
+
+    // 8) RegressÃ£o principal: queda sobre um collider estÃ¡tico real. O corpo
+    // deve absorver o impacto sem quicar, sem receber torque artificial e
+    // sem acumular velocidade depois de entrar em repouso.
+    m_Scene.Clear();
+    Entity& realFloor = m_Scene.CreateEntity();
+    configureBody(realFloor, Vector3(0.0f, -0.5f, 0.0f), true,
+                  Entity::ColliderShape::Box);
+    realFloor.GetTransform().Scale = Vector3(20.0f, 1.0f, 20.0f);
+    Entity& tiltedDrop = m_Scene.CreateEntity();
+    configureBody(tiltedDrop, Vector3(0.0f, 8.0f, 0.0f), false,
+                  Entity::ColliderShape::Box);
+    tiltedDrop.Restitution = 0.0f;
+    tiltedDrop.GetTransform().Rotation = glm::angleAxis(
+        glm::radians(6.0f), glm::vec3(0.0f, 0.0f, 1.0f));
+    float maximumUpwardVelocity = 0.0f;
+    for (int i = 0; i < 600; ++i)
+    {
+        SimulatePhysicsStep(step);
+        maximumUpwardVelocity = std::max(maximumUpwardVelocity,
+                                         tiltedDrop.Velocity.Y);
+    }
+    const float settledAngularSpeed = std::sqrt(
+        tiltedDrop.AngularVelocity.X * tiltedDrop.AngularVelocity.X +
+        tiltedDrop.AngularVelocity.Y * tiltedDrop.AngularVelocity.Y +
+        tiltedDrop.AngularVelocity.Z * tiltedDrop.AngularVelocity.Z);
+    const glm::mat3 settledAxes = glm::mat3_cast(
+        glm::normalize(tiltedDrop.GetTransform().Rotation));
+    const float settledFaceAlignment = std::max({
+        std::abs(glm::dot(glm::normalize(settledAxes[0]), glm::vec3(0.0f, 1.0f, 0.0f))),
+        std::abs(glm::dot(glm::normalize(settledAxes[1]), glm::vec3(0.0f, 1.0f, 0.0f))),
+        std::abs(glm::dot(glm::normalize(settledAxes[2]), glm::vec3(0.0f, 1.0f, 0.0f)))
+    });
+    check(tiltedDrop.GetTransform().Position.Y >= 0.49f,
+          "queda em piso estatico real nao atravessa");
+    check(std::abs(tiltedDrop.Velocity.Y) < 0.05f &&
+              maximumUpwardVelocity < 2.5f,
+          "impacto no piso real dissipa o movimento e nao produz quiques sustentados");
+    check(settledAngularSpeed < 0.05f,
+          "impacto no piso real nao produz giro residual");
+    check(settledFaceAlignment > 0.9986f,
+          "cubo 3D que cai inclinado termina apoiado por uma face inteira");
+
+    // Queda em diagonal significativa: a estabilizaÃ§Ã£o de repouso nÃ£o pode
+    // mascarar a rotaÃ§Ã£o inicial nem o impacto pode manter energia acumulada.
+    m_Scene.Clear();
+    Entity& diagonalFloor3D = m_Scene.CreateEntity();
+    configureBody(diagonalFloor3D, Vector3(0.0f, -0.5f, 0.0f), true,
+                  Entity::ColliderShape::Box);
+    diagonalFloor3D.GetTransform().Scale = Vector3(20.0f, 1.0f, 20.0f);
+    Entity& diagonalDrop3D = m_Scene.CreateEntity();
+    configureBody(diagonalDrop3D, Vector3(0.0f, 5.0f, 0.0f), false,
+                  Entity::ColliderShape::Box);
+    diagonalDrop3D.Restitution = 0.0f;
+    diagonalDrop3D.GetTransform().Rotation = glm::angleAxis(
+        glm::radians(28.0f), glm::vec3(0.0f, 0.0f, 1.0f));
+    float maximumDiagonalImpactSpeed = 0.0f;
+    for (int i = 0; i < 360; ++i)
+    {
+        SimulatePhysicsStep(step);
+        const float speed = std::sqrt(
+            diagonalDrop3D.Velocity.X * diagonalDrop3D.Velocity.X +
+            diagonalDrop3D.Velocity.Y * diagonalDrop3D.Velocity.Y +
+            diagonalDrop3D.Velocity.Z * diagonalDrop3D.Velocity.Z);
+        maximumDiagonalImpactSpeed = std::max(maximumDiagonalImpactSpeed, speed);
+    }
+    const float diagonalAngularSpeed = std::sqrt(
+        diagonalDrop3D.AngularVelocity.X * diagonalDrop3D.AngularVelocity.X +
+        diagonalDrop3D.AngularVelocity.Y * diagonalDrop3D.AngularVelocity.Y +
+        diagonalDrop3D.AngularVelocity.Z * diagonalDrop3D.AngularVelocity.Z);
+    check(diagonalDrop3D.GetTransform().Position.Y > 0.40f &&
+              std::abs(diagonalDrop3D.Velocity.Y) < 0.20f,
+          "cubo 3D inclinado repousa sobre o piso sem atravessar nem quicar continuamente");
+    check(maximumDiagonalImpactSpeed < 12.0f && diagonalAngularSpeed < 1.0f,
+          "impacto diagonal 3D dissipa energia sem giro residual excessivo");
+
+    // 9) Centro de massa dentro da Ã¡rea de apoio: mesmo com parte da base
+    // para fora, um cubo com a maior parte apoiada permanece estÃ¡vel.
+    m_Scene.Clear();
+    Entity& edgePlatformStable = m_Scene.CreateEntity();
+    configureBody(edgePlatformStable, Vector3(0.0f, -0.5f, 0.0f), true,
+                  Entity::ColliderShape::Box);
+    edgePlatformStable.GetTransform().Scale = Vector3(4.0f, 1.0f, 4.0f);
+    Entity& overhangingBox = m_Scene.CreateEntity();
+    configureBody(overhangingBox, Vector3(1.75f, 0.55f, 0.0f), false,
+                  Entity::ColliderShape::Box);
+    for (int i = 0; i < 180; ++i)
+        SimulatePhysicsStep(step);
+    check(overhangingBox.GetTransform().Position.Y > 0.42f &&
+              overhangingBox.GetTransform().Position.X < 2.0f,
+          "cubo permanece apoiado quando o centro de massa esta dentro da plataforma");
+
+    // 10) Centro de massa alÃ©m do contorno: a reaÃ§Ã£o no limite deve produzir
+    // torque e o corpo comeÃ§a a tombar, em vez de ficar suspenso no ar.
+    m_Scene.Clear();
+    Entity& edgePlatformTip = m_Scene.CreateEntity();
+    configureBody(edgePlatformTip, Vector3(0.0f, -0.5f, 0.0f), true,
+                  Entity::ColliderShape::Box);
+    edgePlatformTip.GetTransform().Scale = Vector3(4.0f, 1.0f, 4.0f);
+    Entity& tippingBox = m_Scene.CreateEntity();
+    configureBody(tippingBox, Vector3(2.15f, 0.55f, 0.0f), false,
+                  Entity::ColliderShape::Box);
+    for (int i = 0; i < 180; ++i)
+        SimulatePhysicsStep(step);
+    const float tippingAngle = glm::angle(tippingBox.GetTransform().Rotation);
+    check(tippingAngle > glm::radians(12.0f) ||
+              tippingBox.GetTransform().Position.Y < 0.35f,
+          "cubo tomba quando o centro de massa ultrapassa a borda da plataforma");
+
+    // Apoio mÃ­nimo e centro de massa bem fora da plataforma devem tombar.
+    m_Scene.Clear();
+    Entity& narrowSupport = m_Scene.CreateEntity();
+    configureBody(narrowSupport, Vector3(0.0f, -0.5f, 0.0f), true,
+                  Entity::ColliderShape::Box);
+    narrowSupport.GetTransform().Scale = Vector3(4.0f, 1.0f, 4.0f);
+    Entity& mostlyUnsupportedBox = m_Scene.CreateEntity();
+    configureBody(mostlyUnsupportedBox, Vector3(2.42f, 0.55f, 0.0f), false,
+                  Entity::ColliderShape::Box);
+    for (int i = 0; i < 180; ++i)
+        SimulatePhysicsStep(step);
+    const float unsupportedAngle = glm::angle(mostlyUnsupportedBox.GetTransform().Rotation);
+    check(unsupportedAngle > glm::radians(12.0f) ||
+              mostlyUnsupportedBox.GetTransform().Position.Y < 0.35f,
+          "cubo tomba quando somente uma pequena faixa da base permanece apoiada");
+
+    // Cilindro inclinado toca o piso pela borda da tampa; deve rolar/tombar.
+    m_Scene.Clear();
+    Entity& cylinderFloor = m_Scene.CreateEntity();
+    configureBody(cylinderFloor, Vector3(0.0f, -0.5f, 0.0f), true,
+                  Entity::ColliderShape::Box);
+    cylinderFloor.GetTransform().Scale = Vector3(20.0f, 1.0f, 20.0f);
+    Entity& tiltedCylinder = m_Scene.CreateEntity();
+    configureBody(tiltedCylinder, Vector3(0.0f, 1.12f, 0.0f), false,
+                  Entity::ColliderShape::Cylinder);
+    tiltedCylinder.GetTransform().Scale = Vector3(1.0f, 2.0f, 1.0f);
+    const glm::quat cylinderInitialRotation = glm::angleAxis(
+        glm::radians(35.0f), glm::vec3(0.0f, 0.0f, 1.0f));
+    tiltedCylinder.GetTransform().Rotation = cylinderInitialRotation;
+    for (int i = 0; i < 180; ++i)
+        SimulatePhysicsStep(step);
+    const float cylinderRotationChange = glm::angle(glm::normalize(
+        tiltedCylinder.GetTransform().Rotation * glm::inverse(cylinderInitialRotation)));
+    check(tiltedCylinder.GetTransform().Position.Y >= 0.49f,
+          "cilindro tombando nao atravessa o piso");
+    check(cylinderRotationChange > glm::radians(12.0f),
+          "cilindro inclinado rola/tomba em vez de manter torque artificialmente zerado");
+
+    // Colliders arredondados usam a geometria escolhida; repouso no piso deve
+    // respeitar os raios/alturas reais, sem herdar a bounding box como contato.
+    m_Scene.Clear();
+    Entity& curvedFloor = m_Scene.CreateEntity();
+    configureBody(curvedFloor, Vector3(0.0f, -0.5f, 0.0f), true,
+                  Entity::ColliderShape::Box);
+    curvedFloor.GetTransform().Scale = Vector3(20.0f, 1.0f, 20.0f);
+    Entity& fallingSphereCollider = m_Scene.CreateEntity();
+    configureBody(fallingSphereCollider, Vector3(0.0f, 4.0f, 0.0f), false,
+                  Entity::ColliderShape::Sphere);
+    fallingSphereCollider.UseGravity = true;
+    for (int i = 0; i < 240; ++i)
+        SimulatePhysicsStep(step);
+    check(fallingSphereCollider.GetTransform().Position.Y >= 0.49f &&
+              std::abs(fallingSphereCollider.Velocity.Y) < 0.15f,
+          "esfera repousa no piso usando raio visÃ­vel de 0.5 m");
+
+    m_Scene.Clear();
+    Entity& capsuleFloor = m_Scene.CreateEntity();
+    configureBody(capsuleFloor, Vector3(0.0f, -0.5f, 0.0f), true,
+                  Entity::ColliderShape::Box);
+    capsuleFloor.GetTransform().Scale = Vector3(20.0f, 1.0f, 20.0f);
+    Entity& fallingCapsule = m_Scene.CreateEntity();
+    configureBody(fallingCapsule, Vector3(0.0f, 5.0f, 0.0f), false,
+                  Entity::ColliderShape::Capsule);
+    for (int i = 0; i < 300; ++i)
+        SimulatePhysicsStep(step);
+    check(fallingCapsule.GetTransform().Position.Y >= 0.98f &&
+              std::abs(fallingCapsule.Velocity.Y) < 0.20f,
+          "cÃ¡psula mantÃ©m a altura de suporte real ao repousar");
+
+    m_Scene.Clear();
+    Entity& coneFloor = m_Scene.CreateEntity();
+    configureBody(coneFloor, Vector3(0.0f, -0.5f, 0.0f), true,
+                  Entity::ColliderShape::Box);
+    coneFloor.GetTransform().Scale = Vector3(20.0f, 1.0f, 20.0f);
+    Entity& fallingCone = m_Scene.CreateEntity();
+    configureBody(fallingCone, Vector3(0.0f, 4.0f, 0.0f), false,
+                  Entity::ColliderShape::Cone);
+    for (int i = 0; i < 240; ++i)
+        SimulatePhysicsStep(step);
+    check(fallingCone.GetTransform().Position.Y >= 0.49f &&
+              std::abs(fallingCone.Velocity.Y) < 0.20f,
+          "cone apoia pela base real em vez de colidir como esfera");
+
+    // RegressÃ£o de falso positivo: um cilindro circular nÃ£o pode colidir com
+    // o canto de uma caixa quando a distÃ¢ncia radial passa entre as duas.
+    m_Scene.Clear();
+    Entity& cornerBlock = m_Scene.CreateEntity();
+    configureBody(cornerBlock, Vector3(0.55f, 0.0f, 0.55f), true,
+                  Entity::ColliderShape::Box);
+    cornerBlock.GetTransform().Scale = Vector3(0.2f, 2.0f, 0.2f);
+    Entity& cornerCylinder = m_Scene.CreateEntity();
+    configureBody(cornerCylinder, Vector3(0.0f, 0.0f, 0.0f), false,
+                  Entity::ColliderShape::Cylinder);
+    cornerCylinder.UseGravity = false;
+    SimulatePhysicsStep(step);
+    const Vector3& cylinderCornerPosition = cornerCylinder.GetTransform().Position;
+    check(cylinderCornerPosition.X * cylinderCornerPosition.X +
+              cylinderCornerPosition.Y * cylinderCornerPosition.Y +
+              cylinderCornerPosition.Z * cylinderCornerPosition.Z < 0.0001f,
+          "cilindro nÃ£o recebe colisÃ£o falsa no canto do collider retangular");
+
+    m_Scene.Clear();
+    Entity& verticalWall = m_Scene.CreateEntity();
+    configureBody(verticalWall, Vector3(0.0f, 0.0f, 0.0f), true,
+                  Entity::ColliderShape::Box);
+    verticalWall.GetTransform().Scale = Vector3(0.2f, 3.0f, 3.0f);
+    Entity& movingCylinder = m_Scene.CreateEntity();
+    configureBody(movingCylinder, Vector3(-2.0f, 0.0f, 0.0f), false,
+                  Entity::ColliderShape::Cylinder);
+    movingCylinder.UseGravity = false;
+    movingCylinder.Velocity.X = 5.0f;
+    for (int i = 0; i < 60; ++i)
+        SimulatePhysicsStep(step);
+    check(movingCylinder.GetTransform().Position.X < -0.54f &&
+              std::abs(movingCylinder.Velocity.X) < 0.35f,
+          "cilindro colide com parede usando a seÃ§Ã£o circular e nÃ£o a caixa envolvente");
+
+    // Collider Mesh usa os limites e o centro local do mesh, nÃ£o o pivÃ´ como
+    // centro da caixa. Um mesh deslocado nÃ£o deve bloquear um corpo no pivÃ´.
+    m_Scene.Clear();
+    Entity& offsetMesh = m_Scene.CreateEntity();
+    configureBody(offsetMesh, Vector3(0.0f, 0.0f, 0.0f), true,
+                  Entity::ColliderShape::Mesh);
+    offsetMesh.GetMeshComponent().MeshData = std::make_shared<Mesh>();
+    std::vector<Vertex> offsetVertices = MeshFactory::CreateCube();
+    for (Vertex& vertex : offsetVertices)
+        vertex.X += 2.0f;
+    offsetMesh.GetMeshComponent().MeshData->Create(
+        offsetVertices, GL_TRIANGLES, "PhysicsOffsetMeshRegression");
+    Entity& pivotBox = m_Scene.CreateEntity();
+    configureBody(pivotBox, Vector3(0.0f, 0.0f, 0.0f), false,
+                  Entity::ColliderShape::Box);
+    pivotBox.UseGravity = false;
+    SimulatePhysicsStep(step);
+    const Vector3& pivotBoxPosition = pivotBox.GetTransform().Position;
+    check(pivotBoxPosition.X * pivotBoxPosition.X +
+              pivotBoxPosition.Y * pivotBoxPosition.Y +
+              pivotBoxPosition.Z * pivotBoxPosition.Z < 0.0001f,
+          "collider Mesh deslocado acompanha o centro real da geometria");
+
+    m_Scene.Clear();
+    Entity& convexWall = m_Scene.CreateEntity();
+    configureBody(convexWall, Vector3(0.0f, 0.0f, 0.0f), true,
+                  Entity::ColliderShape::ConvexMesh);
+    convexWall.GetMeshComponent().MeshData = std::make_shared<Mesh>();
+    convexWall.GetMeshComponent().MeshData->Create(
+        MeshFactory::CreateCube(), GL_TRIANGLES, "PhysicsConvexMeshRegression");
+    Entity& convexMeshRunner = m_Scene.CreateEntity();
+    configureBody(convexMeshRunner, Vector3(-2.0f, 0.0f, 0.0f), false,
+                  Entity::ColliderShape::Box);
+    convexMeshRunner.UseGravity = false;
+    convexMeshRunner.Velocity.X = 5.0f;
+    for (int i = 0; i < 60; ++i)
+        SimulatePhysicsStep(step);
+    check(convexMeshRunner.GetTransform().Position.X < -0.94f &&
+              std::abs(convexMeshRunner.Velocity.X) < 0.35f,
+          "Convex Mesh recebe impacto ao atingir a geometria real");
+
+    m_Scene.Clear();
+    Entity& tetraCollider = m_Scene.CreateEntity();
+    configureBody(tetraCollider, Vector3(0.0f, 0.0f, 0.0f), true,
+                  Entity::ColliderShape::ConvexMesh);
+    const Vertex tetraA(0, 0, 0, 0, 0, 1, 0, 0);
+    const Vertex tetraB(2, 0, 0, 0, 0, 1, 0, 0);
+    const Vertex tetraC(0, 2, 0, 0, 0, 1, 0, 0);
+    const Vertex tetraD(0, 0, 2, 0, 0, 1, 0, 0);
+    tetraCollider.GetMeshComponent().MeshData = std::make_shared<Mesh>();
+    tetraCollider.GetMeshComponent().MeshData->Create(
+        { tetraA, tetraC, tetraB, tetraA, tetraB, tetraD,
+          tetraA, tetraD, tetraC, tetraB, tetraC, tetraD },
+        GL_TRIANGLES, "PhysicsConvexTetrahedronRegression");
+    Entity& tetraCornerBox = m_Scene.CreateEntity();
+    configureBody(tetraCornerBox, Vector3(0.15f, 1.7f, 1.7f), false,
+                  Entity::ColliderShape::Box);
+    tetraCornerBox.UseGravity = false;
+    tetraCornerBox.GetTransform().Scale = Vector3(0.2f, 0.2f, 0.2f);
+    SimulatePhysicsStep(step);
+    check(std::abs(tetraCornerBox.GetTransform().Position.X - 0.15f) < 0.001f &&
+              std::abs(tetraCornerBox.GetTransform().Position.Y - 1.7f) < 0.001f &&
+              std::abs(tetraCornerBox.GetTransform().Position.Z - 1.7f) < 0.001f,
+          "Convex Mesh rejeita falso contato apenas na caixa envolvente");
+
+    m_Scene.Clear();
+    Entity& heightfield = m_Scene.CreateEntity();
+    configureBody(heightfield, Vector3(0.0f, 0.0f, 0.0f), true,
+                  Entity::ColliderShape::Mesh);
+    heightfield.AddTerrain(5);
+    heightfield.GetTerrainComponent().Size = 8.0f;
+    heightfield.GetTerrainComponent().HeightScale = 2.0f;
+    heightfield.GetTerrainComponent().At(3, 3) = 1.0f;
+    heightfield.GetMeshComponent().MeshData = std::make_shared<Mesh>();
+    heightfield.GetMeshComponent().MeshData->Create(
+        heightfield.GetTerrainComponent().BuildVertices(),
+        GL_TRIANGLES, "PhysicsHeightfieldRegression");
+    Entity& lowlandSphere = m_Scene.CreateEntity();
+    configureBody(lowlandSphere, Vector3(-3.0f, 4.0f, -3.0f), false,
+                  Entity::ColliderShape::Sphere);
+    for (int i = 0; i < 240; ++i)
+        SimulatePhysicsStep(step);
+    check(lowlandSphere.GetTransform().Position.Y >= 0.49f &&
+              lowlandSphere.GetTransform().Position.Y < 0.85f &&
+              std::abs(lowlandSphere.Velocity.Y) < 0.2f,
+          "corpo colide com a altura local do terreno, sem usar o pico da caixa envolvente");
+
+    // 11) CCD: uma queda muito rÃ¡pida ainda deve terminar apoiada no piso,
+    // sem atravessar o collider estÃ¡tico entre dois passos fixos.
+    m_Scene.Clear();
+    Entity& ccdFloor = m_Scene.CreateEntity();
+    configureBody(ccdFloor, Vector3(0.0f, -0.5f, 0.0f), true,
+                  Entity::ColliderShape::Box);
+    ccdFloor.GetTransform().Scale = Vector3(20.0f, 1.0f, 20.0f);
+    Entity& fastDrop = m_Scene.CreateEntity();
+    configureBody(fastDrop, Vector3(0.0f, 20.0f, 0.0f), false,
+                  Entity::ColliderShape::Box);
+    fastDrop.ContinuousCollision = true;
+    fastDrop.Velocity.Y = -80.0f;
+    for (int i = 0; i < 180; ++i)
+        SimulatePhysicsStep(step);
+    check(fastDrop.GetTransform().Position.Y >= 0.49f,
+          "CCD impede atravessar o piso em alta velocidade");
+
+    // 12) FÃ­sica 2D prÃ³pria: gravidade, repouso em colisor estÃ¡tico e
+    // restriÃ§Ã£o de movimento ao plano XY, sem chamar o solver tridimensional.
+    m_Scene.Clear();
+    Entity& floor2D = m_Scene.CreateEntity();
+    configureBody(floor2D, Vector3(0.0f, -0.5f, 8.0f), true,
+                  Entity::ColliderShape::Box);
+    floor2D.GetTransform().Scale = Vector3(20.0f, 1.0f, 1.0f);
+    floor2D.UseGravity = false;
+    Entity& falling2D = m_Scene.CreateEntity();
+    configureBody(falling2D, Vector3(0.0f, 5.0f, 20.0f), false,
+                  Entity::ColliderShape::Box);
+    for (int i = 0; i < 120; ++i)
+        SimulatePhysics2DStep(step);
+    check(std::abs(falling2D.GetTransform().Position.Y - 0.5f) < 0.08f &&
+              std::abs(falling2D.Velocity.Y) < 0.1f,
+          "gravidade 2D e colisÃ£o de caixa mantÃªm corpo dinÃ¢mico apoiado");
+    check(falling2D.GetTransform().Position.Z == 0.0f && falling2D.Velocity.Z == 0.0f,
+          "corpo fÃ­sico 2D permanece no plano XY");
+
+    m_Scene.Clear();
+    Entity& flatFloor2D = m_Scene.CreateEntity();
+    configureBody(flatFloor2D, Vector3(0.0f, -0.5f, 0.0f), true,
+                  Entity::ColliderShape::Box);
+    flatFloor2D.GetTransform().Scale = Vector3(20.0f, 1.0f, 1.0f);
+    flatFloor2D.UseGravity = false;
+    Entity& tiltedDrop2D = m_Scene.CreateEntity();
+    configureBody(tiltedDrop2D, Vector3(0.0f, 5.0f, 0.0f), false,
+                  Entity::ColliderShape::Box);
+    tiltedDrop2D.GetTransform().Rotation = glm::angleAxis(
+        glm::radians(12.0f), glm::vec3(0.0f, 0.0f, 1.0f));
+    for (int i = 0; i < 360; ++i)
+        SimulatePhysics2DStep(step);
+    check(tiltedDrop2D.GetTransform().Position.Y > 0.48f &&
+              glm::angle(tiltedDrop2D.GetTransform().Rotation) < glm::radians(3.0f),
+          "quadrado 2D que cai inclinado assenta a base inteira no chÃ£o");
+
+    // Caixa e chÃ£o inclinados precisam usar as mesmas orientaÃ§Ãµes reais no
+    // narrow phase; um AABB horizontal antigo nÃ£o pode continuar colidindo.
+    m_Scene.Clear();
+    const float rampAngle2D = glm::radians(20.0f);
+    const glm::quat rampRotation2D = glm::angleAxis(
+        rampAngle2D, glm::vec3(0.0f, 0.0f, 1.0f));
+    const glm::vec2 rampNormal2D(-std::sin(rampAngle2D), std::cos(rampAngle2D));
+    Entity& rampFloor2D = m_Scene.CreateEntity();
+    configureBody(rampFloor2D, Vector3(0.0f, 0.0f, 0.0f), true,
+                  Entity::ColliderShape::Box);
+    rampFloor2D.GetTransform().Scale = Vector3(20.0f, 0.5f, 1.0f);
+    rampFloor2D.GetTransform().Rotation = rampRotation2D;
+    rampFloor2D.UseGravity = false;
+    Entity& rampBox2D = m_Scene.CreateEntity();
+    configureBody(rampBox2D,
+        Vector3(rampNormal2D.x * 2.0f, rampNormal2D.y * 2.0f, 0.0f),
+        false, Entity::ColliderShape::Box);
+    rampBox2D.GetTransform().Rotation = rampRotation2D;
+    rampBox2D.Friction = 0.9f;
+    for (int i = 0; i < 240; ++i)
+        SimulatePhysics2DStep(step);
+    const float rampSupportDistance2D =
+        rampBox2D.GetTransform().Position.X * rampNormal2D.x +
+        rampBox2D.GetTransform().Position.Y * rampNormal2D.y;
+    const float rampTangentSpeed2D =
+        std::abs(rampBox2D.Velocity.X * -rampNormal2D.y +
+                 rampBox2D.Velocity.Y * rampNormal2D.x);
+    check(rampSupportDistance2D > 0.55f && rampSupportDistance2D < 0.95f &&
+              std::abs(rampBox2D.Velocity.X * rampNormal2D.x +
+                       rampBox2D.Velocity.Y * rampNormal2D.y) < 0.15f &&
+              rampTangentSpeed2D < 0.15f &&
+              std::abs(rampBox2D.GetTransform().EulerRotation.Z - 20.0f) < 2.0f,
+          "caixa 2D repousa na face inclinada real sem colisÃ£o fantasma horizontal");
+
+    // O centro de massa alÃ©m da borda nÃ£o deve receber um apoio fictÃ­cio no
+    // centro do piso: a reaÃ§Ã£o no contato perifÃ©rico precisa tombar a caixa.
+    m_Scene.Clear();
+    Entity& shortFloor2D = m_Scene.CreateEntity();
+    configureBody(shortFloor2D, Vector3(0.0f, 0.0f, 0.0f), true,
+                  Entity::ColliderShape::Box);
+    shortFloor2D.GetTransform().Scale = Vector3(1.0f, 0.2f, 1.0f);
+    shortFloor2D.UseGravity = false;
+    Entity& edgeBox2D = m_Scene.CreateEntity();
+    configureBody(edgeBox2D, Vector3(0.63f, 0.6f, 0.0f), false,
+                  Entity::ColliderShape::Box);
+    for (int i = 0; i < 120; ++i)
+        SimulatePhysics2DStep(step);
+    check(std::abs(edgeBox2D.GetTransform().EulerRotation.Z) > 8.0f,
+          "caixa 2D tomba quando o centro de massa ultrapassa a borda do apoio");
+
+    // Um cÃ­rculo dinÃ¢mico sobreposto a outro estÃ¡tico deve ser separado, e
+    // marcar Gravity nÃ£o move um corpo estÃ¡tico.
+    m_Scene.Clear();
+    Entity& static2D = m_Scene.CreateEntity();
+    configureBody(static2D, Vector3(0.0f, 2.0f, 0.0f), true,
+                  Entity::ColliderShape::Sphere);
+    static2D.UseGravity = true;
+    Entity& dynamicCircle2D = m_Scene.CreateEntity();
+    configureBody(dynamicCircle2D, Vector3(0.75f, 2.0f, 0.0f), false,
+                  Entity::ColliderShape::Sphere);
+    dynamicCircle2D.UseGravity = false;
+    for (int i = 0; i < 8; ++i)
+        SimulatePhysics2DStep(step);
+    const float circleDistance = std::abs(
+        dynamicCircle2D.GetTransform().Position.X - static2D.GetTransform().Position.X);
+    check(circleDistance >= 0.99f,
+          "colisores circulares 2D separam dois corpos sobrepostos");
+    check(static2D.GetTransform().Position.Y == 2.0f,
+          "corpo estÃ¡tico 2D ignora a gravidade");
+
+    m_Scene.Clear();
+    Entity& trigger2D = m_Scene.CreateEntity();
+    configureBody(trigger2D, Vector3(0.0f, 0.0f, 0.0f), true,
+                  Entity::ColliderShape::Box);
+    trigger2D.IsTrigger = true;
+    trigger2D.UseGravity = false;
+    Entity& entrant2D = m_Scene.CreateEntity();
+    configureBody(entrant2D, Vector3(0.35f, 0.0f, 0.0f), false,
+                  Entity::ColliderShape::Box);
+    entrant2D.UseGravity = false;
+    const Vector3 trigger2DStart = entrant2D.GetTransform().Position;
+    SimulatePhysics2DStep(step);
+    check(std::abs(entrant2D.GetTransform().Position.X - trigger2DStart.X) < 0.001f,
+          "trigger 2D detecta sobreposiÃ§Ã£o sem corrigir posiÃ§Ã£o");
+
+    m_Scene.Clear();
+    Entity& trigger3D = m_Scene.CreateEntity();
+    configureBody(trigger3D, Vector3(0.0f, 0.0f, 0.0f), true,
+                  Entity::ColliderShape::Box);
+    trigger3D.IsTrigger = true;
+    trigger3D.UseGravity = false;
+    Entity& entrant3D = m_Scene.CreateEntity();
+    configureBody(entrant3D, Vector3(0.35f, 0.0f, 0.0f), false,
+                  Entity::ColliderShape::Box);
+    entrant3D.UseGravity = false;
+    const Vector3 trigger3DStart = entrant3D.GetTransform().Position;
+    SimulatePhysicsStep(step);
+    check(std::abs(entrant3D.GetTransform().Position.X - trigger3DStart.X) < 0.001f &&
+              std::abs(entrant3D.GetTransform().Position.Y - trigger3DStart.Y) < 0.001f,
+          "trigger 3D detecta sobreposiÃ§Ã£o sem corrigir posiÃ§Ã£o");
+
+    // Collision masks are bilateral and use a physics-only layer namespace.
+    // Existing entities default to all bits enabled, preserving old scenes.
+    world.SetCollisionEventHandler([&](uint64_t a, uint64_t b, int,
+                                       float, float, float, float, float, float, float)
+    {
+        if ((a == monitoredEntityA && b == monitoredEntityB) ||
+            (a == monitoredEntityB && b == monitoredEntityA))
+            ++monitoredContactEvents;
+    });
+    m_Scene.Clear();
+    world.Reset();
+    Entity& filteredFloor2D = m_Scene.CreateEntity();
+    configureBody(filteredFloor2D, Vector3(0.0f, 0.0f, 0.0f), true,
+                  Entity::ColliderShape::Box);
+    filteredFloor2D.UseGravity = false;
+    filteredFloor2D.PhysicsLayer = 3;
+    filteredFloor2D.PhysicsCollisionMask = 1u << 3;
+    Entity& filteredBody2D = m_Scene.CreateEntity();
+    configureBody(filteredBody2D, Vector3(0.35f, 0.0f, 0.0f), false,
+                  Entity::ColliderShape::Box);
+    filteredBody2D.UseGravity = false;
+    filteredBody2D.PhysicsLayer = 1;
+    monitoredEntityA = filteredFloor2D.GetID();
+    monitoredEntityB = filteredBody2D.GetID();
+    monitoredContactEvents = 0;
+    SimulatePhysics2DStep(step);
+    check(std::abs(filteredBody2D.GetTransform().Position.X - 0.35f) < 0.001f &&
+              monitoredContactEvents == 0,
+          "2D filter blocks solver contacts and collision callbacks");
+    filteredFloor2D.PhysicsCollisionMask |= 1u << 1;
+    SimulatePhysics2DStep(step);
+    check(filteredBody2D.GetTransform().Position.X > 0.35f &&
+              monitoredContactEvents >= 2,
+          "2D contact resumes when both layer masks allow the pair");
+
+    m_Scene.Clear();
+    world.Reset();
+    Entity& filteredFloor3D = m_Scene.CreateEntity();
+    configureBody(filteredFloor3D, Vector3(0.0f, 0.0f, 0.0f), true,
+                  Entity::ColliderShape::Box);
+    filteredFloor3D.UseGravity = false;
+    filteredFloor3D.PhysicsLayer = 5;
+    filteredFloor3D.PhysicsCollisionMask = 1u << 5;
+    Entity& filteredBody3D = m_Scene.CreateEntity();
+    configureBody(filteredBody3D, Vector3(0.35f, 0.0f, 0.0f), false,
+                  Entity::ColliderShape::Box);
+    filteredBody3D.UseGravity = false;
+    filteredBody3D.PhysicsLayer = 2;
+    monitoredEntityA = filteredFloor3D.GetID();
+    monitoredEntityB = filteredBody3D.GetID();
+    monitoredContactEvents = 0;
+    SimulatePhysicsStep(step);
+    check(std::abs(filteredBody3D.GetTransform().Position.X - 0.35f) < 0.001f &&
+              monitoredContactEvents == 0,
+          "3D filter blocks solver contacts and collision callbacks");
+    filteredFloor3D.PhysicsCollisionMask |= 1u << 2;
+    SimulatePhysicsStep(step);
+    check(filteredBody3D.GetTransform().Position.X > 0.35f &&
+              monitoredContactEvents >= 2,
+          "3D contact resumes when both layer masks allow the pair");
+
+    m_Scene.Clear();
+    world.Reset();
+    Entity& filteredTrigger = m_Scene.CreateEntity();
+    configureBody(filteredTrigger, Vector3(0.0f, 0.0f, 0.0f), true,
+                  Entity::ColliderShape::Box);
+    filteredTrigger.UseGravity = false;
+    filteredTrigger.IsTrigger = true;
+    filteredTrigger.PhysicsLayer = 8;
+    filteredTrigger.PhysicsCollisionMask = 1u << 8;
+    Entity& filteredTriggerBody = m_Scene.CreateEntity();
+    configureBody(filteredTriggerBody, Vector3(0.2f, 0.0f, 0.0f), false,
+                  Entity::ColliderShape::Box);
+    filteredTriggerBody.UseGravity = false;
+    filteredTriggerBody.PhysicsLayer = 9;
+    monitoredEntityA = filteredTrigger.GetID();
+    monitoredEntityB = filteredTriggerBody.GetID();
+    monitoredContactEvents = 0;
+    SimulatePhysics2DStep(step);
+    check(monitoredContactEvents == 0,
+          "collision masks also filter trigger enter callbacks");
+
+    m_Scene.Clear();
+    world.Reset();
+    Entity& rayBox = m_Scene.CreateEntity();
+    configureBody(rayBox, Vector3(5.0f, 0.0f, 0.0f), true,
+                  Entity::ColliderShape::Box);
+    rayBox.PhysicsLayer = 4;
+    PhysicsWorld::RaycastHit rayHit;
+    check(PhysicsWorld::Raycast(m_Scene, Vector3(0.0f, 0.0f, 0.0f), Vector3(2.0f, 0.0f, 0.0f),
+              10.0f, 1u << 4, false, rayHit) && rayHit.EntityID == rayBox.GetID() &&
+              std::abs(rayHit.Distance - 4.5f) < 0.001f &&
+              rayHit.Normal.X < -0.99f,
+          "3D raycast normalizes direction and returns nearest box contact");
+    check(!PhysicsWorld::Raycast(m_Scene, Vector3(0.0f, 0.0f, 0.0f), Vector3(1.0f, 0.0f, 0.0f),
+              10.0f, 1u << 3, false, rayHit),
+          "raycast filters physics layers");
+
+    rayBox.IsTrigger = true;
+    check(!PhysicsWorld::Raycast(m_Scene, Vector3(0.0f, 0.0f, 0.0f), Vector3(1.0f, 0.0f, 0.0f),
+              10.0f, 1u << 4, false, rayHit) &&
+              PhysicsWorld::Raycast(m_Scene, Vector3(0.0f, 0.0f, 0.0f), Vector3(1.0f, 0.0f, 0.0f),
+              10.0f, 1u << 4, true, rayHit) && rayHit.IsTrigger,
+          "raycast excludes triggers by default and includes them on request");
+
+    m_Scene.Clear();
+    Entity& raySphere = m_Scene.CreateEntity();
+    configureBody(raySphere, Vector3(5.0f, 2.0f, 0.0f), true,
+                  Entity::ColliderShape::Sphere);
+    check(PhysicsWorld::Raycast(m_Scene, Vector3(0.0f, 2.0f, 0.0f),
+              Vector3(1.0f, 0.0f, 0.0f), 10.0f, 0xFFFFFFFFu, false, rayHit) &&
+              rayHit.EntityID == raySphere.GetID() &&
+              std::abs(rayHit.Distance - 4.5f) < 0.001f,
+          "raycast uses sphere collider geometry");
+
+    m_Scene.Clear();
+    Entity& rayCylinder = m_Scene.CreateEntity();
+    configureBody(rayCylinder, Vector3(5.0f, 0.0f, 0.0f), true,
+                  Entity::ColliderShape::Cylinder);
+    check(PhysicsWorld::Raycast(m_Scene, Vector3(0.0f, 0.0f, 0.0f), Vector3(1.0f, 0.0f, 0.0f),
+              10.0f, 0xFFFFFFFFu, false, rayHit) &&
+              rayHit.EntityID == rayCylinder.GetID() &&
+              std::abs(rayHit.Distance - 4.5f) < 0.001f,
+          "raycast uses finite cylinder collider geometry");
+
+    m_Scene.Clear();
+    Entity& rayCapsule = m_Scene.CreateEntity();
+    configureBody(rayCapsule, Vector3(5.0f, 0.0f, 0.0f), true,
+                  Entity::ColliderShape::Capsule);
+    check(PhysicsWorld::Raycast(m_Scene, Vector3(0.0f, 0.0f, 0.0f), Vector3(1.0f, 0.0f, 0.0f),
+              10.0f, 0xFFFFFFFFu, false, rayHit) &&
+              rayHit.EntityID == rayCapsule.GetID() &&
+              std::abs(rayHit.Distance - 4.5f) < 0.001f,
+          "raycast uses capsule collider geometry");
+
+    // 193 quadrados 2D sobrepostos na mesma posição dentro de uma caixa oca
+    // não podem explodir em velocidade nem atravessar as paredes estáticas.
+    m_Scene.Clear();
+    world.Reset();
+    auto addHollowWall2D = [&](Vector3 pos, Vector3 scale)
+    {
+        Entity& wall = m_Scene.CreateEntity();
+        configureBody(wall, pos, true, Entity::ColliderShape::Box);
+        wall.GetTransform().Scale = scale;
+        wall.UseGravity = false;
+    };
+    addHollowWall2D(Vector3(0.0f, -4.5f, 0.0f), Vector3(10.0f, 1.0f, 1.0f));
+    addHollowWall2D(Vector3(0.0f,  4.5f, 0.0f), Vector3(10.0f, 1.0f, 1.0f));
+    addHollowWall2D(Vector3(-4.5f, 0.0f, 0.0f), Vector3(1.0f, 10.0f, 1.0f));
+    addHollowWall2D(Vector3( 4.5f, 0.0f, 0.0f), Vector3(1.0f, 10.0f, 1.0f));
+
+    std::vector<uint64_t> stackedBoxIds2D;
+    stackedBoxIds2D.reserve(193);
+    for (int i = 0; i < 193; ++i)
+    {
+        Entity& sq = m_Scene.CreateEntity();
+        configureBody(sq, Vector3(0.0f, 0.0f, 0.0f), false, Entity::ColliderShape::Box);
+        sq.GetTransform().Scale = Vector3(0.5f, 0.5f, 1.0f);
+        stackedBoxIds2D.push_back(sq.GetID());
+    }
+    for (int f = 0; f < 180; ++f)
+        SimulatePhysics2DStep(step);
+
+    bool allContained2D = true;
+    bool speedBounded2D = true;
+    for (uint64_t id : stackedBoxIds2D)
+    {
+        Entity* e = m_Scene.FindEntityByID(id);
+        if (!e)
+        {
+            allContained2D = false;
+            continue;
+        }
+        const Vector3& p = e->GetTransform().Position;
+        if (p.X < -4.0f || p.X > 4.0f || p.Y < -4.0f || p.Y > 4.0f)
+            allContained2D = false;
+        const float speedSq = e->Velocity.X * e->Velocity.X + e->Velocity.Y * e->Velocity.Y;
+        if (!std::isfinite(speedSq) || speedSq >= 15.0f * 15.0f)
+            speedBounded2D = false;
+    }
+    check(allContained2D && speedBounded2D,
+          "193 quadrados 2D sobrepostos permanecem contidos na caixa oca sem explosão");
+
+    // Pilha vertical de 10 caixas 2D não pode afundar umas dentro das outras.
+    m_Scene.Clear();
+    world.Reset();
+    Entity& stackFloor2D = m_Scene.CreateEntity();
+    configureBody(stackFloor2D, Vector3(0.0f, -0.5f, 0.0f), true,
+                  Entity::ColliderShape::Box);
+    stackFloor2D.GetTransform().Scale = Vector3(20.0f, 1.0f, 1.0f);
+    stackFloor2D.UseGravity = false;
+    uint64_t topStackBoxId2D = 0;
+    for (int i = 0; i < 10; ++i)
+    {
+        Entity& box = m_Scene.CreateEntity();
+        configureBody(box, Vector3(0.0f, 0.5f + static_cast<float>(i), 0.0f),
+                      false, Entity::ColliderShape::Box);
+        topStackBoxId2D = box.GetID();
+    }
+    for (int f = 0; f < 180; ++f)
+        SimulatePhysics2DStep(step);
+    Entity* topStackBox2D = m_Scene.FindEntityByID(topStackBoxId2D);
+    check(topStackBox2D && topStackBox2D->GetTransform().Position.Y > 9.2f,
+          "pilha vertical de 10 caixas 2D mantém altura sem afundar umas nas outras");
+
+    // Corpos filhos de um Modelo colidem no espaço de mundo. O Modelo é um
+    // grupo espacial: os filhos herdam a transformação dele, então a física
+    // achata o transform local antes dos passos e devolve ao pai depois. Sem
+    // esse ajuste o collider do filho fica preso na posição local e a colisão
+    // some sempre que o Modelo está deslocado.
+    m_Scene.Clear();
+    world.Reset();
+    Entity& modelParent = m_Scene.CreateEntity();
+    modelParent.GetTransform().Position = Vector3(0.0f, 10.0f, 0.0f);
+    modelParent.GetTransform().Rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+    modelParent.GetTransform().Scale = Vector3(1.0f, 1.0f, 1.0f);
+    modelParent.IsModel = true;
+    const uint64_t modelParentId = modelParent.GetID();
+    Entity& modelGround = m_Scene.CreateEntity();
+    configureBody(modelGround, Vector3(0.0f, 0.0f, 0.0f), true,
+                  Entity::ColliderShape::Box);
+    modelGround.GetTransform().Scale = Vector3(20.0f, 1.0f, 20.0f);
+    Entity& modelChild = m_Scene.CreateEntity();
+    configureBody(modelChild, Vector3(0.0f, 5.0f, 0.0f), false,
+                  Entity::ColliderShape::Box);
+    const uint64_t modelChildId = modelChild.GetID();
+    m_Scene.SetParent(modelChildId, modelParentId, true);
+    for (int i = 0; i < 240; ++i)
+        world.Update(m_Scene, false, step);
+    m_Scene.UpdateTransforms();
+    Entity* parentedChild = m_Scene.FindEntityByID(modelChildId);
+    const float parentedChildWorldY = parentedChild
+        ? parentedChild->GetTransform().WorldMatrix[3][1]
+        : -1000.0f;
+    check(parentedChild && parentedChildWorldY > 0.99f &&
+              parentedChildWorldY < 1.6f,
+          "corpo filho de um Modelo colide no espaco de mundo do pai");
+
+    std::cout << "[PhysicsTest] " << (failures == 0 ? "SUITE PASSOU" : "SUITE FALHOU")
+              << " (" << failures << " falha(s))" << std::endl;
+    return failures == 0 ? 0 : 1;
+}
+

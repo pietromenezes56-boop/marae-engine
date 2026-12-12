@@ -56,7 +56,7 @@ namespace MaraeDiagnostics
             }
             if (message.find("HostFxr") != std::string::npos)
             {
-                return "Verifique a instalação do .NET 8 e reinicie a Marae Engine.";
+                return "Verifique a instala??o do .NET 8 e reinicie a Marae Engine.";
             }
             if (message.find("mesh") != std::string::npos ||
                 message.find("Mesh") != std::string::npos)
@@ -64,7 +64,7 @@ namespace MaraeDiagnostics
                 return "Confira se o asset existe e se a cena aponta para um caminho válido.";
             }
             if (level == LogLevel::Error)
-                return "Abra o contexto indicado no console e verifique a configuração relacionada.";
+                return "Abra o contexto indicado no console e verifique a configura??o relacionada.";
             if (level == LogLevel::Warning)
                 return "Revise o contexto indicado; a execução pode continuar com comportamento limitado.";
             return {};
@@ -168,7 +168,7 @@ namespace MaraeDiagnostics
         check(entries.front().Object == "Cube" &&
               entries.front().Scene == "Assets/Scenes/Main.scene", "preserva contexto");
         check(log.Count(LogLevel::Error) == 1 && log.Count(LogLevel::Warning) == 1,
-              "contabiliza niveis");
+              "contabiliza níveis");
 
         for (std::size_t i = 0; i < MaxEntries + 16; ++i)
             log.Add(LogLevel::Debug, "entrada limitada");

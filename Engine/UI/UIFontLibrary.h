@@ -23,7 +23,7 @@ namespace MaraeUI
         if (ImGui::GetCurrentContext() == nullptr)
             return nullptr;
         ImGuiIO& io = ImGui::GetIO();
-        // O slot 0 é a fonte padrão; os demais seguem UIFontNames.
+        // O slot 0 ? a fonte padr?o; os demais seguem UIFontNames.
         const int atlasIndex = GetUIFontIndex(ui.Font);
         if (io.Fonts && atlasIndex >= 0 && atlasIndex < io.Fonts->Fonts.Size)
             return io.Fonts->Fonts[atlasIndex];

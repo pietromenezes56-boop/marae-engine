@@ -5,6 +5,7 @@
 #include "../../Scene/Components/MaterialComponent.h"
 #include "../../Scene/Components/ColorComponent.h"
 #include "../../Renderer/Mesh/Mesh.h"
+#include "../../Renderer/Mesh/MeshCache.h"
 #include "../../Assets/MaterialDatabase/MaterialDatabase.h"
 #include "MeshTopology.h"
 
@@ -14,7 +15,7 @@
 #include <iostream>
 
 // ---------------------------------------------------------------------------
-// Variáveis estáticas de configuração do Pincel
+// Vari?veis est?ticas de configura??o do Pincel
 // ---------------------------------------------------------------------------
 std::unordered_map<uint64_t, std::shared_ptr<PaintCanvas>> MeshPainter::s_EntityCanvases;
 
@@ -45,7 +46,7 @@ PaintCanvas::PaintCanvas(int width, int height)
 
 PaintCanvas::~PaintCanvas()
 {
-    // A instância Texture (shared_ptr) já cuida de deletar seu OpenGL texture ID
+    // A inst?ncia Texture (shared_ptr) já cuida de deletar seu OpenGL texture ID
     m_Texture = nullptr;
     m_TextureID = 0;
 }
@@ -251,7 +252,7 @@ void PaintCanvas::UpdateGPU()
 
     glBindTexture(GL_TEXTURE_2D, m_TextureID);
 
-    // Upload rápido da região afetada
+    // Upload r?pido da regi?o afetada
     if (updateW == m_Width && updateH == m_Height)
     {
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, m_Width, m_Height,
@@ -299,7 +300,7 @@ bool MeshPainter::EnsureAtlasUV(Entity& entity)
 
     // Verifica se as faces compartilham UV idêntico (ex: cubo com 36 vértices e UVs repetidos)
     bool needsAtlas = false;
-    if (vertices.size() == 36) // Cubo padrão da engine
+    if (vertices.size() == 36) // Cubo padr?o da engine
     {
         needsAtlas = true;
     }
@@ -319,7 +320,7 @@ bool MeshPainter::EnsureAtlasUV(Entity& entity)
     if (!needsAtlas) return false;
 
     // Desdobra em atlas (grid de faces)
-    // Para um cubo de 6 faces (6 quads = 12 triângulos = 36 vértices, 6 por face):
+    // Para um cubo de 6 faces (6 quads = 12 tri?ngulos = 36 v?rtices, 6 por face):
     if (vertices.size() == 36)
     {
         // Layout 3 colunas x 2 linhas
@@ -336,19 +337,22 @@ bool MeshPainter::EnsureAtlasUV(Entity& entity)
             float vMin = row * rowH + 0.005f;
             float vMax = (row + 1) * rowH - 0.005f;
 
-            // Cada face do cubo tem 6 vértices (2 triângulos)
+            // Cada face do cubo tem 6 v?rtices (2 tri?ngulos)
             int baseIdx = face * 6;
-            // Triângulo 1: (0,0), (1,0), (1,1)
+            // Tri?ngulo 1: (0,0), (1,0), (1,1)
             vertices[baseIdx + 0].U = uMin; vertices[baseIdx + 0].V = vMin;
             vertices[baseIdx + 1].U = uMax; vertices[baseIdx + 1].V = vMin;
             vertices[baseIdx + 2].U = uMax; vertices[baseIdx + 2].V = vMax;
 
-            // Triângulo 2: (0,0), (1,1), (0,1)
+            // Tri?ngulo 2: (0,0), (1,1), (0,1)
             vertices[baseIdx + 3].U = uMin; vertices[baseIdx + 3].V = vMin;
             vertices[baseIdx + 4].U = uMax; vertices[baseIdx + 4].V = vMax;
             vertices[baseIdx + 5].U = uMin; vertices[baseIdx + 5].V = vMax;
         }
 
+        // O cubo default é compartilhado entre as entidades; clona antes de
+        // reescrever as UVs para não deformar os demais cubos da cena.
+        MeshCache::EnsureUniqueMesh(meshComp.MeshData);
         meshComp.MeshData->UpdateVertices(vertices, "CubeAtlasUV");
         return true;
     }

@@ -9,6 +9,16 @@ namespace MaraeEngine.Internal
     /// </summary>
     internal static class NativeDelegates
     {
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        [return: MarshalAs(UnmanagedType.I1)]
+        internal delegate bool PhysicsRaycastDelegate(
+            float ox, float oy, float oz, float dx, float dy, float dz,
+            float maxDistance, uint layerMask, [MarshalAs(UnmanagedType.I1)] bool includeTriggers,
+            out ulong entityId, [MarshalAs(UnmanagedType.I1)] out bool isTrigger,
+            out float px, out float py, out float pz,
+            out float nx, out float ny, out float nz, out float distance);
+        internal static PhysicsRaycastDelegate? PhysicsRaycast;
+
         #region Logging
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
@@ -151,6 +161,11 @@ namespace MaraeEngine.Internal
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         internal delegate ulong EntityInstantiateDelegate(ulong sourceEntityHandle);
         internal static EntityInstantiateDelegate? EntityInstantiate;
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+        internal delegate ulong UICreateDelegate(
+            [MarshalAs(UnmanagedType.LPWStr)] string name, int type, ulong parentEntityId);
+        internal static UICreateDelegate? UICreate;
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         [return: MarshalAs(UnmanagedType.I1)]

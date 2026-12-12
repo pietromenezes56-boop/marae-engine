@@ -29,7 +29,7 @@ void ToolbarPanel::DrawContents(Application& app)
             ImGui::SetTooltip(UI("%s"), text);
     };
 
-    // ── GRUPO 1: Ferramentas de Transformação (ESQUERDA) ─────────────────
+    // ?? GRUPO 1: Ferramentas de Transforma??o (ESQUERDA) ?????????????????
     // Em Unity os gizmos ficam na ESQUERDA, antes do Play
     const auto pushGizmoActive = [&](Application::GizmoMode mode)
     {

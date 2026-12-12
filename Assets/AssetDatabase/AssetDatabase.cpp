@@ -9,7 +9,9 @@
 #include <map>
 #include <regex>
 #include <sstream>
-#include "../Engine/Assets/GUID/GUID.h"
+#include <unordered_map>
+#include <unordered_set>
+#include "../../Engine/Assets/GUID/GUID.h"
 #include "../../ThirdParty/json/json.hpp"
 
 using json = nlohmann::json;
@@ -130,6 +132,13 @@ void AssetDatabase::ScanAssets(const std::string& projectRoot)
         return;
     }
     std::vector<AssetInfo> scannedAssets;
+    std::unordered_map<std::string, std::string> previousGuids;
+    previousGuids.reserve(s_Assets.size());
+    for (const auto& oldAsset : s_Assets)
+    {
+        if (!oldAsset.Path.empty() && !oldAsset.GUID.empty())
+            previousGuids.emplace(oldAsset.Path, oldAsset.GUID);
+    }
 
     for (const auto& entry : fs::recursive_directory_iterator(assetsRoot))
     {
@@ -150,22 +159,11 @@ void AssetDatabase::ScanAssets(const std::string& projectRoot)
         std::error_code sizeError;
         asset.FileSize = entry.file_size(sizeError);
         if (sizeError) asset.FileSize = 0;
-        bool found = false;
-
-        for (const auto& oldAsset : s_Assets)
-        {
-            if (oldAsset.Path == asset.Path)
-            {
-                asset.GUID = oldAsset.GUID;
-                found = true;
-                break;
-            }
-        }
-
-        if (!found)
-        {
+        const auto previous = previousGuids.find(asset.Path);
+        if (previous != previousGuids.end())
+            asset.GUID = previous->second;
+        else
             asset.GUID = GUID::Generate();
-        }
 
         std::string extension = entry.path().extension().string();
         std::transform(extension.begin(), extension.end(), extension.begin(),
@@ -303,7 +301,8 @@ void AssetDatabase::Validate(const std::string& projectRoot)
     s_UnusedAssets.clear();
 
     std::map<std::string, std::string> guidOwners;
-    std::vector<std::string> referencedPaths;
+    std::unordered_set<std::string> referencedPaths;
+    referencedPaths.reserve(s_Assets.size() * 2);
     for (const auto& asset : s_Assets)
     {
         if (asset.GUID.empty())
@@ -329,7 +328,7 @@ void AssetDatabase::Validate(const std::string& projectRoot)
 
         for (const std::string& dependency : asset.Dependencies)
         {
-            referencedPaths.push_back(NormalizeAssetPath(dependency));
+            referencedPaths.insert(NormalizeAssetPath(dependency));
             if (dependency.rfind("Library/", 0) == 0)
                 continue;
             const fs::path dependencyPath = root / fs::path(dependency);
@@ -344,12 +343,11 @@ void AssetDatabase::Validate(const std::string& projectRoot)
     for (const auto& asset : s_Assets)
     {
         // Cenas, scripts e prefabs podem ser pontos de entrada ou referências
-        // externas; não são classificados como “não usados” automaticamente.
+        // externas; não são classificados como "não usados" automaticamente.
         if (asset.Type == AssetType::Scene || asset.Type == AssetType::Script ||
             asset.Type == AssetType::Prefab)
             continue;
-        if (std::find(referencedPaths.begin(), referencedPaths.end(),
-                      NormalizeAssetPath(asset.Path)) == referencedPaths.end())
+        if (referencedPaths.find(NormalizeAssetPath(asset.Path)) == referencedPaths.end())
             s_UnusedAssets.push_back(asset.Path);
     }
 }
@@ -459,7 +457,7 @@ void AssetDatabase::Save(const std::string& projectRoot)
         std::ofstream file(temporaryPath, std::ios::binary | std::ios::trunc);
         if (!file.is_open())
         {
-            std::cerr << "[AssetDatabase] Nao foi possivel abrir arquivo temporario para salvar: "
+            std::cerr << "[AssetDatabase] Não foi possível abrir arquivo temporário para salvar: "
                       << databasePath.string() << std::endl;
             return;
         }
@@ -470,7 +468,7 @@ void AssetDatabase::Save(const std::string& projectRoot)
             file.close();
             std::error_code cleanupError;
             std::filesystem::remove(temporaryPath, cleanupError);
-            std::cerr << "[AssetDatabase] Falha ao gravar banco temporario: "
+            std::cerr << "[AssetDatabase] Falha ao gravar banco temporário: "
                       << databasePath.string() << std::endl;
             return;
         }

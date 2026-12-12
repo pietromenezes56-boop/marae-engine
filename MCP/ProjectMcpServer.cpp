@@ -3,12 +3,16 @@
 #include "../ThirdParty/json/json.hpp"
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <array>
 #include <charconv>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <fstream>
+#include <filesystem>
 #include <iomanip>
 #include <iterator>
 #include <limits>
@@ -18,6 +22,12 @@
 #include <string_view>
 #include <system_error>
 #include <vector>
+
+#ifndef _WIN32
+#include <cerrno>
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -68,11 +78,11 @@ namespace
         if (!prefix.empty() && prefix.back() != '/')
             prefix.push_back('/');
         return candidateText.size() > prefix.size() &&
-               candidateText.compare(0, prefix.size(), prefix) == 0;
+            candidateText.compare(0, prefix.size(), prefix) == 0;
     }
 
     fs::path ResolveProjectPath(const fs::path& root, const std::string& relative,
-                                const std::string& requiredDirectory = {})
+        const std::string& requiredDirectory = {})
     {
         if (relative.empty())
             throw std::runtime_error("O caminho relativo não pode ficar vazio.");
@@ -81,7 +91,7 @@ namespace
             throw std::runtime_error("O servidor aceita somente caminhos relativos ao projeto.");
         for (const fs::path& part : relativePath)
             if (part == ".." || part == ".")
-                throw std::runtime_error("O caminho contém um segmento não permitido.");
+                throw std::runtime_error("O caminho cont?m um segmento não permitido.");
 
         std::error_code error;
         const fs::path candidate = fs::weakly_canonical(root / relativePath, error);
@@ -92,7 +102,7 @@ namespace
         {
             const fs::path required = fs::weakly_canonical(root / Utf8Path(requiredDirectory), error);
             if (error || !IsWithin(required, candidate))
-                throw std::runtime_error("O caminho não pertence à área permitida para esta operação.");
+                throw std::runtime_error("O caminho não pertence ? ?rea permitida para esta opera??o.");
         }
         return candidate;
     }
@@ -100,41 +110,189 @@ namespace
     std::string ReadFile(const fs::path& path, size_t limit)
     {
         std::error_code error;
+        const fs::file_status status = fs::symlink_status(path, error);
+        if (error || fs::is_symlink(status) || !fs::is_regular_file(status))
+            throw std::runtime_error("O caminho não aponta para um arquivo regular seguro.");
+
         const uintmax_t size = fs::file_size(path, error);
         if (error)
             throw std::runtime_error("Não foi possível obter o tamanho do arquivo: " + PathUtf8(path));
         if (size > limit)
             throw std::runtime_error("O arquivo excede o limite de leitura permitido.");
+
         std::ifstream file(path, std::ios::binary);
         if (!file)
             throw std::runtime_error("Não foi possível abrir o arquivo: " + PathUtf8(path));
-        return std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+
+        std::string content;
+        content.reserve(static_cast<size_t>(size));
+        char buffer[8192];
+        while (file)
+        {
+            file.read(buffer, sizeof(buffer));
+            const std::streamsize count = file.gcount();
+            if (count > 0)
+            {
+                if (content.size() + static_cast<size_t>(count) > limit)
+                    throw std::runtime_error("O arquivo excedeu o limite durante a leitura.");
+                content.append(buffer, static_cast<size_t>(count));
+            }
+        }
+        if (!file.eof())
+            throw std::runtime_error("Falha durante a leitura do arquivo.");
+        return content;
     }
 
-    void AtomicWrite(const fs::path& destination, const std::string& content, bool keepBackup)
+    bool IsSafeRegularFileOrMissing(const fs::path& path)
+    {
+#ifdef _WIN32
+        const DWORD attributes = GetFileAttributesW(path.c_str());
+        if (attributes == INVALID_FILE_ATTRIBUTES)
+        {
+            const DWORD code = GetLastError();
+            if (code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND)
+                return true;
+            return false;
+        }
+        if ((attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 ||
+            (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0)
+            return false;
+#endif
+        std::error_code error;
+        const fs::file_status status = fs::symlink_status(path, error);
+        if (error == std::errc::no_such_file_or_directory)
+            return true;
+        if (error)
+            return false;
+        return !fs::is_symlink(status) && (!fs::exists(status) || fs::is_regular_file(status));
+    }
+
+    fs::path MakeTemporaryPath(const fs::path& destination)
+    {
+        static std::atomic<uint64_t> counter{ 0 };
+        const auto ticks = static_cast<uint64_t>(
+            std::chrono::steady_clock::now().time_since_epoch().count());
+#ifdef _WIN32
+        const uint64_t process = static_cast<uint64_t>(GetCurrentProcessId());
+#else
+        const uint64_t process = static_cast<uint64_t>(::getpid());
+#endif
+        fs::path temporary = destination;
+        temporary += ".mcp." + std::to_string(process) + "." +
+            std::to_string(ticks) + "." +
+            std::to_string(counter.fetch_add(1, std::memory_order_relaxed)) + ".tmp";
+        return temporary;
+    }
+
+    void WriteExclusiveFile(const fs::path& path, const std::string& content)
+    {
+#ifdef _WIN32
+        HANDLE handle = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+            FILE_ATTRIBUTE_NORMAL | FILE_FLAG_WRITE_THROUGH, nullptr);
+        if (handle == INVALID_HANDLE_VALUE)
+            throw std::runtime_error("Não foi possível criar o arquivo temporário exclusivo (Windows " +
+                std::to_string(GetLastError()) + ").");
+
+        size_t offset = 0;
+        bool success = true;
+        while (offset < content.size())
+        {
+            const DWORD chunk = static_cast<DWORD>(std::min<size_t>(
+                content.size() - offset, static_cast<size_t>(std::numeric_limits<DWORD>::max())));
+            DWORD written = 0;
+            if (!WriteFile(handle, content.data() + offset, chunk, &written, nullptr) || written == 0)
+            {
+                success = false;
+                break;
+            }
+            offset += written;
+        }
+        if (success && !FlushFileBuffers(handle))
+            success = false;
+        CloseHandle(handle);
+        if (!success)
+        {
+            DeleteFileW(path.c_str());
+            throw std::runtime_error("Falha ao gravar o arquivo temporário.");
+        }
+#else
+        const int descriptor = ::open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL
+#ifdef O_NOFOLLOW
+            | O_NOFOLLOW
+#endif
+            , 0600);
+        if (descriptor < 0)
+            throw std::runtime_error("Não foi possível criar o arquivo temporário exclusivo: " +
+                std::string(std::strerror(errno)));
+
+        size_t offset = 0;
+        bool success = true;
+        while (offset < content.size())
+        {
+            const ssize_t written = ::write(descriptor, content.data() + offset, content.size() - offset);
+            if (written < 0)
+            {
+                if (errno == EINTR)
+                    continue;
+                success = false;
+                break;
+            }
+            if (written == 0)
+            {
+                success = false;
+                break;
+            }
+            offset += static_cast<size_t>(written);
+        }
+        if (success && ::fsync(descriptor) != 0)
+            success = false;
+        if (::close(descriptor) != 0)
+            success = false;
+        if (!success)
+        {
+            ::unlink(path.c_str());
+            throw std::runtime_error("Falha ao gravar o arquivo temporário.");
+        }
+#endif
+    }
+
+    void AtomicWrite(const fs::path& destination, const std::string& content,
+        bool keepBackup, bool failIfExists = false)
     {
         std::error_code error;
         fs::create_directories(destination.parent_path(), error);
         if (error)
             throw std::runtime_error("Não foi possível criar a pasta de destino: " + error.message());
 
-        fs::path temporary = destination;
-        temporary += ".mcp.tmp";
+        if (!IsSafeRegularFileOrMissing(destination))
+            throw std::runtime_error("O destino ? um link simb?lico, reparse point ou não ? um arquivo regular.");
+
         fs::path backup = destination;
         backup += ".mcp.bak";
+        if (keepBackup && fs::exists(destination, error) && !error)
         {
-            std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
-            if (!file)
-                throw std::runtime_error("Não foi possível abrir o arquivo temporário.");
-            file.write(content.data(), static_cast<std::streamsize>(content.size()));
-            file.flush();
-            if (!file)
+            if (!IsSafeRegularFileOrMissing(backup))
+                throw std::runtime_error("O caminho do backup não ? seguro.");
+        }
+
+        fs::path temporary;
+        bool created = false;
+        for (int attempt = 0; attempt < 8 && !created; ++attempt)
+        {
+            temporary = MakeTemporaryPath(destination);
+            try
             {
-                file.close();
-                fs::remove(temporary, error);
-                throw std::runtime_error("Falha ao gravar o conteúdo temporário.");
+                WriteExclusiveFile(temporary, content);
+                created = true;
+            }
+            catch (const std::exception&)
+            {
+                if (attempt == 7)
+                    throw;
             }
         }
+        if (!created)
+            throw std::runtime_error("Não foi possível reservar um nome temporário exclusivo.");
 
         if (keepBackup && fs::exists(destination, error) && !error)
         {
@@ -142,25 +300,41 @@ namespace
             if (error)
             {
                 fs::remove(temporary, error);
-                throw std::runtime_error("Não foi possível criar a cópia .mcp.bak.");
+                throw std::runtime_error("Não foi possível criar a c?pia .mcp.bak.");
             }
         }
 
 #ifdef _WIN32
-        const DWORD flags = MOVEFILE_WRITE_THROUGH | (fs::exists(destination) ? MOVEFILE_REPLACE_EXISTING : 0);
+        DWORD flags = MOVEFILE_WRITE_THROUGH;
+        if (!failIfExists)
+            flags |= MOVEFILE_REPLACE_EXISTING;
         if (!MoveFileExW(temporary.c_str(), destination.c_str(), flags))
         {
             const DWORD code = GetLastError();
-            fs::remove(temporary, error);
+            DeleteFileW(temporary.c_str());
             throw std::runtime_error("Não foi possível ativar o arquivo gravado (Windows " +
-                                     std::to_string(code) + ").");
+                std::to_string(code) + ").");
         }
 #else
-        fs::rename(temporary, destination, error);
-        if (error)
+        if (failIfExists)
         {
-            fs::remove(temporary);
-            throw std::runtime_error("Não foi possível ativar o arquivo gravado: " + error.message());
+            if (::link(temporary.c_str(), destination.c_str()) != 0)
+            {
+                const int code = errno;
+                ::unlink(temporary.c_str());
+                throw std::runtime_error("Não foi possível criar o arquivo sem sobrescrever: " +
+                    std::string(std::strerror(code)));
+            }
+            ::unlink(temporary.c_str());
+        }
+        else
+        {
+            fs::rename(temporary, destination, error);
+            if (error)
+            {
+                fs::remove(temporary);
+                throw std::runtime_error("Não foi possível ativar o arquivo gravado: " + error.message());
+            }
         }
 #endif
     }
@@ -176,6 +350,8 @@ namespace
                 return false;
             values.push_back(value);
         }
+        if (!stream.eof())
+            return false;
         return values.size() == expected;
     }
 
@@ -197,10 +373,10 @@ namespace
     };
 
     bool LooksLikeEntity(const std::vector<std::string>& lines, size_t index,
-                         std::vector<float>* position = nullptr,
-                         std::vector<float>* rotation = nullptr,
-                         std::vector<float>* scale = nullptr,
-                         std::vector<float>* color = nullptr)
+        std::vector<float>* position = nullptr,
+        std::vector<float>* rotation = nullptr,
+        std::vector<float>* scale = nullptr,
+        std::vector<float>* color = nullptr)
     {
         if (index + 4 >= lines.size() || lines[index].empty() || lines[index][0] == '@')
             return false;
@@ -224,8 +400,9 @@ namespace
         for (size_t i = 0; i < lines.size();)
         {
             SceneEntityRecord entity;
-            if (!LooksLikeEntity(lines, i, &entity.position, &entity.rotation,
-                                 &entity.scale, &entity.color))
+            if (i + 5 >= lines.size() ||
+                !LooksLikeEntity(lines, i, &entity.position, &entity.rotation,
+                    &entity.scale, &entity.color))
             {
                 ++i;
                 continue;
@@ -245,9 +422,21 @@ namespace
                     value >> std::quoted(entity.primitive);
                 }
                 else if (metadata.rfind("@entity_id ", 0) == 0)
-                    std::from_chars(metadata.data() + 11, metadata.data() + metadata.size(), entity.savedId);
+                {
+                    const char* begin = metadata.data() + 11;
+                    const char* endValue = metadata.data() + metadata.size();
+                    const auto parsed = std::from_chars(begin, endValue, entity.savedId);
+                    if (parsed.ec != std::errc{} || parsed.ptr != endValue)
+                        entity.savedId = 0;
+                }
                 else if (metadata.rfind("@parent ", 0) == 0)
-                    std::from_chars(metadata.data() + 8, metadata.data() + metadata.size(), entity.parentId);
+                {
+                    const char* begin = metadata.data() + 8;
+                    const char* endValue = metadata.data() + metadata.size();
+                    const auto parsed = std::from_chars(begin, endValue, entity.parentId);
+                    if (parsed.ec != std::errc{} || parsed.ptr != endValue)
+                        entity.parentId = 0;
+                }
                 else if (metadata.rfind("@", 0) == 0)
                 {
                     const size_t endTag = metadata.find(' ', 1);
@@ -314,13 +503,13 @@ namespace
     std::vector<float> RequireVector(const Json& arguments, const char* key, size_t size)
     {
         if (!arguments.contains(key) || !arguments[key].is_array() || arguments[key].size() != size)
-            throw std::runtime_error(std::string("O parâmetro '") + key + "' deve ser um vetor com " + std::to_string(size) + " números.");
+            throw std::runtime_error(std::string("O parâmetro '") + key + "' deve ser um vetor com " + std::to_string(size) + " n?meros.");
         std::vector<float> values;
         values.reserve(size);
         for (const Json& item : arguments[key])
         {
             if (!item.is_number())
-                throw std::runtime_error(std::string("O vetor '") + key + "' contém valor que não é número.");
+                throw std::runtime_error(std::string("O vetor '") + key + "' cont?m valor que não ? n?mero.");
             const float value = item.get<float>();
             if (!std::isfinite(value) || std::abs(value) > 1000000.0f)
                 throw std::runtime_error(std::string("O vetor '") + key + "' contém valor fora do limite.");
@@ -361,7 +550,7 @@ namespace
             if (fs::is_directory(sceneRoot, error) && !error)
             {
                 for (fs::recursive_directory_iterator it(sceneRoot, fs::directory_options::skip_permission_denied, error), end;
-                     it != end && !error && scenes.size() < MaxListedFiles; it.increment(error))
+                    it != end && !error && scenes.size() < MaxListedFiles; it.increment(error))
                 {
                     if (!it->is_regular_file(error) || error || it->path().extension() != ".scene")
                         continue;
@@ -369,10 +558,10 @@ namespace
                     if (error) error.clear();
                 }
             }
-            return Json{{"name", root.filename().string()},
-                        {"root", PathUtf8(root)},
-                        {"hasProjectFile", fs::is_regular_file(root / "Project.marae")},
-                        {"scenes", scenes}};
+            return Json{ { "name", root.filename().string() },
+                        { "root", PathUtf8(root) },
+                        { "hasProjectFile", fs::is_regular_file(root / "Project.marae") },
+                        { "scenes", scenes } };
         }
 
         Json ListScenes() const
@@ -383,13 +572,17 @@ namespace
             if (!fs::is_directory(sceneRoot, error) || error)
                 return result;
             for (fs::recursive_directory_iterator it(sceneRoot, fs::directory_options::skip_permission_denied, error), end;
-                 it != end && !error && result.size() < MaxListedFiles; it.increment(error))
+                it != end && !error && result.size() < MaxListedFiles; it.increment(error))
             {
-                if (!it->is_regular_file(error) || error || it->path().extension() != ".scene")
+                if (it->is_symlink(error) || error || !it->is_regular_file(error) ||
+                    error || it->path().extension() != ".scene")
+                {
+                    error.clear();
                     continue;
+                }
                 const fs::path relative = fs::relative(it->path(), root, error);
                 if (!error)
-                    result.push_back(Json{{"path", PathUtf8(relative)}, {"name", PathUtf8(it->path().stem())}});
+                    result.push_back(Json{ { "path", PathUtf8(relative) },{ "name", PathUtf8(it->path().stem()) } });
                 else
                     error.clear();
             }
@@ -407,7 +600,7 @@ namespace
             Json items = Json::array();
             std::error_code error;
             for (fs::recursive_directory_iterator it(start, fs::directory_options::skip_permission_denied, error), end;
-                 it != end && !error && items.size() < limit; it.increment(error))
+                it != end && !error && items.size() < limit; it.increment(error))
             {
                 if (it->is_symlink(error) || !it->is_regular_file(error) || error)
                 {
@@ -422,12 +615,12 @@ namespace
                 }
                 const uintmax_t bytes = fs::file_size(path, error);
                 if (error) { error.clear(); continue; }
-                items.push_back(Json{{"path", PathUtf8(fs::relative(path, root, error))},
-                                     {"extension", PathUtf8(path.extension())},
-                                     {"bytes", bytes}});
+                items.push_back(Json{ { "path", PathUtf8(fs::relative(path, root, error)) },
+                                     { "extension", PathUtf8(path.extension()) },
+                                     { "bytes", bytes } });
                 if (error) error.clear();
             }
-            return Json{{"items", items}, {"limit", limit}, {"truncated", items.size() == limit}};
+            return Json{ { "items", items },{ "limit", limit },{ "truncated", items.size() == limit } };
         }
 
         Json InspectScene(const Json& args) const
@@ -438,14 +631,14 @@ namespace
             Json output = Json::array();
             for (const SceneEntityRecord& entity : entities)
             {
-                output.push_back(Json{{"name", entity.name}, {"occurrence", entity.occurrence},
-                    {"savedId", entity.savedId}, {"parentSavedId", entity.parentId},
-                    {"primitive", entity.primitive}, {"meshPath", entity.meshPath},
-                    {"position", VectorJson(entity.position)}, {"rotationQuaternion", VectorJson(entity.rotation)},
-                    {"scale", VectorJson(entity.scale)}, {"color", VectorJson(entity.color)},
-                    {"components", entity.components}});
+                output.push_back(Json{ { "name", entity.name },{ "occurrence", entity.occurrence },
+                    { "savedId", entity.savedId },{ "parentSavedId", entity.parentId },
+                    { "primitive", entity.primitive },{ "meshPath", entity.meshPath },
+                    { "position", VectorJson(entity.position) },{ "rotationQuaternion", VectorJson(entity.rotation) },
+                    { "scale", VectorJson(entity.scale) },{ "color", VectorJson(entity.color) },
+                    { "components", entity.components } });
             }
-            return Json{{"scenePath", PathUtf8(fs::relative(path, root))}, {"entities", output}};
+            return Json{ { "scenePath", PathUtf8(fs::relative(path, root)) },{ "entities", output } };
         }
 
         Json CreateEntity(const Json& args) const
@@ -453,15 +646,15 @@ namespace
             const fs::path path = ScenePath(args);
             std::string name = args.value("name", std::string{});
             if (name.empty() || name.size() > 128 || name.find_first_of("\r\n") != std::string::npos || name[0] == '@')
-                throw std::runtime_error("O nome precisa ter entre 1 e 128 caracteres e não pode começar com @.");
+                throw std::runtime_error("O nome precisa ter entre 1 e 128 caracteres e não pode come?ar com @.");
             const std::string primitive = args.value("primitive", std::string("Cube"));
             static const std::set<std::string> primitives{
-                "Cube", "Sphere", "Cylinder", "Cone", "Capsule", "Plane", "Wedge", "Torus", "Triangle", "Quad"};
+                "Cube", "Sphere", "Cylinder", "Cone", "Capsule", "Plane", "Wedge", "Torus", "Triangle", "Quad" };
             if (!primitives.contains(primitive))
-                throw std::runtime_error("Forma geométrica não reconhecida.");
-            const std::vector<float> position = args.contains("position") ? RequireVector(args, "position", 3) : std::vector<float>{0,0,0};
-            const std::vector<float> scale = args.contains("scale") ? RequireVector(args, "scale", 3) : std::vector<float>{1,1,1};
-            const std::vector<float> color = args.contains("color") ? RequireVector(args, "color", 3) : std::vector<float>{1,1,1};
+                throw std::runtime_error("Forma geom?trica não reconhecida.");
+            const std::vector<float> position = args.contains("position") ? RequireVector(args, "position", 3) : std::vector<float>{ 0,0,0 };
+            const std::vector<float> scale = args.contains("scale") ? RequireVector(args, "scale", 3) : std::vector<float>{ 1,1,1 };
+            const std::vector<float> color = args.contains("color") ? RequireVector(args, "color", 3) : std::vector<float>{ 1,1,1 };
             auto lines = ReadSceneLines(path);
             const auto existing = ParseScene(lines);
             if (std::any_of(existing.begin(), existing.end(), [&](const auto& item) { return item.name == name; }))
@@ -469,18 +662,18 @@ namespace
 
             std::ostringstream block;
             block << name << '\n' << FormatVector(position) << "\n0 0 0 1\n"
-                  << FormatVector(scale) << '\n' << FormatVector(color)
-                  << "\n\n@primitive \"" << primitive << "\""
-                  << "\n@physics 1 1 0 1 0 1 0.05 0.65 1 0 0 0 1 0 0"
-                  << "\n@entity 1 1 1 0 \"\" 1 0\n";
+                << FormatVector(scale) << '\n' << FormatVector(color)
+                << "\n\n@primitive \"" << primitive << "\""
+                << "\n@physics 1 1 0 1 0 1 0.05 0.65 1 0 0 0 1 0 0"
+                << "\n@entity 1 1 1 0 \"\" 1 0\n";
             if (!lines.empty() && !lines.back().empty())
                 lines.emplace_back();
             std::istringstream blockStream(block.str());
             std::string line;
             while (std::getline(blockStream, line)) lines.push_back(std::move(line));
             AtomicWrite(path, JoinLines(lines), true);
-            return Json{{"created", true}, {"name", name}, {"scenePath", PathUtf8(fs::relative(path, root))},
-                        {"primitive", primitive}, {"position", position}, {"scale", scale}};
+            return Json{ { "created", true },{ "name", name },{ "scenePath", PathUtf8(fs::relative(path, root)) },
+                        { "primitive", primitive },{ "position", position },{ "scale", scale } };
         }
 
         Json SetTransform(const Json& args) const
@@ -493,7 +686,7 @@ namespace
             auto entities = ParseScene(lines);
             const auto found = std::find_if(entities.begin(), entities.end(), [&](const auto& entity) {
                 return entity.name == name && entity.occurrence == occurrence;
-            });
+                });
             if (found == entities.end()) throw std::runtime_error("A entidade não foi encontrada nessa cena.");
             Json updated;
             if (args.contains("position"))
@@ -505,8 +698,8 @@ namespace
             if (args.contains("rotationQuaternion"))
             {
                 auto value = RequireVector(args, "rotationQuaternion", 4);
-                const float length = std::sqrt(value[0]*value[0] + value[1]*value[1] + value[2]*value[2] + value[3]*value[3]);
-                if (length < 1e-6f) throw std::runtime_error("O quaternion de rotação não pode ter comprimento zero.");
+                const float length = std::sqrt(value[0] * value[0] + value[1] * value[1] + value[2] * value[2] + value[3] * value[3]);
+                if (length < 1e-6f) throw std::runtime_error("O quaternion de rota??o não pode ter comprimento zero.");
                 for (float& component : value) component /= length;
                 lines[found->firstLine + 2] = FormatVector(value);
                 updated["rotationQuaternion"] = value;
@@ -521,7 +714,7 @@ namespace
             }
             if (updated.empty()) throw std::runtime_error("Informe ao menos position, rotationQuaternion ou scale.");
             AtomicWrite(path, JoinLines(lines), true);
-            return Json{{"updated", true}, {"name", name}, {"occurrence", occurrence}, {"transform", updated}};
+            return Json{ { "updated", true },{ "name", name },{ "occurrence", occurrence },{ "transform", updated } };
         }
 
         Json DeleteEntity(const Json& args) const
@@ -533,16 +726,16 @@ namespace
             auto entities = ParseScene(lines);
             const auto found = std::find_if(entities.begin(), entities.end(), [&](const auto& entity) {
                 return entity.name == name && entity.occurrence == occurrence;
-            });
+                });
             if (found == entities.end()) throw std::runtime_error("A entidade não foi encontrada nessa cena.");
             if (found->savedId != 0 && std::any_of(entities.begin(), entities.end(), [&](const auto& entity) {
                 return entity.parentId == found->savedId;
-            }))
+                }))
                 throw std::runtime_error("A entidade ainda tem filhos; remova ou reorganize os filhos antes.");
             lines.erase(lines.begin() + static_cast<std::ptrdiff_t>(found->firstLine),
-                        lines.begin() + static_cast<std::ptrdiff_t>(found->endLine));
+                lines.begin() + static_cast<std::ptrdiff_t>(found->endLine));
             AtomicWrite(path, JoinLines(lines), true);
-            return Json{{"deleted", true}, {"name", name}, {"occurrence", occurrence}};
+            return Json{ { "deleted", true },{ "name", name },{ "occurrence", occurrence } };
         }
 
         Json ReadScript(const Json& args) const
@@ -556,7 +749,7 @@ namespace
             }
             if (path.extension() != ".cs" || !fs::is_regular_file(path))
                 throw std::runtime_error("O script não existe ou não tem extensão .cs.");
-            return Json{{"path", relative}, {"content", ReadFile(path, MaxTextFileBytes)}};
+            return Json{ { "path", relative },{ "content", ReadFile(path, MaxTextFileBytes) } };
         }
 
         Json CreateScript(const Json& args) const
@@ -571,14 +764,14 @@ namespace
                 std::string className = args.value("className", path.stem().string());
                 if (className.empty() || !(std::isalpha(static_cast<unsigned char>(className[0])) || className[0] == '_') ||
                     !std::all_of(className.begin() + 1, className.end(), [](unsigned char ch) { return std::isalnum(ch) || ch == '_'; }))
-                    throw std::runtime_error("className não é um identificador C# válido.");
+                    throw std::runtime_error("className não ? um identificador C# v?lido.");
                 content = "using MaraeEngine;\n\npublic class " + className + " : ScriptBehaviour\n{\n";
                 content += "    public override void OnStart()\n    {\n    }\n\n";
                 content += "    public override void OnUpdate(float dt)\n    {\n    }\n}\n";
             }
             if (content.size() > MaxTextFileBytes) throw std::runtime_error("O script excede o limite de 256 KiB.");
-            AtomicWrite(path, content, false);
-            return Json{{"created", true}, {"path", relative}, {"bytes", content.size()}};
+            AtomicWrite(path, content, false, true);
+            return Json{ { "created", true },{ "path", relative },{ "bytes", content.size() } };
         }
 
         Json UpdateScript(const Json& args) const
@@ -590,8 +783,8 @@ namespace
             if (content.empty()) throw std::runtime_error("O conteúdo não pode ficar vazio.");
             if (content.size() > MaxTextFileBytes) throw std::runtime_error("O script excede o limite de 256 KiB.");
             AtomicWrite(path, content, true);
-            return Json{{"updated", true}, {"path", relative}, {"bytes", content.size()},
-                        {"backup", relative + ".mcp.bak"}};
+            return Json{ { "updated", true },{ "path", relative },{ "bytes", content.size() },
+                        { "backup", relative + ".mcp.bak" } };
         }
 
         Json ToolCall(const std::string& name, const Json& args) const
@@ -612,11 +805,11 @@ namespace
         Json ReadResource(const std::string& uri) const
         {
             if (uri == "marae://project")
-                return Json{{"uri", uri}, {"mimeType", "application/json"}, {"text", ProjectInfo().dump(2)}};
+                return Json{ { "uri", uri },{ "mimeType", "application/json" },{ "text", ProjectInfo().dump(2) } };
             if (uri == "marae://scenes")
-                return Json{{"uri", uri}, {"mimeType", "application/json"}, {"text", ListScenes().dump(2)}};
+                return Json{ { "uri", uri },{ "mimeType", "application/json" },{ "text", ListScenes().dump(2) } };
             if (uri == "marae://assets")
-                return Json{{"uri", uri}, {"mimeType", "application/json"}, {"text", ListAssets(Json{{"limit", MaxListedFiles}}).dump(2)}};
+                return Json{ { "uri", uri },{ "mimeType", "application/json" },{ "text", ListAssets(Json{ { "limit", MaxListedFiles } }).dump(2) } };
             constexpr std::string_view prefix = "marae://scene/";
             if (uri.rfind(prefix, 0) == 0)
             {
@@ -624,7 +817,7 @@ namespace
                 const fs::path path = ResolveProjectPath(root, relative, "Assets/Scenes");
                 if (path.extension() != ".scene" || !fs::is_regular_file(path))
                     throw std::runtime_error("A cena solicitada não existe.");
-                return Json{{"uri", uri}, {"mimeType", "text/plain"}, {"text", ReadFile(path, MaxSceneBytes)}};
+                return Json{ { "uri", uri },{ "mimeType", "text/plain" },{ "text", ReadFile(path, MaxSceneBytes) } };
             }
             throw std::runtime_error("Recurso Marae não encontrado.");
         }
@@ -632,60 +825,60 @@ namespace
 
     Json TextToolResult(const Json& value)
     {
-        return Json{{"content", Json::array({Json{{"type", "text"}, {"text", value.dump(2)}}})},
-                    {"structuredContent", value}};
+        return Json{ { "content", Json::array({ Json{ { "type", "text" },{ "text", value.dump(2) } } }) },
+                    { "structuredContent", value } };
     }
 
     Json ToolDefinition(std::string name, std::string description, Json properties,
-                        Json required = Json::array())
+        Json required = Json::array())
     {
-        return Json{{"name", std::move(name)}, {"description", std::move(description)},
-            {"inputSchema", Json{{"type", "object"}, {"properties", std::move(properties)}, {"required", std::move(required)}}}};
+        return Json{ { "name", std::move(name) },{ "description", std::move(description) },
+            { "inputSchema", Json{ { "type", "object" },{ "properties", std::move(properties) },{ "required", std::move(required) } } } };
     }
 
     Json ToolDefinitions()
     {
-        const Json string = Json{{"type", "string"}};
-        const Json number = Json{{"type", "number"}};
-        const Json vec3 = Json{{"type", "array"}, {"items", number}, {"minItems", 3}, {"maxItems", 3}};
-        const Json vec4 = Json{{"type", "array"}, {"items", number}, {"minItems", 4}, {"maxItems", 4}};
+        const Json string = Json{ { "type", "string" } };
+        const Json number = Json{ { "type", "number" } };
+        const Json vec3 = Json{ { "type", "array" },{ "items", number },{ "minItems", 3 },{ "maxItems", 3 } };
+        const Json vec4 = Json{ { "type", "array" },{ "items", number },{ "minItems", 4 },{ "maxItems", 4 } };
         Json tools = Json::array();
         tools.push_back(ToolDefinition("project_info", "Lê informações básicas do projeto Marae configurado.", Json::object()));
         tools.push_back(ToolDefinition("list_scenes", "Lista arquivos de cena .scene em Assets/Scenes.", Json::object()));
         tools.push_back(ToolDefinition("list_assets", "Lista recursos dentro de Assets, com subpasta e limite opcionais.",
-            Json{{"subdirectory", string}, {"limit", Json{{"type", "integer"}, {"minimum", 1}, {"maximum", static_cast<int>(MaxListedFiles)}}}}));
+            Json{ { "subdirectory", string },{ "limit", Json{ { "type", "integer" },{ "minimum", 1 },{ "maximum", static_cast<int>(MaxListedFiles) } } } }));
         tools.push_back(ToolDefinition("inspect_scene", "Lê nomes, malhas, transformações e componentes serializados de uma cena.",
-            Json{{"scenePath", string}}, Json::array({"scenePath"})));
+            Json{ { "scenePath", string } }, Json::array({ "scenePath" })));
         tools.push_back(ToolDefinition("scene_create_entity", "Cria primitivo geométrico em uma cena e salva cópia .mcp.bak.",
-            Json{{"scenePath", string}, {"name", string}, {"primitive", Json{{"type", "string"}, {"enum", {"Cube","Sphere","Cylinder","Cone","Capsule","Plane","Wedge","Torus","Triangle","Quad"}}}},
-                 {"position", vec3}, {"scale", vec3}, {"color", vec3}}, Json::array({"scenePath", "name"})));
-        tools.push_back(ToolDefinition("scene_set_transform", "Altera posição, quaternion e/ou escala da entidade identificada por nome e ocorrência (base 0). Salva cópia .mcp.bak.",
-            Json{{"scenePath", string}, {"name", string}, {"occurrence", Json{{"type", "integer"}, {"minimum", 0}}},
-                 {"position", vec3}, {"rotationQuaternion", vec4}, {"scale", vec3}}, Json::array({"scenePath", "name"})));
-        tools.push_back(ToolDefinition("scene_delete_entity", "Remove entidade de uma cena; bloqueia remoção de pai que ainda tenha filhos. Salva cópia .mcp.bak.",
-            Json{{"scenePath", string}, {"name", string}, {"occurrence", Json{{"type", "integer"}, {"minimum", 0}}}}, Json::array({"scenePath", "name"})));
+            Json{ { "scenePath", string },{ "name", string },{ "primitive", Json{ { "type", "string" },{ "enum",{ "Cube","Sphere","Cylinder","Cone","Capsule","Plane","Wedge","Torus","Triangle","Quad" } } } },
+                 { "position", vec3 },{ "scale", vec3 },{ "color", vec3 } }, Json::array({ "scenePath", "name" })));
+        tools.push_back(ToolDefinition("scene_set_transform", "Altera posi??o, quaternion e/ou escala da entidade identificada por nome e ocorr?ncia (base 0). Salva c?pia .mcp.bak.",
+            Json{ { "scenePath", string },{ "name", string },{ "occurrence", Json{ { "type", "integer" },{ "minimum", 0 } } },
+                 { "position", vec3 },{ "rotationQuaternion", vec4 },{ "scale", vec3 } }, Json::array({ "scenePath", "name" })));
+        tools.push_back(ToolDefinition("scene_delete_entity", "Remove entidade de uma cena; bloqueia remo??o de pai que ainda tenha filhos. Salva c?pia .mcp.bak.",
+            Json{ { "scenePath", string },{ "name", string },{ "occurrence", Json{ { "type", "integer" },{ "minimum", 0 } } } }, Json::array({ "scenePath", "name" })));
         tools.push_back(ToolDefinition("read_script", "Lê um script C# do projeto, limitado a Assets/Scripts ou Scripts legado.",
-            Json{{"path", string}}, Json::array({"path"})));
+            Json{ { "path", string } }, Json::array({ "path" })));
         tools.push_back(ToolDefinition("create_script", "Cria um script C# em Assets/Scripts. Se content for omitido, gera uma classe ScriptBehaviour mínima.",
-            Json{{"path", string}, {"className", string}, {"content", string}}, Json::array({"path"})));
+            Json{ { "path", string },{ "className", string },{ "content", string } }, Json::array({ "path" })));
         tools.push_back(ToolDefinition("update_script", "Substitui um script existente em Assets/Scripts e mantém a versão anterior em .mcp.bak.",
-            Json{{"path", string}, {"content", string}}, Json::array({"path", "content"})));
+            Json{ { "path", string },{ "content", string } }, Json::array({ "path", "content" })));
         return tools;
     }
 
     Json ResourceDefinitions(const McpContext& context)
     {
         Json resources = Json::array({
-            Json{{"uri", "marae://project"}, {"name", "Projeto Marae"}, {"description", "Informações do projeto configurado."}, {"mimeType", "application/json"}},
-            Json{{"uri", "marae://scenes"}, {"name", "Cenas"}, {"description", "Lista de cenas dentro de Assets/Scenes."}, {"mimeType", "application/json"}},
-            Json{{"uri", "marae://assets"}, {"name", "Recursos"}, {"description", "Lista limitada de arquivos da pasta Assets."}, {"mimeType", "application/json"}}
-        });
+            Json{ { "uri", "marae://project" },{ "name", "Projeto Marae" },{ "description", "Informações do projeto configurado." },{ "mimeType", "application/json" } },
+            Json{ { "uri", "marae://scenes" },{ "name", "Cenas" },{ "description", "Lista de cenas dentro de Assets/Scenes." },{ "mimeType", "application/json" } },
+            Json{ { "uri", "marae://assets" },{ "name", "Recursos" },{ "description", "Lista limitada de arquivos da pasta Assets." },{ "mimeType", "application/json" } }
+            });
         const Json scenes = context.ListScenes();
         for (const Json& scene : scenes)
         {
             const std::string path = scene.value("path", std::string{});
-            resources.push_back(Json{{"uri", "marae://scene/" + path}, {"name", scene.value("name", path)},
-                                     {"description", "Conteúdo serializado da cena " + path}, {"mimeType", "text/plain"}});
+            resources.push_back(Json{ { "uri", "marae://scene/" + path },{ "name", scene.value("name", path) },
+                                     { "description", "Conteúdo serializado da cena " + path },{ "mimeType", "text/plain" } });
         }
         return resources;
     }
@@ -693,11 +886,11 @@ namespace
     Json PromptDefinitions()
     {
         return Json::array({
-            Json{{"name", "create_marae_script"}, {"description", "Orienta a criação de um script C# compatível com a API da Marae."},
-                 {"arguments", Json::array({Json{{"name", "goal"}, {"description", "O comportamento desejado para o script."}, {"required", true}}})}},
-            Json{{"name", "review_marae_scene"}, {"description", "Orienta uma revisão de cena usando os recursos e ferramentas do servidor Marae."},
-                 {"arguments", Json::array({Json{{"name", "scenePath"}, {"description", "Caminho relativo da cena em Assets/Scenes."}, {"required", true}}})}}
-        });
+            Json{ { "name", "create_marae_script" },{ "description", "Orienta a cria??o de um script C# compat?vel com a API da Marae." },
+                 { "arguments", Json::array({ Json{ { "name", "goal" },{ "description", "O comportamento desejado para o script." },{ "required", true } } }) } },
+            Json{ { "name", "review_marae_scene" },{ "description", "Orienta uma revisão de cena usando os recursos e ferramentas do servidor Marae." },
+                 { "arguments", Json::array({ Json{ { "name", "scenePath" },{ "description", "Caminho relativo da cena em Assets/Scenes." },{ "required", true } } }) } }
+            });
     }
 
     Json GetPrompt(const McpContext& context, const Json& params)
@@ -712,9 +905,9 @@ namespace
                 "\nConsulte a ferramenta read_script quando precisar examinar scripts existentes. "
                 "Use a API pública MaraeEngine e ScriptBehaviour, preserve nomes e arquivos existentes, "
                 "e grave o resultado somente em Assets/Scripts com create_script ou update_script. "
-                "Não invente métodos de API; explique dependências de componentes que o usuário precisa adicionar.";
-            return Json{{"description", "Orientação para criar um script Marae."},
-                {"messages", Json::array({Json{{"role", "user"}, {"content", Json{{"type", "text"}, {"text", text}}}}})}};
+                "Não invente m?todos de API; explique depend?ncias de componentes que o usu?rio precisa adicionar.";
+            return Json{ { "description", "Orienta??o para criar um script Marae." },
+                { "messages", Json::array({ Json{ { "role", "user" },{ "content", Json{ { "type", "text" },{ "text", text } } } } }) } };
         }
         if (name == "review_marae_scene")
         {
@@ -726,17 +919,40 @@ namespace
                 ". Primeiro use inspect_scene para entender entidades e componentes. "
                 "Antes de alterar, descreva mudanças que possam remover conteúdo. Use apenas ferramentas scene_* "
                 "para mudanças estruturais e observe que elas mantêm .mcp.bak.";
-            return Json{{"description", "Revisão segura da cena."},
-                {"messages", Json::array({Json{{"role", "user"}, {"content", Json{{"type", "text"}, {"text", text}}}}})}};
+            return Json{ { "description", "Revisão segura da cena." },
+                { "messages", Json::array({ Json{ { "role", "user" },{ "content", Json{ { "type", "text" },{ "text", text } } } } }) } };
         }
         throw std::runtime_error("Prompt MCP não encontrado: " + name);
     }
 
     Json RpcError(const Json& id, int code, const std::string& message, Json data = Json())
     {
-        Json error{{"code", code}, {"message", message}};
+        Json error{ { "code", code },{ "message", message } };
         if (!data.is_null()) error["data"] = std::move(data);
-        return Json{{"jsonrpc", "2.0"}, {"id", id}, {"error", std::move(error)}};
+        return Json{ { "jsonrpc", "2.0" },{ "id", id },{ "error", std::move(error) } };
+    }
+
+    bool ReadBoundedLine(std::istream& input, std::string& line, size_t limit, bool& tooLong)
+    {
+        line.clear();
+        tooLong = false;
+        bool receivedAny = false;
+        char ch = '\0';
+        while (input.get(ch))
+        {
+            receivedAny = true;
+            if (ch == '\n')
+                break;
+            if (line.size() < limit)
+                line.push_back(ch);
+            else
+                tooLong = true;
+        }
+        if (!receivedAny && input.eof())
+            return false;
+        if (!line.empty() && line.back() == '\r')
+            line.pop_back();
+        return true;
     }
 
     void WriteMessage(std::ostream& output, const Json& message)
@@ -748,13 +964,13 @@ namespace
     Json HandleRequest(McpContext& context, const Json& request)
     {
         if (!request.is_object())
-            return RpcError(nullptr, -32600, "Requisição JSON-RPC inválida.");
+            return RpcError(nullptr, -32600, "Requisi??o JSON-RPC inv?lida.");
         const Json id = request.value("id", Json());
         const std::string method = request.value("method", std::string{});
         const Json params = request.value("params", Json::object());
         const bool hasId = request.contains("id");
         if (request.value("jsonrpc", std::string{}) != "2.0" || method.empty() || !params.is_object())
-            return hasId ? RpcError(id, -32600, "Requisição JSON-RPC inválida.") : Json();
+            return hasId ? RpcError(id, -32600, "Requisi??o JSON-RPC inv?lida.") : Json();
 
         const Json requestMeta = params.value("_meta", Json::object());
         const bool isDiscover = method == "server/discover";
@@ -763,15 +979,15 @@ namespace
             ? requestMeta.value("io.modelcontextprotocol/protocolVersion", std::string{}) : std::string{};
         const bool isModern = isDiscover || requestVersion == ModernProtocolVersion;
         auto responseFor = [&](Json result)
-        {
-            if (isModern)
             {
-                result["resultType"] = "complete";
-                result["_meta"] = Json{{"io.modelcontextprotocol/serverInfo", Json{
-                    {"name", "marae-project-mcp"}, {"version", "1.0.0"}}}};
-            }
-            return Json{{"jsonrpc", "2.0"}, {"id", id}, {"result", std::move(result)}};
-        };
+                if (isModern)
+                {
+                    result["resultType"] = "complete";
+                    result["_meta"] = Json{ { "io.modelcontextprotocol/serverInfo", Json{
+                        { "name", "marae-project-mcp" },{ "version", "1.0.0" } } } };
+                }
+                return Json{ { "jsonrpc", "2.0" },{ "id", id },{ "result", std::move(result) } };
+            };
 
         try
         {
@@ -784,18 +1000,20 @@ namespace
                 return RpcError(id, -32602, "Requisições MCP modernas precisam de ID string ou inteiro.");
             if (hasVersion && requestVersion != ModernProtocolVersion)
                 return RpcError(id, -32022, "Versão de protocolo não suportada.",
-                    Json{{"supported", Json::array({ModernProtocolVersion})}, {"requested", requestVersion}});
+                    Json{ { "supported", Json::array({ ModernProtocolVersion }) },{ "requested", requestVersion } });
             if (isDiscover)
             {
+                if (!hasVersion || requestVersion != ModernProtocolVersion)
+                    return RpcError(id, -32602, "server/discover exige a versão MCP moderna em _meta.");
                 if (!requestMeta.is_object() || !requestMeta.contains("io.modelcontextprotocol/clientCapabilities") ||
                     !requestMeta["io.modelcontextprotocol/clientCapabilities"].is_object())
                     return RpcError(id, -32602, "server/discover exige clientCapabilities no envelope _meta.");
-                Json result{{"supportedVersions", Json::array({ModernProtocolVersion})},
-                    {"capabilities", Json{{"tools", Json{{"listChanged", false}}},
-                        {"resources", Json{{"listChanged", false}, {"subscribe", false}}},
-                        {"prompts", Json{{"listChanged", false}}}}},
-                    {"instructions", "Acesso local restrito ao projeto configurado. Escritas em cenas e scripts criam cópia .mcp.bak."},
-                    {"ttlMs", 0}, {"cacheScope", "private"}};
+                Json result{ { "supportedVersions", Json::array({ ModernProtocolVersion }) },
+                    { "capabilities", Json{ { "tools", Json{ { "listChanged", false } } },
+                        { "resources", Json{ { "listChanged", false },{ "subscribe", false } } },
+                        { "prompts", Json{ { "listChanged", false } } } } },
+                    { "instructions", "Acesso local restrito ao projeto configurado. Escritas em cenas e scripts criam cópia .mcp.bak." },
+                    { "ttlMs", 0 },{ "cacheScope", "private" } };
                 return responseFor(std::move(result));
             }
             if (isModern)
@@ -810,21 +1028,21 @@ namespace
             if (method == "initialize")
             {
                 if (context.initialized)
-                    return RpcError(id, -32600, "initialize já foi concluído nesta conexão.");
+                    return RpcError(id, -32600, "initialize já foi conclu?do nesta conex?o.");
                 const std::string requested = params.value("protocolVersion", std::string(LatestHandshakeVersion));
                 static const std::set<std::string> supported{
-                    "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"};
+                    "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05" };
                 if (!supported.contains(requested))
                     return RpcError(id, -32602, "Versão MCP de handshake não suportada: " + requested);
                 context.negotiatedVersion = requested;
-                return Json{{"jsonrpc", "2.0"}, {"id", id}, {"result", Json{
-                    {"protocolVersion", requested},
-                    {"capabilities", Json{{"tools", Json{{"listChanged", false}}},
-                                           {"resources", Json{{"subscribe", false}, {"listChanged", false}}},
-                                           {"prompts", Json{{"listChanged", false}}}}},
-                    {"serverInfo", Json{{"name", "marae-project-mcp"}, {"title", "Marae Project MCP"}, {"version", "1.0.0"}}},
-                    {"instructions", "Acesso local restrito ao projeto configurado. Escritas em cenas e scripts criam cópia .mcp.bak."}
-                }}};
+                return Json{ { "jsonrpc", "2.0" },{ "id", id },{ "result", Json{
+                    { "protocolVersion", requested },
+                    { "capabilities", Json{ { "tools", Json{ { "listChanged", false } } },
+                                           { "resources", Json{ { "subscribe", false },{ "listChanged", false } } },
+                                           { "prompts", Json{ { "listChanged", false } } } } },
+                    { "serverInfo", Json{ { "name", "marae-project-mcp" },{ "title", "Marae Project MCP" },{ "version", "1.0.0" } } },
+                    { "instructions", "Acesso local restrito ao projeto configurado. Escritas em cenas e scripts criam cópia .mcp.bak." }
+                } } };
             }
 
             if (!isModern && !context.initialized && method != "notifications/initialized" && method != "notifications/cancelled" && method != "ping")
@@ -839,31 +1057,31 @@ namespace
                 return responseFor(Json::object());
 
             Json result;
-            if (method == "tools/list") result = Json{{"tools", ToolDefinitions()}};
+            if (method == "tools/list") result = Json{ { "tools", ToolDefinitions() } };
             else if (method == "tools/call")
             {
                 const Json args = params.value("arguments", Json::object());
                 try { result = TextToolResult(context.ToolCall(params.value("name", std::string{}), args)); }
                 catch (const std::exception& error)
                 {
-                    result = Json{{"isError", true}, {"content", Json::array({Json{{"type", "text"}, {"text", error.what()}}})}};
+                    result = Json{ { "isError", true },{ "content", Json::array({ Json{ { "type", "text" },{ "text", error.what() } } }) } };
                 }
             }
-            else if (method == "resources/list") result = Json{{"resources", ResourceDefinitions(context)}};
+            else if (method == "resources/list") result = Json{ { "resources", ResourceDefinitions(context) } };
             else if (method == "resources/templates/list")
-                result = Json{{"resourceTemplates", Json::array({Json{
-                    {"uriTemplate", "marae://scene/{path}"}, {"name", "Cena Marae"},
-                    {"description", "Conteúdo de uma cena .scene dentro de Assets/Scenes."},
-                    {"mimeType", "text/plain"}}})}};
+                result = Json{ { "resourceTemplates", Json::array({ Json{
+                    { "uriTemplate", "marae://scene/{path}" },{ "name", "Cena Marae" },
+                    { "description", "Conteúdo de uma cena .scene dentro de Assets/Scenes." },
+                    { "mimeType", "text/plain" } } }) } };
             else if (method == "resources/read")
             {
                 const std::string uri = params.value("uri", std::string{});
                 const Json resource = context.ReadResource(uri);
-                result = Json{{"contents", Json::array({Json{{"uri", uri}, {"mimeType", resource["mimeType"]}, {"text", resource["text"]}}})}};
+                result = Json{ { "contents", Json::array({ Json{ { "uri", uri },{ "mimeType", resource["mimeType"] },{ "text", resource["text"] } } }) } };
             }
-            else if (method == "prompts/list") result = Json{{"prompts", PromptDefinitions()}};
+            else if (method == "prompts/list") result = Json{ { "prompts", PromptDefinitions() } };
             else if (method == "prompts/get") result = GetPrompt(context, params);
-            else return RpcError(id, -32601, "Método MCP não implementado: " + method);
+            else return RpcError(id, -32601, "M?todo MCP não implementado: " + method);
 
             if (!hasId) return Json();
             if (isModern && (method == "tools/list" || method == "resources/list" || method == "resources/templates/list" || method == "prompts/list" || method == "resources/read"))
@@ -881,9 +1099,9 @@ namespace
 }
 
 int ProjectMcpServer::Run(const std::filesystem::path& projectRoot,
-                          std::istream& input,
-                          std::ostream& output,
-                          std::ostream& diagnostics)
+    std::istream& input,
+    std::ostream& output,
+    std::ostream& diagnostics)
 {
     try
     {
@@ -891,15 +1109,16 @@ int ProjectMcpServer::Run(const std::filesystem::path& projectRoot,
         const fs::path root = fs::canonical(projectRoot, error);
         if (error || !fs::is_directory(root) || !fs::is_directory(root / "Assets"))
         {
-            diagnostics << "[MCP] A raiz informada não é um projeto Marae válido com pasta Assets.\n";
+            diagnostics << "[MCP] A raiz informada não ? um projeto Marae v?lido com pasta Assets.\n";
             return 2;
         }
         McpContext context;
         context.root = root;
         std::string line;
-        while (std::getline(input, line))
+        bool tooLong = false;
+        while (ReadBoundedLine(input, line, MaxMessageBytes, tooLong))
         {
-            if (line.size() > MaxMessageBytes)
+            if (tooLong)
             {
                 WriteMessage(output, RpcError(nullptr, -32600, "Mensagem excede o limite de 1 MiB."));
                 continue;
@@ -919,7 +1138,7 @@ int ProjectMcpServer::Run(const std::filesystem::path& projectRoot,
     }
     catch (const std::exception& error)
     {
-        diagnostics << "[MCP] Inicialização do servidor falhou: " << error.what() << '\n';
+        diagnostics << "[MCP] Inicializa??o do servidor falhou: " << error.what() << '\n';
         return 2;
     }
 }

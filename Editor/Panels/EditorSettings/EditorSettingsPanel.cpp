@@ -95,7 +95,7 @@ void EditorSettingsPanel::Draw(Application& app)
     if (profilerOpen)
     {
         bool profileScripts = PerformanceMonitor::IsScriptProfilingEnabled();
-        if (ImGui::Checkbox(UI("Medir tempo dos scripts (adiciona custo de medição)"), &profileScripts))
+        if (ImGui::Checkbox(UI("Medir tempo dos scripts (adiciona custo de medi??o)"), &profileScripts))
             PerformanceMonitor::SetScriptProfilingEnabled(profileScripts);
         const SceneRenderer::RenderStats& stats = app.GetRenderer().GetSceneRenderer().GetLastStats();
         ImGui::Text(UI("%s: %.1f"), "FPS", PerformanceMonitor::GetFPS());
@@ -109,7 +109,7 @@ void EditorSettingsPanel::Draw(Application& app)
         if (stats.GpuTimeAvailable)
             ImGui::Text(UI("GPU: %.2f ms"), stats.GpuTimeMs);
         else
-            ImGui::TextDisabled(UI("GPU: aguardando medição..."));
+            ImGui::TextDisabled(UI("GPU: aguardando medi??o..."));
         ImGui::Text(UI("CPU: %.1f%% | RAM: %.1f MB"),
             PerformanceMonitor::GetCPUUsage(), PerformanceMonitor::GetWorkingSetMB());
         ImGui::Text(UI("Frame time: média %.2f ms | pico %.2f ms"),
@@ -135,12 +135,12 @@ void EditorSettingsPanel::Draw(Application& app)
         ImGui::Separator();
         static int selectedCaptureFrame = 0;
         bool captureFrames = PerformanceMonitor::IsFrameCaptureEnabled();
-        if (ImGui::Checkbox(UI("Capturar quadros para inspeção"), &captureFrames))
+        if (ImGui::Checkbox(UI("Capturar quadros para inspe??o"), &captureFrames))
         {
             PerformanceMonitor::SetFrameCaptureEnabled(captureFrames);
             selectedCaptureFrame = 0;
         }
-        ImGui::TextDisabled(UI("Armazena até 120 quadros; desligado não aloca histórico."));
+        ImGui::TextDisabled(UI("Armazena at? 120 quadros; desligado não aloca hist?rico."));
         const auto& capturedFrames = PerformanceMonitor::GetCapturedFrames();
         if (!capturedFrames.empty())
         {
@@ -150,10 +150,40 @@ void EditorSettingsPanel::Draw(Application& app)
             const auto& frame = capturedFrames[static_cast<size_t>(selectedCaptureFrame)];
             ImGui::Text(UI("Quadro #%llu | render %.2f ms | sombras %.2f ms"),
                 frame.Frame, frame.RenderTimeMs, frame.ShadowTimeMs);
-            ImGui::Text(UI("Draw calls %u | triângulos %u | sombras %u / %u triângulos"),
+            ImGui::Text(UI("Draw calls %u | tri?ngulos %u | sombras %u / %u tri?ngulos"),
                 frame.DrawCalls, frame.Triangles, frame.ShadowDrawCalls, frame.ShadowTriangles);
             ImGui::Text(UI("Visíveis %u | removidos pelo frustum %u"),
                 frame.VisibleEntities, frame.FrustumCulledEntities);
+            if (ImGui::TreeNode(UI("Detalhes por passe de renderiza??o")))
+            {
+                for (size_t passIndex = 0;
+                    passIndex < std::min(frame.PassCount, frame.Passes.size()); ++passIndex)
+                {
+                    const auto& pass = frame.Passes[passIndex];
+                    const char* passName = "Cena";
+                    switch (pass.Kind)
+                    {
+                        case PerformanceMonitor::RenderFrameSample::PassKind::ShadowPreparation:
+                            passName = UI("Prepara??o das sombras");
+                            break;
+                        case PerformanceMonitor::RenderFrameSample::PassKind::DirectionalShadows:
+                            passName = UI("Sombras direcionais");
+                            break;
+                        case PerformanceMonitor::RenderFrameSample::PassKind::LocalShadows:
+                            passName = UI("Sombras de luzes locais");
+                            break;
+                        case PerformanceMonitor::RenderFrameSample::PassKind::Scene:
+                            passName = UI("Geometria da cena e overlays");
+                            break;
+                    }
+                    if (pass.Executed)
+                        ImGui::BulletText("%s | %.3f ms | %u draw calls | %u tri?ngulos",
+                            passName, pass.CpuTimeMs, pass.DrawCalls, pass.Triangles);
+                    else
+                        ImGui::BulletText("%s | não executado neste quadro", passName);
+                }
+                ImGui::TreePop();
+            }
             if (frame.GpuTimeAvailable)
                 ImGui::Text(UI("GPU do quadro: %.2f ms"), frame.GpuTimeMs);
             else
@@ -206,7 +236,7 @@ void EditorSettingsPanel::Draw(Application& app)
         SnapSettings& docking = app.GetSnapSettings();
         ImGui::Checkbox(UI("Encaixe geométrico (Docking)"), &docking.FaceSnapEnabled);
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip(UI("Alinha peças entre si durante o arraste. Independente dos snaps numéricos de posição, rotação e escala."));
+            ImGui::SetTooltip(UI("Alinha pe?as entre si durante o arraste. Independente dos snaps num?ricos de posi??o, rota??o e escala."));
         if (docking.FaceSnapEnabled)
         {
             ImGui::Indent();

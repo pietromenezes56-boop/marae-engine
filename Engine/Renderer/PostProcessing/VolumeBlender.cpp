@@ -205,7 +205,7 @@ namespace
         if (!v.Override || w <= 0.0f) return;
         BlendPPField(base.Enabled,      v.Enabled,      w, true);
         BlendPPField(base.FocalDistance,v.FocalDistance,w, true);
-        BlendPPField(base.FocalRange,   v.FocalRange,   w, true);
+        BlendPPField(base.FocalLength,  v.FocalLength,  w, true);
         BlendPPField(base.Aperture,     v.Aperture,     w, true);
         BlendPPField(base.MaxBlur,      v.MaxBlur,      w, true);
     }
@@ -278,7 +278,7 @@ BlendedSettings VolumeBlender::Evaluate(
         }
     }
 
-    // Base = valores padrão; se existir global, usamos seus valores como base
+    // Base = valores padr?o; se existir global, usamos seus valores como base
     if (globalEntity)
     {
         const auto& v = globalEntity->GetPostProcessingVolume();

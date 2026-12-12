@@ -17,6 +17,12 @@
 #define NOMINMAX
 #include <windows.h>
 #include <shellapi.h>
+#else
+#include <array>
+#include <limits.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #endif
 
 namespace fs = std::filesystem;
@@ -49,7 +55,7 @@ static bool ValidateProjectForExecution(const ProjectInfo& project, std::string&
     const bool hasScript = scene.find("@script") != std::string::npos;
     if (!hasCamera && !hasScript)
     {
-        reason = "Nada a executar: a cena não possui câmera nem script ativo.";
+        reason = "Nada a executar: a cena não possui c?mera nem script ativo.";
         return false;
     }
     return true;
@@ -150,10 +156,17 @@ void LocalPlatform::ReloadLibrary()
 
 std::string LocalPlatform::ExecutablePath() const
 {
+#ifdef _WIN32
     wchar_t path[MAX_PATH] = {};
     const DWORD length = GetModuleFileNameW(nullptr, path, MAX_PATH);
     if (length == 0) return {};
     return fs::path(std::wstring(path, length)).string();
+#else
+    std::array<char, PATH_MAX + 1> path{};
+    const ssize_t length = readlink("/proc/self/exe", path.data(), PATH_MAX);
+    if (length <= 0) return {};
+    return fs::path(std::string(path.data(), static_cast<std::size_t>(length))).string();
+#endif
 }
 
 void LocalPlatform::LaunchLocalGame(const ProjectInfo& project)
@@ -165,9 +178,15 @@ void LocalPlatform::LaunchLocalGame(const ProjectInfo& project)
         return;
     }
     const fs::path projectPath(project.Path);
-    const std::vector<fs::path> candidates = {
+    std::vector<fs::path> candidates = {
+#ifdef _WIN32
         projectPath / "Builds" / "Windows" / "MaraeGame.exe",
         projectPath.parent_path() / (projectPath.filename().string() + "_Build") / "MaraeGame.exe"
+#else
+        projectPath / "Builds" / "Linux" / "MaraeGame",
+        projectPath / "Builds" / "Linux" / "MaraeGame.x86_64",
+        projectPath.parent_path() / (projectPath.filename().string() + "_Build") / "MaraeGame"
+#endif
     };
     for (const fs::path& exe : candidates)
     {
@@ -178,6 +197,20 @@ void LocalPlatform::LaunchLocalGame(const ProjectInfo& project)
         if ((INT_PTR)result > 32)
         {
             m_Status = "Jogo iniciado localmente: " + project.Name;
+            return;
+        }
+#else
+        const pid_t child = fork();
+        if (child == 0)
+        {
+            const std::string workingDirectory = exe.parent_path().string();
+            if (chdir(workingDirectory.c_str()) != 0) _exit(126);
+            execl(exe.c_str(), exe.filename().c_str(), static_cast<char*>(nullptr));
+            _exit(127);
+        }
+        if (child > 0)
+        {
+            m_Status = "Game launched locally: " + project.Name;
             return;
         }
 #endif
@@ -203,6 +236,25 @@ void LocalPlatform::TestProject(const ProjectInfo& project)
         if ((INT_PTR)result > 32)
         {
             m_Status = "Teste local aberto no runtime da Marae: " + project.Name;
+            return;
+        }
+    }
+#else
+    const std::string exe = ExecutablePath();
+    if (!exe.empty())
+    {
+        const pid_t child = fork();
+        if (child == 0)
+        {
+            const std::string workingDirectory = fs::path(exe).parent_path().string();
+            if (chdir(workingDirectory.c_str()) != 0) _exit(126);
+            execl(exe.c_str(), exe.c_str(), "--project", project.Path.c_str(), "--play",
+                  static_cast<char*>(nullptr));
+            _exit(127);
+        }
+        if (child > 0)
+        {
+            m_Status = "Local test opened in the Marae runtime: " + project.Name;
             return;
         }
     }
@@ -252,7 +304,7 @@ void LocalPlatform::Render()
     if (ImGui::Button(UI("Adicionar projeto local"))) m_ShowAddDialog = true;
     ImGui::Separator();
     ImGui::Text(UI("Jogos instalados neste computador"));
-    ImGui::TextDisabled("Execução 100%% local — nenhum jogo é enviado para a nuvem.");
+    ImGui::TextDisabled("Execu??o 100%% local - nenhum jogo ? enviado para a nuvem.");
     ImGui::Spacing();
 
     if (m_Projects.empty())

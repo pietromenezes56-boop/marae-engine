@@ -29,23 +29,23 @@ public:
     bool IsReady() const { return m_Program != 0; }
 
     // Desenha a UI da cena no framebuffer atualmente vinculado.
-    // canvasWidth/Height: resolução em pixels do alvo atual.
+    // canvasWidth/Height: resolu??o em pixels do alvo atual.
     void Render(Scene& scene, int canvasWidth, int canvasHeight);
 
 private:
     struct Vertex
     {
-        float x, y;             // posição (pixels, origem no canto superior esquerdo)
+        float x, y;             // posi??o (pixels, origem no canto superior esquerdo)
         float u, v;             // coordenadas de textura
         float r, g, b, a;       // cor
-        float mode;             // 0 = retângulo (SDF), 1 = imagem, 2 = glifo
+        float mode;             // 0 = ret?ngulo (SDF), 1 = imagem, 2 = glifo
         float cornerRadius;     // raio dos cantos
         float borderWidth;      // espessura da borda
         float softness;         // largura do antialias
         float pad;
         float br, bg, bb, ba;   // cor da borda
-        float cx, cy;           // centro do retângulo (para o SDF)
-        float hx, hy;           // meia extensão do retângulo
+        float cx, cy;           // centro do ret?ngulo (para o SDF)
+        float hx, hy;           // meia extensão do ret?ngulo
     };
 
     void EnsureBuffers();

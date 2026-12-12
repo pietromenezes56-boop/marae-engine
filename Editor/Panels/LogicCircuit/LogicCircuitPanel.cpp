@@ -288,7 +288,7 @@ void LogicCircuitPanel::Draw(Application& app)
             if (!node.valid) draw->AddText(ImVec2(p.x+12,p.y+75),IM_COL32(255,135,135,255),"entrada ausente ou ciclo");
         }
 
-        // Cabeçalho é a alça de movimentação; áreas de pinos/controle ficam separadas,
+        // Cabe?alho ? a al?a de movimenta??o; ?reas de pinos/controle ficam separadas,
         // evitando que o hitbox do bloco engula as conexões.
         ImGui::SetCursorScreenPos(p);
         ImGui::InvisibleButton(("##header"+std::to_string(node.id)).c_str(),ImVec2(NodeW,30));

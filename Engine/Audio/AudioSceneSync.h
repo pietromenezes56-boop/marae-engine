@@ -4,15 +4,15 @@
 // AudioSystem, uma vez por frame.
 //
 // Responsabilidades:
-//   • Derivar o listener 3D a partir da câmera do viewport (posição,
-//     orientação e velocidade para Doppler).
+//   . Derivar o listener 3D a partir da c?mera do viewport (posi??o,
+//     orienta??o e velocidade para Doppler).
 //   • Iniciar uma única vez as fontes com PlayOnStart durante o Play.
-//   • Parar voices de fontes desativadas/removidas e atualizar posição,
+//   . Parar voices de fontes desativadas/removidas e atualizar posi??o,
 //     velocidade e mix acústico das voices ativas.
 //   • Dirigir AudioSystem::Update(deltaTime).
 //
 // O estado de "fontes já iniciadas" é interno: Reset() deve ser chamado nas
-// transições de Play para que PlayOnStart toque novamente na próxima sessão.
+// transições de Play para que PlayOnStart toque novamente na pr?xima sessão.
 // ---------------------------------------------------------------------------
 
 #include <glm/glm.hpp>

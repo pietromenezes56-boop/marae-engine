@@ -20,7 +20,7 @@ struct GlobalLightComponent
     float VignetteStrength = 0.0f;
     float VignetteRadius = 0.72f;
 
-    ToneMappingOperator ToneMapping = ToneMappingOperator::ACES;
+    ToneMappingOperator ToneMapping = ToneMappingOperator::None;
     float Temperature = 0.0f;
     float Tint = 0.0f;
 

@@ -58,7 +58,12 @@ struct FilmGrainSettings {
 
 struct DoFSettings {
     bool Enabled = false; bool Override = false;
-    float FocalDistance = 5.0f; float FocalRange = 2.0f;
+    // Modelo de lente fina (fisica real de camera fotografica):
+    //   FocalDistance = S1, distancia do plano de foco em metros.
+    //   FocalLength   = f, distancia focal da lente em milimetros (50mm = olho humano).
+    //   Aperture      = N, numero-f (f/D). f/2.8 = lente clara, bokeh suave.
+    //   MaxBlur       = raio maximo do circulo de confusao em fracao da largura.
+    float FocalDistance = 5.0f; float FocalLength = 50.0f;
     float Aperture = 2.8f; float MaxBlur = 0.012f;
 };
 

@@ -190,15 +190,21 @@ Entity* Scene::FindEntityByID(
     uint64_t id
 )
 {
+    const int index = FindEntityIndexByID(id);
+    return index >= 0 ? &m_Entities[static_cast<size_t>(index)] : nullptr;
+}
+
+int Scene::FindEntityIndexByID(uint64_t id) const
+{
     if (id == 0)
-        return nullptr;
+        return -1;
 
     const auto indexed = m_EntityIndex.find(id);
     if (indexed != m_EntityIndex.end() && indexed->second < m_Entities.size())
     {
-        Entity& entity = m_Entities[indexed->second];
+        const Entity& entity = m_Entities[indexed->second];
         if (entity.GetID() == id)
-            return &entity;
+            return static_cast<int>(indexed->second);
     }
 
     // Algumas ferramentas ainda inserem/removem entidades diretamente pelo
@@ -208,13 +214,13 @@ Entity* Scene::FindEntityByID(
         if (m_Entities[index].GetID() == id)
         {
             RebuildEntityIndex();
-            return &m_Entities[index];
+            return static_cast<int>(index);
         }
     }
 
     if (indexed != m_EntityIndex.end())
         RebuildEntityIndex();
-    return nullptr;
+    return -1;
 }
 
 std::vector<Entity>& Scene::GetEntities()
@@ -255,8 +261,8 @@ void Scene::Clear()
 {
     m_Entities.clear();
     m_EntityIndex.clear();
-    // Configuração de iluminação pertence à cena. Uma cena nova/antiga sem
-    // metadados começa no caminho compatível, sem iluminação avançada.
+    // Configura??o de ilumina??o pertence ? cena. Uma cena nova/antiga sem
+    // metadados come?a no caminho compat?vel, sem ilumina??o avan?ada.
     m_LightingManager = LightingManager{};
 }
 
@@ -323,7 +329,7 @@ if (preserveWorldTransform)
 	    ancestor = ancestorID == 0 ? nullptr : FindEntityByID(ancestorID);
 	}
 
-	// Repara vínculos duplicados/obsoletos e mantém uma única relação pai-filho.
+	// Repara v?nculos duplicados/obsoletos e mantém uma ?nica rela??o pai-filho.
 	for (Entity& entity : m_Entities)
 	{
 	    auto& childIDs = entity.GetChildrenIDs();
@@ -478,62 +484,72 @@ std::vector<Entity*> Scene::GetChildren(
 
 void Scene::UpdateTransforms()
 {
-    std::unordered_set<uint64_t> visited;
-    for (Entity& entity : m_Entities)
+    const size_t count = m_Entities.size();
+    if (count == 0)
+        return;
+
+    m_TransformVisitedScratch.assign(count, 0);
+    const glm::mat4 identity(1.0f);
+
+    for (size_t i = 0; i < count; ++i)
     {
-        if (entity.GetParentID() == 0 && !visited.contains(entity.GetID()))
-            UpdateEntityTransform(entity, glm::mat4(1.0f), visited);
+        if (m_TransformVisitedScratch[i] != 0)
+            continue;
+        Entity& entity = m_Entities[i];
+        if (entity.GetParentID() != 0)
+            continue;
+
+        if (entity.GetChildrenIDs().empty())
+        {
+            m_TransformVisitedScratch[i] = 1;
+            Transform& transform = entity.GetTransform();
+            transform.UpdateLocalMatrix();
+            transform.UpdateWorldMatrix(identity);
+        }
+        else
+        {
+            UpdateEntityTransform(i, identity);
+        }
     }
 
-    // Cenas antigas/importadas podem conter entidades órfãs ou ciclos. Elas
-    // ainda recebem uma transformação local e jamais travam a atualização.
-    for (Entity& entity : m_Entities)
-        if (!visited.contains(entity.GetID()))
-            UpdateEntityTransform(entity, glm::mat4(1.0f), visited);
+    // Cenas antigas/importadas podem conter entidades ?rf?s ou ciclos. Elas
+    // ainda recebem uma transforma??o local e jamais travam a atualiza??o.
+    for (size_t i = 0; i < count; ++i)
+    {
+        if (m_TransformVisitedScratch[i] == 0)
+            UpdateEntityTransform(i, identity);
+    }
 }
 
 void Scene::UpdateEntityTransform(
-    Entity& entity,
-    const glm::mat4& parentMatrix,
-    std::unordered_set<uint64_t>& visited
+    size_t entityIndex,
+    const glm::mat4& parentMatrix
 )
 {
-    if (!visited.insert(entity.GetID()).second)
+    if (entityIndex >= m_Entities.size() || m_TransformVisitedScratch[entityIndex] != 0)
         return;
+    m_TransformVisitedScratch[entityIndex] = 1;
 
-    entity
-        .GetTransform()
-        .UpdateLocalMatrix();
+    Entity& entity = m_Entities[entityIndex];
+    Transform& transform = entity.GetTransform();
+    transform.UpdateLocalMatrix();
+    transform.UpdateWorldMatrix(parentMatrix);
 
-    entity
-        .GetTransform()
-        .UpdateWorldMatrix(
-            parentMatrix
-        );
-
-    // Pasta serve somente para organização; seus filhos herdam o transform
+    // Pasta serve somente para organiza??o; seus filhos herdam o transform
     // do ancestral acima dela. Modelo, por outro lado, é um grupo espacial.
     const glm::mat4& childrenParentMatrix = entity.IsFolder
         ? parentMatrix
-        : entity.GetTransform().WorldMatrix;
+        : transform.WorldMatrix;
 
-    for (
-        uint64_t childID :
-        entity.GetChildrenIDs()
-    )
+    const uint64_t parentID = entity.GetID();
+    for (uint64_t childID : entity.GetChildrenIDs())
     {
-        Entity* child =
-            FindEntityByID(
-                childID
-            );
-
-        if (child && child->GetParentID() == entity.GetID())
+        const int childIndex = FindEntityIndexByID(childID);
+        if (childIndex >= 0)
         {
-            UpdateEntityTransform(
-                *child,
-                childrenParentMatrix,
-                visited
-            );
+            const Entity& child = m_Entities[static_cast<size_t>(childIndex)];
+            if (child.GetParentID() == parentID)
+                UpdateEntityTransform(static_cast<size_t>(childIndex), childrenParentMatrix);
         }
     }
 }

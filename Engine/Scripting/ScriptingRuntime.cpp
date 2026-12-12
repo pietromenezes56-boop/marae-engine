@@ -1,5 +1,6 @@
 #include "ScriptingRuntime.h"
 #include "../Navigation/NavigationSystem.h"
+#include "../Physics/PhysicsWorld.h"
 #include "ScriptingAPI.h"
 #include "ScriptDebugger.h"
 #include "../../Scene/Scene/Scene.h"
@@ -31,6 +32,7 @@
 #include <iomanip>
 #include <locale>
 #include <chrono>
+#include <tuple>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -45,6 +47,10 @@
 #endif
 
 #include <GLFW/glfw3.h>
+#ifndef _WIN32
+#include <dlfcn.h>
+#include <cstdlib>
+#endif
 
 static Scene* g_Scene = nullptr;
 static float g_DeltaTime = 0.0f;
@@ -98,7 +104,7 @@ static void RefreshInputState()
         static_cast<float>(g_MouseDeltaX), static_cast<float>(g_MouseDeltaY));
 
     // A entrada do RMB pode restaurar/recapturar o cursor que o editor
-    // escondeu. A mudança de coordenadas não é movimento intencional do
+    // escondeu. A mudan?a de coordenadas não ? movimento intencional do
     // jogador; descarta o salto inicial e limita teletransportes do cursor.
     const size_t rightMouse = static_cast<size_t>(GLFW_MOUSE_BUTTON_RIGHT);
     if (g_MouseState[rightMouse] && !g_PreviousMouseState[rightMouse])
@@ -114,39 +120,157 @@ static void RefreshInputState()
     }
 }
 
-static thread_local std::wstring s_WStrRet;
-static std::wstring Utf8ToWide(const std::string& str);
+static thread_local std::u16string s_WStrRet;
+static std::u16string Utf8ToWide(const std::string& str);
 
-static const wchar_t* Native_NavigationFindPath(float sx, float sy, float sz, float dx, float dy, float dz)
+static const char16_t* Native_NavigationFindPath(float sx, float sy, float sz, float dx, float dy, float dz)
 {
     s_WStrRet = Utf8ToWide(ScriptingRuntime::Instance().FindNavigationPath(sx, sy, sz, dx, dy, dz));
     return s_WStrRet.c_str();
 }
 static thread_local std::vector<uint64_t> s_TagResults;
 
-static std::wstring Utf8ToWide(const std::string& str)
+static std::u16string Utf8ToWide(const std::string& str)
 {
-    if (str.empty()) return std::wstring();
+    if (str.empty()) return std::u16string();
+#ifdef _WIN32
     int size = MultiByteToWideChar(CP_UTF8, 0, str.c_str(), (int)str.size(), nullptr, 0);
-    std::wstring wstr(size, 0);
-    MultiByteToWideChar(CP_UTF8, 0, str.c_str(), (int)str.size(), &wstr[0], size);
+    std::u16string wstr(size, 0);
+    MultiByteToWideChar(CP_UTF8, 0, str.c_str(), (int)str.size(),
+        reinterpret_cast<wchar_t*>(wstr.data()), size);
     return wstr;
+#else
+    std::u16string result;
+    for (size_t i = 0; i < str.size();)
+    {
+        const auto lead = static_cast<unsigned char>(str[i++]);
+        uint32_t codePoint = lead;
+        size_t continuationCount = 0;
+        if ((lead & 0xE0) == 0xC0) { codePoint = lead & 0x1F; continuationCount = 1; }
+        else if ((lead & 0xF0) == 0xE0) { codePoint = lead & 0x0F; continuationCount = 2; }
+        else if ((lead & 0xF8) == 0xF0) { codePoint = lead & 0x07; continuationCount = 3; }
+        else if (lead >= 0x80) return {};
+        const uint32_t minimumCodePoint = continuationCount == 1 ? 0x80u
+            : continuationCount == 2 ? 0x800u : continuationCount == 3 ? 0x10000u : 0u;
+        if (i + continuationCount > str.size()) return {};
+        for (size_t n = 0; n < continuationCount; ++n)
+        {
+            const auto continuation = static_cast<unsigned char>(str[i++]);
+            if ((continuation & 0xC0) != 0x80) return {};
+            codePoint = (codePoint << 6) | (continuation & 0x3F);
+        }
+        if (codePoint < minimumCodePoint || codePoint > 0x10FFFF ||
+            (codePoint >= 0xD800 && codePoint <= 0xDFFF)) return {};
+        if (codePoint > 0xFFFF)
+        {
+            codePoint -= 0x10000;
+            result.push_back(static_cast<char16_t>(0xD800 + (codePoint >> 10)));
+            result.push_back(static_cast<char16_t>(0xDC00 + (codePoint & 0x3FF)));
+        }
+        else result.push_back(static_cast<char16_t>(codePoint));
+    }
+    return result;
+#endif
 }
 
-static std::string WideToUtf8(const wchar_t* wstr)
+static std::string WideToUtf8(const char16_t* wstr)
 {
     if (!wstr || !*wstr) return std::string();
-    int size = WideCharToMultiByte(CP_UTF8, 0, wstr, -1, nullptr, 0, nullptr, nullptr);
+#ifdef _WIN32
+    const auto* windowsWide = reinterpret_cast<const wchar_t*>(wstr);
+    int size = WideCharToMultiByte(CP_UTF8, 0, windowsWide, -1, nullptr, 0, nullptr, nullptr);
     if (size <= 1) return std::string();
-    std::string str(size - 1, 0);
-    WideCharToMultiByte(CP_UTF8, 0, wstr, -1, &str[0], size - 1, nullptr, nullptr);
+    std::string str(size, 0);
+    WideCharToMultiByte(CP_UTF8, 0, windowsWide, -1, str.data(), size, nullptr, nullptr);
+    str.pop_back();
     return str;
+#else
+    std::string result;
+    for (size_t i = 0; wstr[i] != 0; ++i)
+    {
+        uint32_t codePoint = static_cast<uint32_t>(wstr[i]);
+        if (codePoint >= 0xD800 && codePoint <= 0xDBFF)
+        {
+            const uint32_t low = static_cast<uint32_t>(wstr[i + 1]);
+            if (low < 0xDC00 || low > 0xDFFF) return {};
+            codePoint = 0x10000 + ((codePoint - 0xD800) << 10) + (low - 0xDC00);
+            ++i;
+        }
+        else if (codePoint >= 0xDC00 && codePoint <= 0xDFFF) return {};
+        if (codePoint <= 0x7F) result.push_back(static_cast<char>(codePoint));
+        else if (codePoint <= 0x7FF)
+        {
+            result.push_back(static_cast<char>(0xC0 | (codePoint >> 6)));
+            result.push_back(static_cast<char>(0x80 | (codePoint & 0x3F)));
+        }
+        else if (codePoint <= 0xFFFF)
+        {
+            result.push_back(static_cast<char>(0xE0 | (codePoint >> 12)));
+            result.push_back(static_cast<char>(0x80 | ((codePoint >> 6) & 0x3F)));
+            result.push_back(static_cast<char>(0x80 | (codePoint & 0x3F)));
+        }
+        else
+        {
+            result.push_back(static_cast<char>(0xF0 | (codePoint >> 18)));
+            result.push_back(static_cast<char>(0x80 | ((codePoint >> 12) & 0x3F)));
+            result.push_back(static_cast<char>(0x80 | ((codePoint >> 6) & 0x3F)));
+            result.push_back(static_cast<char>(0x80 | (codePoint & 0x3F)));
+        }
+    }
+    return result;
+#endif
 }
 
 static Entity* FindEntity(uint64_t id)
 {
     if (!g_Scene) return nullptr;
     return g_Scene->FindEntityByID(id);
+}
+
+static bool Native_PhysicsRaycast(
+    float ox, float oy, float oz, float dx, float dy, float dz,
+    float maxDistance, uint32_t layerMask, bool includeTriggers,
+    uint64_t* outEntityId, bool* outIsTrigger,
+    float* outPX, float* outPY, float* outPZ,
+    float* outNX, float* outNY, float* outNZ, float* outDistance)
+{
+    if (!outEntityId || !outIsTrigger || !outPX || !outPY || !outPZ || !outNX || !outNY || !outNZ || !outDistance)
+        return false;
+    *outEntityId = 0;
+    *outIsTrigger = false;
+    *outPX = *outPY = *outPZ = 0.0f;
+    *outNX = *outNY = *outNZ = 0.0f;
+    *outDistance = 0.0f;
+    if (!g_Scene || !std::isfinite(maxDistance) || maxDistance <= 0.0f)
+        return false;
+
+    PhysicsWorld::RaycastHit hit;
+    const bool didHit = PhysicsWorld::Raycast(
+        *g_Scene, Vector3(ox, oy, oz), Vector3(dx, dy, dz),
+        std::min(maxDistance, 100000.0f), layerMask, includeTriggers, hit);
+    glm::vec3 direction(dx, dy, dz);
+    const float directionLength = glm::length(direction);
+    if (directionLength > 1e-6f)
+    {
+        direction /= directionLength;
+        const glm::vec3 start(ox, oy, oz);
+        const glm::vec3 end = didHit
+            ? glm::vec3(hit.Point.X, hit.Point.Y, hit.Point.Z)
+            : start + direction * std::min(maxDistance, 100000.0f);
+        ScriptingRuntime::PhysicsRayDebugInfo debugRay;
+        debugRay.StartX = ox; debugRay.StartY = oy; debugRay.StartZ = oz;
+        debugRay.EndX = end.x; debugRay.EndY = end.y; debugRay.EndZ = end.z;
+        debugRay.Hit = didHit;
+        debugRay.EntityID = didHit ? hit.EntityID : 0;
+        ScriptingRuntime::Instance().RecordPhysicsRaycast(debugRay);
+    }
+    if (!didHit) return false;
+    *outEntityId = hit.EntityID;
+    *outIsTrigger = hit.IsTrigger;
+    *outPX = hit.Point.X; *outPY = hit.Point.Y; *outPZ = hit.Point.Z;
+    *outNX = hit.Normal.X; *outNY = hit.Normal.Y; *outNZ = hit.Normal.Z;
+    *outDistance = hit.Distance;
+    return true;
 }
 
 static int Native_EntityCount()
@@ -166,15 +290,15 @@ static uint64_t Native_EntityGetID(uint64_t entityIndexOrId)
     return 0;
 }
 
-static const wchar_t* Native_EntityGetName(uint64_t entityId)
+static const char16_t* Native_EntityGetName(uint64_t entityId)
 {
     Entity* e = FindEntity(entityId);
-    if (!e) return L"";
+    if (!e) return u"";
     s_WStrRet = Utf8ToWide(e->GetName());
     return s_WStrRet.c_str();
 }
 
-static void Native_EntitySetName(uint64_t entityId, const wchar_t* name)
+static void Native_EntitySetName(uint64_t entityId, const char16_t* name)
 {
     Entity* e = FindEntity(entityId);
     if (!e || !name) return;
@@ -195,15 +319,15 @@ static void Native_EntitySetActive(uint64_t entityId, bool active)
     e->Active = active;
 }
 
-static const wchar_t* Native_EntityGetTag(uint64_t entityId)
+static const char16_t* Native_EntityGetTag(uint64_t entityId)
 {
     Entity* e = FindEntity(entityId);
-    if (!e) return L"";
+    if (!e) return u"";
     s_WStrRet = Utf8ToWide(e->Tag);
     return s_WStrRet.c_str();
 }
 
-static void Native_EntitySetTag(uint64_t entityId, const wchar_t* tag)
+static void Native_EntitySetTag(uint64_t entityId, const char16_t* tag)
 {
     Entity* e = FindEntity(entityId);
     if (!e || !tag) return;
@@ -386,7 +510,7 @@ static void Native_TransformRotateEuler(uint64_t h, float rx, float ry, float rz
     if (!e) return;
     Transform& t = e->GetTransform();
     // A API C# Transform.Rotate recebe radianos; não converter novamente
-    // para graus aqui (isso deixava qualquer rotação de script 57x menor).
+    // para graus aqui (isso deixava qualquer rota??o de script 57x menor).
     const glm::quat delta = glm::quat(glm::vec3(rx, ry, rz));
     if (space == 0)
         t.LocalRotation = glm::normalize(t.LocalRotation * delta);
@@ -452,7 +576,7 @@ static uint64_t Native_TransformGetParent(uint64_t transformHandle)
     return e->GetParentID();
 }
 
-static uint64_t Native_EntityFindByName(const wchar_t* name)
+static uint64_t Native_EntityFindByName(const char16_t* name)
 {
     if (!g_Scene || !name) return 0;
     std::string nameStr = WideToUtf8(name);
@@ -464,7 +588,7 @@ static uint64_t Native_EntityFindByName(const wchar_t* name)
     return 0;
 }
 
-static uint64_t Native_EntityFindByTag(const wchar_t* tag)
+static uint64_t Native_EntityFindByTag(const char16_t* tag)
 {
     if (!g_Scene || !tag) return 0;
     std::string tagStr = WideToUtf8(tag);
@@ -482,7 +606,7 @@ static uint64_t Native_EntityFindById(uint64_t id)
     return e ? id : 0;
 }
 
-static void* Native_EntityFindAllByTag(const wchar_t* tag, int* outCount)
+static void* Native_EntityFindAllByTag(const char16_t* tag, int* outCount)
 {
     if (!outCount) return nullptr;
     *outCount = 0;
@@ -511,7 +635,7 @@ static void QueueDestroyHierarchy(uint64_t entityId)
 {
     Entity* entity = FindEntity(entityId);
     if (!entity) return;
-    // Copiar os IDs antes de enfileirar: a destruição só ocorre depois do
+    // Copiar os IDs antes de enfileirar: a destrui??o s? ocorre depois do
     // update e nunca invalida o vetor de entidades durante o script.
     const auto children = entity->GetChildrenIDs();
     for (uint64_t childID : children)
@@ -566,6 +690,65 @@ static bool Native_EntityHasUI(uint64_t entityId)
 {
     Entity* entity = FindEntity(entityId);
     return entity && entity->HasUI();
+}
+
+static uint64_t Native_UICreate(const char16_t* name, int type, uint64_t parentEntityId)
+{
+    if (!g_Scene || type < static_cast<int>(UIElementType::ScreenGui) ||
+        type > static_cast<int>(UIElementType::Dropdown))
+        return 0;
+
+    Entity* parent = nullptr;
+    if (parentEntityId != 0)
+    {
+        parent = FindEntity(parentEntityId);
+        if (!parent || !parent->HasUI() || type == static_cast<int>(UIElementType::ScreenGui))
+            return 0;
+    }
+
+    static constexpr const char* typeNames[] = {
+        "ScreenGui", "Frame", "TextLabel", "TextButton", "ImageLabel", "ImageButton",
+        "TextBox", "ScrollingFrame", "Slider", "Checkbox", "ProgressBar", "Dropdown"
+    };
+    const auto elementType = static_cast<UIElementType>(type);
+    Entity& entity = g_Scene->CreateEntity();
+    entity.AddUI(elementType);
+    const std::string nameString = name ? WideToUtf8(name) : std::string{};
+    entity.SetName(nameString.empty() ? typeNames[type] : nameString);
+    entity.RaycastTarget = false;
+
+    UIComponent& ui = entity.GetUIComponent();
+    ui.PositionX = elementType == UIElementType::ScreenGui ? 0.0f : 40.0f;
+    ui.PositionY = elementType == UIElementType::ScreenGui ? 0.0f : 40.0f;
+    ui.Width = elementType == UIElementType::ScreenGui ? 960.0f : 240.0f;
+    ui.Height = elementType == UIElementType::ScreenGui ? 540.0f : 64.0f;
+    switch (elementType)
+    {
+    case UIElementType::TextLabel:
+    case UIElementType::TextButton:
+    case UIElementType::TextBox:
+    case UIElementType::Checkbox:
+        ui.Text = entity.GetName();
+        break;
+    case UIElementType::Slider:
+    case UIElementType::ProgressBar:
+        ui.Value = 0.5f;
+        break;
+    case UIElementType::Dropdown:
+        ui.Options = { "Op??o 1", "Op??o 2", "Op??o 3" };
+        break;
+    case UIElementType::ScrollingFrame:
+        ui.ClipsContent = true;
+        ui.ScrollViewEnabled = true;
+        ui.Height = 200.0f;
+        break;
+    default:
+        break;
+    }
+
+    if (parent)
+        g_Scene->SetParent(entity.GetID(), parentEntityId, false);
+    return entity.GetID();
 }
 
 static int Native_UIGetType(uint64_t entityId)
@@ -678,7 +861,7 @@ static void Native_InputGetMousePos(float* ox, float* oy, float* oz)
     if (oz) *oz = 0.0f;
 }
 
-static float Native_InputGetAxis(const wchar_t* axisName)
+static float Native_InputGetAxis(const char16_t* axisName)
 {
     if (!axisName) return 0.0f;
     const std::string axis = WideToUtf8(axisName);
@@ -692,37 +875,37 @@ static float Native_InputGetAxis(const wchar_t* axisName)
     return MaraeInput::InputMap::Instance().GetAxis(axis, true);
 }
 
-static bool Native_InputGetAction(const wchar_t* actionName)
+static bool Native_InputGetAction(const char16_t* actionName)
 {
     return actionName && MaraeInput::InputMap::Instance().GetAction(WideToUtf8(actionName));
 }
 
-static bool Native_InputGetActionDown(const wchar_t* actionName)
+static bool Native_InputGetActionDown(const char16_t* actionName)
 {
     return actionName && MaraeInput::InputMap::Instance().GetActionDown(WideToUtf8(actionName));
 }
 
-static bool Native_InputGetActionUp(const wchar_t* actionName)
+static bool Native_InputGetActionUp(const char16_t* actionName)
 {
     return actionName && MaraeInput::InputMap::Instance().GetActionUp(WideToUtf8(actionName));
 }
 
-static void Native_InputBindKey(const wchar_t* actionName, int keyCode, float scale)
+static void Native_InputBindKey(const char16_t* actionName, int keyCode, float scale)
 {
     if (actionName) MaraeInput::InputMap::Instance().BindKey(WideToUtf8(actionName), keyCode, scale);
 }
 
-static void Native_InputBindMouseButton(const wchar_t* actionName, int button, float scale)
+static void Native_InputBindMouseButton(const char16_t* actionName, int button, float scale)
 {
     if (actionName) MaraeInput::InputMap::Instance().BindMouseButton(WideToUtf8(actionName), button, scale);
 }
 
-static void Native_InputClearBindings(const wchar_t* actionName)
+static void Native_InputClearBindings(const char16_t* actionName)
 {
     if (actionName) MaraeInput::InputMap::Instance().ClearBindings(WideToUtf8(actionName));
 }
 
-static void Native_InputSetDeadZone(const wchar_t* axisName, float deadZone)
+static void Native_InputSetDeadZone(const char16_t* axisName, float deadZone)
 {
     if (axisName) MaraeInput::InputMap::Instance().SetDeadZone(WideToUtf8(axisName), deadZone);
 }
@@ -757,7 +940,7 @@ static void Native_TimeSetTimeScale(float value)
     g_TimeScale = std::max(0.0f, value);
 }
 
-static void Native_Log(int level, const wchar_t* utf8msg)
+static void Native_Log(int level, const char16_t* utf8msg)
 {
     if (!utf8msg) return;
     std::string msg = WideToUtf8(utf8msg);
@@ -834,15 +1017,15 @@ static uint64_t Native_EntityGetComponent(uint64_t entityId, int componentType)
 // ---------------------------------------------------------------------------
 // Mesh Component Callbacks
 // ---------------------------------------------------------------------------
-static const wchar_t* Native_ComponentMeshGetName(uint64_t entityId)
+static const char16_t* Native_ComponentMeshGetName(uint64_t entityId)
 {
     Entity* e = FindEntity(entityId);
-    if (!e) return L"";
+    if (!e) return u"";
     s_WStrRet = Utf8ToWide(e->GetMeshComponent().MeshPath);
     return s_WStrRet.c_str();
 }
 
-static void Native_ComponentMeshSetName(uint64_t entityId, const wchar_t* name)
+static void Native_ComponentMeshSetName(uint64_t entityId, const char16_t* name)
 {
     Entity* e = FindEntity(entityId);
     if (!e || !name) return;
@@ -950,7 +1133,7 @@ static void Native_ComponentAudioSetPitch(uint64_t entityId, float pitch)
     e->GetAudioComponent().Pitch = std::clamp(pitch, 0.01f, 10.0f);
 }
 
-static bool Native_AudioPlayBySourceID(const wchar_t* sourceID)
+static bool Native_AudioPlayBySourceID(const char16_t* sourceID)
 {
     if (!sourceID || !*sourceID || !g_Scene || !g_CurrentApplication)
         return false;
@@ -1262,7 +1445,13 @@ static int Native_ComponentGetInt(uint64_t entityId, int componentType, int prop
     switch (static_cast<ComponentType>(componentType))
     {
     case ComponentType::Physics:
-        return property == 0 ? static_cast<int>(e->Collider) : 0;
+        switch (property)
+        {
+        case 0: return static_cast<int>(e->Collider);
+        case 1: return e->PhysicsLayer;
+        case 2: return static_cast<int32_t>(e->PhysicsCollisionMask);
+        }
+        break;
     case ComponentType::UI:
         if (!e->HasUI()) return 0;
         switch (property)
@@ -1295,6 +1484,10 @@ static void Native_ComponentSetInt(uint64_t entityId, int componentType, int pro
     case ComponentType::Physics:
         if (property == 0 && value >= 0 && value <= 6)
             e->Collider = static_cast<Entity::ColliderShape>(value);
+        else if (property == 1)
+            e->PhysicsLayer = std::clamp(value, 0, 31);
+        else if (property == 2)
+            e->PhysicsCollisionMask = static_cast<uint32_t>(value);
         break;
     case ComponentType::UI:
         if (!e->HasUI()) return;
@@ -1673,15 +1866,15 @@ static void Native_ComponentSetVector4(uint64_t entityId, int componentType, int
     }
 }
 
-static const wchar_t* Native_ComponentGetString(uint64_t entityId, int componentType, int property)
+static const char16_t* Native_ComponentGetString(uint64_t entityId, int componentType, int property)
 {
     Entity* e = FindEntity(entityId);
-    if (!e) return L"";
+    if (!e) return u"";
     std::string value;
     switch (static_cast<ComponentType>(componentType))
     {
     case ComponentType::UI:
-        if (!e->HasUI()) return L"";
+        if (!e->HasUI()) return u"";
         if (property == 0) value = e->GetUIComponent().Text;
         else if (property == 1) value = e->GetUIComponent().Font;
         else if (property == 2) value = e->GetUIComponent().ImagePath;
@@ -1710,7 +1903,7 @@ static const wchar_t* Native_ComponentGetString(uint64_t entityId, int component
     return s_WStrRet.c_str();
 }
 
-static void Native_ComponentSetString(uint64_t entityId, int componentType, int property, const wchar_t* value)
+static void Native_ComponentSetString(uint64_t entityId, int componentType, int property, const char16_t* value)
 {
     Entity* e = FindEntity(entityId);
     if (!e || !value) return;
@@ -1738,7 +1931,7 @@ static void Native_ComponentSetString(uint64_t entityId, int componentType, int 
     }
 }
 
-static void Native_AnimationSetBool(uint64_t entityId, const wchar_t* parameter, bool value)
+static void Native_AnimationSetBool(uint64_t entityId, const char16_t* parameter, bool value)
 {
     Entity* entity = FindEntity(entityId);
     if (!entity || !parameter) return;
@@ -1832,18 +2025,18 @@ static void Native_ComponentScriptSetEnabled(uint64_t entityId, bool enabled)
     e->GetScriptComponent().Enabled = enabled;
 }
 
-static const wchar_t* Native_ComponentScriptGetTypeName(uint64_t entityId)
+static const char16_t* Native_ComponentScriptGetTypeName(uint64_t entityId)
 {
     Entity* e = FindEntity(entityId);
-    if (!e) return L"";
+    if (!e) return u"";
     s_WStrRet = Utf8ToWide(e->GetScriptComponent().ScriptAssemblyQualifiedTypeName);
     return s_WStrRet.c_str();
 }
 
-static const wchar_t* Native_ComponentScriptGetFieldsJson(uint64_t entityId)
+static const char16_t* Native_ComponentScriptGetFieldsJson(uint64_t entityId)
 {
     Entity* e = FindEntity(entityId);
-    if (!e) return L"{}";
+    if (!e) return u"{}";
     std::string json = "{";
     bool first = true;
     for (auto& [k, v] : e->GetScriptComponent().SerializedFields)
@@ -1857,30 +2050,30 @@ static const wchar_t* Native_ComponentScriptGetFieldsJson(uint64_t entityId)
     return s_WStrRet.c_str();
 }
 
-static void Native_ComponentScriptSetFieldsJson(uint64_t entityId, const wchar_t* jsonW)
+static void Native_ComponentScriptSetFieldsJson(uint64_t entityId, const char16_t* jsonW)
 {
 }
 
-static bool Native_ScriptDebugShouldBreak(uint64_t entityId, const wchar_t* typeName,
-                                          const wchar_t* methodName)
+static bool Native_ScriptDebugShouldBreak(uint64_t entityId, const char16_t* typeName,
+                                          const char16_t* methodName)
 {
     return MaraeScripting::ScriptDebugger::Instance().ShouldBreak(
         entityId, WideToUtf8(typeName), WideToUtf8(methodName));
 }
 
-static void Native_ScriptDebugReportException(uint64_t entityId, const wchar_t* typeName,
-                                              const wchar_t* methodName, const wchar_t* message,
-                                              const wchar_t* stackTrace,
-                                              const wchar_t* variablesJson)
+static void Native_ScriptDebugReportException(uint64_t entityId, const char16_t* typeName,
+                                              const char16_t* methodName, const char16_t* message,
+                                              const char16_t* stackTrace,
+                                              const char16_t* variablesJson)
 {
     MaraeScripting::ScriptDebugger::Instance().ReportException(
         entityId, WideToUtf8(typeName), WideToUtf8(methodName), WideToUtf8(message),
         WideToUtf8(stackTrace), WideToUtf8(variablesJson));
 }
 
-static void Native_ScriptDebugReportBreakpoint(uint64_t entityId, const wchar_t* typeName,
-                                               const wchar_t* methodName,
-                                               const wchar_t* variablesJson)
+static void Native_ScriptDebugReportBreakpoint(uint64_t entityId, const char16_t* typeName,
+                                               const char16_t* methodName,
+                                               const char16_t* variablesJson)
 {
     MaraeScripting::ScriptDebugger::Instance().ReportBreakpoint(
         entityId, WideToUtf8(typeName), WideToUtf8(methodName), WideToUtf8(variablesJson));
@@ -1934,6 +2127,7 @@ void ScriptingRuntime::PopulateNativeAPI()
     api.EntityDestroyHierarchy = Native_EntityDestroyHierarchy;
     api.EntityInstantiate = Native_EntityInstantiate;
     api.EntityHasUI = Native_EntityHasUI;
+    api.UICreate = Native_UICreate;
     api.UIGetType = Native_UIGetType;
     api.UIGetEnabled = Native_UIGetEnabled;
     api.UISetEnabled = Native_UISetEnabled;
@@ -2027,6 +2221,7 @@ void ScriptingRuntime::PopulateNativeAPI()
     api.ScriptDebugShouldBreak = Native_ScriptDebugShouldBreak;
     api.ScriptDebugReportException = Native_ScriptDebugReportException;
     api.ScriptDebugReportBreakpoint = Native_ScriptDebugReportBreakpoint;
+    api.PhysicsRaycast = Native_PhysicsRaycast;
 }
 
 #ifdef _WIN32
@@ -2064,17 +2259,19 @@ typedef int32_t(CORECLR_DELEGATE_CALLTYPE* load_assembly_and_get_function_pointe
     const wchar_t* delegate_type_name,
     void* reserved,
     void** function_pointer);
+#else
+#define UNMANAGEDCALLERSONLY_METHOD (reinterpret_cast<const char*>(-1))
 
-// Valores oficiais do hostfxr.h do dotnet/runtime:
-// hdt_com_activation = 0
-// hdt_load_in_memory_assembly = 1
-// hdt_winrt_activation = 2
-// hdt_com_register = 3
-// hdt_com_unregister = 4
-// hdt_load_assembly_and_get_function_pointer = 5  <-- CORRETO
-// hdt_get_function_pointer = 6
-// hdt_load_assembly = 7
-// hdt_load_assembly_bytes = 8
+using hostfxr_initialize_for_runtime_config_fn = int32_t(*) (
+    const char* runtime_config_path, const void* parameters, void** hostfxr_handle);
+using hostfxr_get_runtime_delegate_fn = int32_t(*) (
+    void* hostfxr_handle, int32_t type, void** delegate);
+using hostfxr_close_fn = int32_t(*)(void* hostfxr_handle);
+using load_assembly_and_get_function_pointer_fn = int32_t(*) (
+    const char* assembly_path, const char* type_name, const char* method_name,
+    const char* delegate_type_name, void* reserved, void** function_pointer);
+#endif
+
 enum hostfxr_delegate_type
 {
     hdt_com_activation = 0,
@@ -2090,17 +2287,114 @@ enum hostfxr_delegate_type
 
 static std::filesystem::path GetExeDirectory()
 {
+#ifdef _WIN32
     wchar_t buffer[MAX_PATH] = { 0 };
     GetModuleFileNameW(NULL, buffer, MAX_PATH);
     return std::filesystem::path(buffer).parent_path();
+#else
+    std::error_code error;
+    return std::filesystem::canonical("/proc/self/exe", error).parent_path();
+#endif
 }
+
+#ifdef _WIN32
+static void AddDotNetRootFromEnvironment(std::vector<std::filesystem::path>& roots,
+    const wchar_t* variable)
+{
+    const DWORD required = GetEnvironmentVariableW(variable, nullptr, 0);
+    if (required == 0)
+        return;
+
+    std::wstring value(static_cast<size_t>(required), L'\0');
+    const DWORD written = GetEnvironmentVariableW(variable, value.data(), required);
+    if (written == 0 || written >= required)
+        return;
+    value.resize(written);
+
+    std::filesystem::path root(value);
+    if (_wcsicmp(variable, L"ProgramW6432") == 0
+        || _wcsicmp(variable, L"ProgramFiles") == 0)
+        root /= L"dotnet";
+    std::error_code error;
+    if (!std::filesystem::is_directory(root / L"host" / L"fxr", error) || error)
+        return;
+
+    if (std::find(roots.begin(), roots.end(), root) == roots.end())
+        roots.push_back(std::move(root));
+}
+
+static std::tuple<unsigned long, unsigned long, unsigned long> ParseFxrVersion(
+    const std::filesystem::path& directory)
+{
+    const std::wstring name = directory.filename().wstring();
+    unsigned long major = 0, minor = 0, patch = 0;
+    if (swscanf_s(name.c_str(), L"%lu.%lu.%lu", &major, &minor, &patch) != 3)
+        return { 0, 0, 0 };
+    return { major, minor, patch };
+}
+
+static HMODULE LoadInstalledHostFxr(const std::filesystem::path& exeDir)
+{
+    std::vector<std::filesystem::path> roots;
+    AddDotNetRootFromEnvironment(roots, L"DOTNET_ROOT_X64");
+    AddDotNetRootFromEnvironment(roots, L"ProgramW6432");
+    AddDotNetRootFromEnvironment(roots, L"ProgramFiles");
+    AddDotNetRootFromEnvironment(roots, L"DOTNET_ROOT");
+
+    std::vector<std::filesystem::path> candidates;
+    const auto addCandidate = [&candidates](const std::filesystem::path& path)
+    {
+        std::error_code error;
+        if (std::filesystem::is_regular_file(path, error) && !error)
+            candidates.push_back(path);
+    };
+
+    // Permit a deliberately app-local hostfxr, while avoiding LoadLibrary's
+    // PATH search, which can pick up an unrelated runtime bundled by another app.
+    addCandidate(exeDir / L"hostfxr.dll");
+    for (const auto& root : roots)
+    {
+        const auto fxrRoot = root / L"host" / L"fxr";
+        std::error_code error;
+        for (std::filesystem::directory_iterator it(fxrRoot, error), end;
+            !error && it != end; it.increment(error))
+        {
+            if (it->is_directory(error) && !error)
+                addCandidate(it->path() / L"hostfxr.dll");
+        }
+    }
+
+    std::sort(candidates.begin(), candidates.end(),
+        [](const std::filesystem::path& a, const std::filesystem::path& b)
+        {
+            const auto versionA = ParseFxrVersion(a.parent_path());
+            const auto versionB = ParseFxrVersion(b.parent_path());
+            const bool net8A = std::get<0>(versionA) == 8;
+            const bool net8B = std::get<0>(versionB) == 8;
+            if (net8A != net8B)
+                return net8A;
+            return versionA > versionB;
+        });
+
+    for (const auto& candidate : candidates)
+    {
+        HMODULE module = LoadLibraryW(candidate.c_str());
+        if (module)
+        {
+            std::wcerr << L"[Scripting] Selected hostfxr: "
+                << candidate.wstring() << std::endl;
+            return module;
+        }
+    }
+    return nullptr;
+}
+#endif
 
 static std::filesystem::path GetProjectScriptsDirectory(const std::string& projectRoot)
 {
     const std::filesystem::path root(projectRoot);
-    // Passa a raiz para o compilador gerenciado, que prioriza Assets/** e só
-    // usa Scripts/** na raiz como fallback para projetos legados. Compilar as
-    // duas árvores juntas causa definições duplicadas de classes de script.
+    // Pass the project root; the managed compiler prioritizes Assets/** and
+    // falls back to legacy root Scripts/** to avoid compiling both trees.
     if (std::filesystem::is_directory(root / "Assets") ||
         std::filesystem::is_directory(root / "Scripts"))
         return root;
@@ -2112,53 +2406,26 @@ static std::filesystem::path GetProjectScriptOutputDirectory(const std::string& 
     return std::filesystem::path(projectRoot) / "Library" / "ScriptRuntime";
 }
 
+static std::u16string PathToScriptString(const std::filesystem::path& path)
+{
+#ifdef _WIN32
+    const std::wstring wide = path.wstring();
+    return std::u16string(reinterpret_cast<const char16_t*>(wide.data()), wide.size());
+#else
+    return Utf8ToWide(path.string());
 #endif
+}
 
 bool ScriptingRuntime::InitializeHostFxr(const std::string& projectRoot)
 {
 #ifdef _WIN32
     const std::filesystem::path exeDir = GetExeDirectory();
-
-    const std::vector<std::filesystem::path> nethostCandidates = {
-        exeDir / "nethost.dll",
-        exeDir.parent_path() / "nethost.dll",
-        std::filesystem::path(projectRoot) / "nethost.dll"
-    };
-
-    for (const auto& candidate : nethostCandidates)
-    {
-        std::error_code error;
-        if (!std::filesystem::is_regular_file(candidate, error) || error)
-            continue;
-        const std::filesystem::path path = std::filesystem::canonical(candidate, error);
-        if (error) continue;
-        m_NetHostModule = (void*)LoadLibraryW(path.c_str());
-        if (m_NetHostModule) break;
-    }
-
-    HMODULE hostfxr_lib = nullptr;
-    if (m_NetHostModule)
-    {
-        auto get_hostfxr_path = (get_hostfxr_path_fn)GetProcAddress(
-            (HMODULE)m_NetHostModule, "get_hostfxr_path");
-        if (get_hostfxr_path)
-        {
-            wchar_t hostfxr_path[MAX_PATH] = { 0 };
-            size_t buffer_size = sizeof(hostfxr_path) / sizeof(wchar_t);
-            int rc = get_hostfxr_path(hostfxr_path, &buffer_size, nullptr);
-            if (rc == 0)
-            {
-                hostfxr_lib = LoadLibraryW(hostfxr_path);
-            }
-        }
-    }
-
-    if (!hostfxr_lib)
-        hostfxr_lib = LoadLibraryW(L"hostfxr.dll");
+    HMODULE hostfxr_lib = LoadInstalledHostFxr(exeDir);
 
     if (!hostfxr_lib)
     {
-        std::cerr << "[Scripting] Nao foi possivel carregar hostfxr.dll" << std::endl;
+        std::cerr << "[Scripting] x64 hostfxr was not found. Install the .NET 8 Desktop Runtime x64 "
+            "or set DOTNET_ROOT_X64 to the x64 .NET installation directory." << std::endl;
         return false;
     }
 
@@ -2169,7 +2436,7 @@ bool ScriptingRuntime::InitializeHostFxr(const std::string& projectRoot)
 
     if (!init_for_cfg_fn || !get_delegate_fn)
     {
-        std::cerr << "[Scripting] Procs hostfxr nao encontrados na DLL" << std::endl;
+        std::cerr << "[Scripting] Procs hostfxr não encontrados na DLL" << std::endl;
         return false;
     }
 
@@ -2198,7 +2465,7 @@ bool ScriptingRuntime::InitializeHostFxr(const std::string& projectRoot)
 
     if (runtimeConfig.empty())
     {
-        std::cerr << "[Scripting] runtimeconfig.json nao encontrado!" << std::endl;
+        std::cerr << "[Scripting] runtimeconfig.json não encontrado!" << std::endl;
         return false;
     }
 
@@ -2242,7 +2509,7 @@ bool ScriptingRuntime::InitializeHostFxr(const std::string& projectRoot)
 
     if (assemblyPath.empty())
     {
-        std::cerr << "[Scripting] Assembly nao encontrado: MaraeEngine.Scripting.dll" << std::endl;
+        std::cerr << "[Scripting] Assembly não encontrado: MaraeEngine.Scripting.dll" << std::endl;
         return false;
     }
 
@@ -2265,16 +2532,191 @@ bool ScriptingRuntime::InitializeHostFxr(const std::string& projectRoot)
 
     if (rc != 0 || !initPtr)
     {
-        std::cerr << "[Scripting] Nao foi possivel obter InitializeBootstrap (rc=" << rc << ")" << std::endl;
+        std::cerr << "[Scripting] Não foi possível obter InitializeBootstrap (rc=" << rc << ")" << std::endl;
         return false;
     }
 
+    m_HostFxrModule = hostfxr_lib;
     m_InitializeBootstrap = reinterpret_cast<InitializeBootstrapFn>(initPtr);
     m_HostFxrLoaded = true;
     std::cout << "[Scripting] HostFxr (.NET 8) inicializado com sucesso!" << std::endl;
     return true;
 #else
-    return false;
+    namespace fs = std::filesystem;
+    const fs::path exeDir = GetExeDirectory();
+    std::vector<fs::path> dotnetRoots;
+    if (const char* root = std::getenv("DOTNET_ROOT"); root && *root)
+        dotnetRoots.emplace_back(root);
+    if (const char* home = std::getenv("HOME"); home && *home)
+        dotnetRoots.emplace_back(fs::path(home) / ".dotnet");
+    dotnetRoots.emplace_back("/usr/share/dotnet");
+    dotnetRoots.emplace_back("/usr/lib/dotnet");
+    dotnetRoots.emplace_back("/usr/local/share/dotnet");
+
+    std::vector<fs::path> hostfxrCandidates = {
+        exeDir / "libhostfxr.so",
+        exeDir / "hostfxr" / "libhostfxr.so"
+    };
+    for (const fs::path& root : dotnetRoots)
+    {
+        const fs::path fxrRoot = root / "host" / "fxr";
+        std::error_code error;
+        if (!fs::is_directory(fxrRoot, error) || error)
+            continue;
+        for (fs::directory_iterator it(fxrRoot, error), end; !error && it != end; it.increment(error))
+        {
+            const fs::path library = it->path() / "libhostfxr.so";
+            if (fs::is_regular_file(library, error) && !error)
+                hostfxrCandidates.push_back(library);
+            error.clear();
+        }
+    }
+
+    const auto parseVersion = [](const fs::path& path)
+    {
+        std::array<unsigned long, 3> version{};
+        const std::string text = path.parent_path().filename().string();
+        size_t begin = 0;
+        for (size_t i = 0; i < version.size() && begin < text.size(); ++i)
+        {
+            const size_t end = text.find('.', begin);
+            const std::string part = text.substr(begin, end == std::string::npos ? end : end - begin);
+            try { version[i] = std::stoul(part); } catch (...) { version[i] = 0; }
+            if (end == std::string::npos) break;
+            begin = end + 1;
+        }
+        return version;
+    };
+    std::sort(hostfxrCandidates.begin(), hostfxrCandidates.end(),
+        [&](const fs::path& left, const fs::path& right) { return parseVersion(left) > parseVersion(right); });
+
+    void* hostfxrLib = nullptr;
+    for (const fs::path& candidate : hostfxrCandidates)
+    {
+        std::error_code error;
+        const fs::path absolute = fs::canonical(candidate, error);
+        if (error) continue;
+        hostfxrLib = dlopen(absolute.c_str(), RTLD_NOW | RTLD_LOCAL);
+        if (hostfxrLib)
+            break;
+    }
+    if (!hostfxrLib)
+        hostfxrLib = dlopen("libhostfxr.so", RTLD_NOW | RTLD_LOCAL);
+    if (!hostfxrLib)
+    {
+        const char* error = dlerror();
+        std::cerr << "[Scripting] Could not load .NET hostfxr on Linux. Install the .NET 8 runtime or set DOTNET_ROOT."
+                  << (error ? std::string(" Details: ") + error : std::string()) << std::endl;
+        return false;
+    }
+
+    const auto initForConfig = reinterpret_cast<hostfxr_initialize_for_runtime_config_fn>(
+        dlsym(hostfxrLib, "hostfxr_initialize_for_runtime_config"));
+    const auto getRuntimeDelegate = reinterpret_cast<hostfxr_get_runtime_delegate_fn>(
+        dlsym(hostfxrLib, "hostfxr_get_runtime_delegate"));
+    if (!initForConfig || !getRuntimeDelegate)
+    {
+        std::cerr << "[Scripting] Required hostfxr exports are missing from the Linux runtime." << std::endl;
+        dlclose(hostfxrLib);
+        return false;
+    }
+
+    std::vector<fs::path> runtimeRoots = {
+        fs::path(projectRoot) / "ScriptRuntime",
+        fs::path(projectRoot) / ".." / "ScriptRuntime",
+        exeDir / "ScriptRuntime",
+        exeDir.parent_path() / "ScriptRuntime",
+        exeDir / ".." / ".." / "ScriptRuntime",
+        fs::current_path() / "ScriptRuntime",
+        fs::current_path() / ".." / "ScriptRuntime"
+    };
+    fs::path runtimeConfig;
+    for (const fs::path& root : runtimeRoots)
+    {
+        const fs::path config = root / "MaraeEngine.Scripting.runtimeconfig.json";
+        std::error_code error;
+        if (fs::is_regular_file(config, error) && !error)
+        {
+            runtimeConfig = fs::canonical(config, error);
+            if (!error) break;
+            runtimeConfig.clear();
+        }
+    }
+    if (runtimeConfig.empty())
+    {
+        std::cerr << "[Scripting] MaraeEngine.Scripting.runtimeconfig.json was not found. "
+                     "Build the managed runtime or place ScriptRuntime next to the editor." << std::endl;
+        dlclose(hostfxrLib);
+        return false;
+    }
+
+    void* hostContext = nullptr;
+    int32_t rc = initForConfig(runtimeConfig.c_str(), nullptr, &hostContext);
+    if (rc != 0 || !hostContext)
+    {
+        std::cerr << "[Scripting] hostfxr_initialize_for_runtime_config failed (rc=" << rc << ")." << std::endl;
+        if (hostContext)
+        {
+            if (auto closeHost = reinterpret_cast<hostfxr_close_fn>(dlsym(hostfxrLib, "hostfxr_close")))
+                closeHost(hostContext);
+        }
+        dlclose(hostfxrLib);
+        return false;
+    }
+
+    load_assembly_and_get_function_pointer_fn loadAssembly = nullptr;
+    rc = getRuntimeDelegate(hostContext, hdt_load_assembly_and_get_function_pointer,
+        reinterpret_cast<void**>(&loadAssembly));
+    if (rc != 0 || !loadAssembly)
+    {
+        std::cerr << "[Scripting] hostfxr_get_runtime_delegate failed (rc=" << rc << ")." << std::endl;
+        if (auto closeHost = reinterpret_cast<hostfxr_close_fn>(dlsym(hostfxrLib, "hostfxr_close")))
+            closeHost(hostContext);
+        dlclose(hostfxrLib);
+        return false;
+    }
+
+    fs::path assemblyPath;
+    for (const fs::path& root : runtimeRoots)
+    {
+        const fs::path assembly = root / "MaraeEngine.Scripting.dll";
+        std::error_code error;
+        if (fs::is_regular_file(assembly, error) && !error)
+        {
+            assemblyPath = fs::canonical(assembly, error);
+            if (!error) break;
+            assemblyPath.clear();
+        }
+    }
+    if (assemblyPath.empty())
+    {
+        std::cerr << "[Scripting] MaraeEngine.Scripting.dll was not found beside its runtime configuration." << std::endl;
+        if (auto closeHost = reinterpret_cast<hostfxr_close_fn>(dlsym(hostfxrLib, "hostfxr_close")))
+            closeHost(hostContext);
+        dlclose(hostfxrLib);
+        return false;
+    }
+
+    constexpr char bootstrapType[] = "MaraeEngine.Internal.Bootstrap, MaraeEngine.Scripting";
+    constexpr char bootstrapMethod[] = "InitializeBootstrap";
+    void* initPtr = nullptr;
+    rc = loadAssembly(assemblyPath.c_str(), bootstrapType, bootstrapMethod,
+        UNMANAGEDCALLERSONLY_METHOD, nullptr, &initPtr);
+    if (rc != 0 || !initPtr)
+    {
+        std::cerr << "[Scripting] Could not resolve the managed bootstrap method (rc=" << rc << ")." << std::endl;
+        if (auto closeHost = reinterpret_cast<hostfxr_close_fn>(dlsym(hostfxrLib, "hostfxr_close")))
+            closeHost(hostContext);
+        dlclose(hostfxrLib);
+        return false;
+    }
+
+    m_HostFxrModule = hostfxrLib;
+    m_HostFxrContext = hostContext;
+    m_InitializeBootstrap = reinterpret_cast<InitializeBootstrapFn>(initPtr);
+    m_HostFxrLoaded = true;
+    std::cout << "[Scripting] HostFxr (.NET 8) initialized successfully on Linux." << std::endl;
+    return true;
 #endif
 }
 
@@ -2302,12 +2744,12 @@ bool ScriptingRuntime::LoadManagedAssembly(const std::string& projectRoot)
             std::filesystem::create_directories(outputDir, error);
             if (error)
             {
-                std::cerr << "[Scripting] Não foi possível criar a pasta de saída dos scripts: "
+                std::cerr << "[Scripting] Não foi possível criar a pasta de sa?da dos scripts: "
                           << error.message() << std::endl;
                 return true;
             }
-            std::wstring sW = scriptsDir.wstring();
-            std::wstring oW = outputDir.wstring();
+            const std::u16string sW = PathToScriptString(scriptsDir);
+            const std::u16string oW = PathToScriptString(outputDir);
             int compRes = m_ManagedAPI.ReloadScripts(sW.c_str(), oW.c_str());
             std::cout << "[Scripting] Compilacao de scripts de usuario: " << (compRes == 0 ? "OK" : "Status " + std::to_string(compRes)) << std::endl;
         }
@@ -2347,16 +2789,35 @@ void ScriptingRuntime::Shutdown()
     MaraeScripting::ScriptDebugger::Instance().ClearSession();
     DestroyAllScriptInstances();
 #ifdef _WIN32
-    auto close_fn = (hostfxr_close_fn)GetProcAddress((HMODULE)m_NetHostModule, "hostfxr_close");
+    auto close_fn = m_HostFxrModule
+        ? (hostfxr_close_fn)GetProcAddress((HMODULE)m_HostFxrModule, "hostfxr_close")
+        : nullptr;
+#else
+    auto close_fn = m_HostFxrModule
+        ? reinterpret_cast<hostfxr_close_fn>(dlsym(m_HostFxrModule, "hostfxr_close"))
+        : nullptr;
+#endif
     if (close_fn && m_HostFxrContext)
     {
         close_fn(m_HostFxrContext);
         m_HostFxrContext = nullptr;
     }
+#ifdef _WIN32
+    if (m_HostFxrModule)
+    {
+        FreeLibrary((HMODULE)m_HostFxrModule);
+        m_HostFxrModule = nullptr;
+    }
     if (m_NetHostModule)
     {
         FreeLibrary((HMODULE)m_NetHostModule);
         m_NetHostModule = nullptr;
+    }
+#else
+    if (m_HostFxrModule)
+    {
+        dlclose(m_HostFxrModule);
+        m_HostFxrModule = nullptr;
     }
 #endif
     m_CurrentScene = nullptr;
@@ -2374,7 +2835,7 @@ void ScriptingRuntime::OnEnterPlay(Scene* scene)
     if (scene && !m_NavigationSystem.Bake(*scene))
         std::cout << "[Navigation] " << m_NavigationSystem.GetLastError() << "\n";
     CreateScriptInstancesForScene();
-    // OnEnable antes de OnStart para todas as instÃ¢ncias recÃ©m-criadas
+    // OnEnable antes de OnStart para todas as inst?ncias rec?m-criadas
     for (auto& [entityId, instanceHandle] : m_EntityToInstance)
     {
         if (instanceHandle && m_ManagedAPI.CallOnEnable)
@@ -2400,7 +2861,7 @@ std::string ScriptingRuntime::FindNavigationPath(float sx, float sy, float sz, f
 
 void ScriptingRuntime::OnExitPlay()
 {
-    // OnDisable + OnDestroy para todas as instÃ¢ncias ativas
+    // OnDisable + OnDestroy para todas as inst?ncias ativas
     for (auto& [entityId, instanceHandle] : m_EntityToInstance)
     {
         if (!instanceHandle) continue;
@@ -2417,10 +2878,18 @@ void ScriptingRuntime::OnExitPlay()
 
 void ScriptingRuntime::BeginFrame(float dt)
 {
+    m_PhysicsRaycastsThisFrame.clear();
     RefreshInputState();
     g_DeltaTime = dt;
     g_TotalTime += dt;
     PerformanceMonitor::BeginScriptProfileFrame();
+}
+
+void ScriptingRuntime::RecordPhysicsRaycast(const PhysicsRayDebugInfo& ray)
+{
+    constexpr size_t maxRaysPerFrame = 64;
+    if (m_PhysicsRaycastsThisFrame.size() < maxRaysPerFrame)
+        m_PhysicsRaycastsThisFrame.push_back(ray);
 }
 
 void ScriptingRuntime::OnFixedUpdate(float fixedDt)
@@ -2483,7 +2952,7 @@ void ScriptingRuntime::OnUpdate(float dt)
         return;
     if (!m_CurrentScene) return;
 
-    // Cria instÃ¢ncias para entidades adicionadas durante o Play
+    // Cria inst?ncias para entidades adicionadas durante o Play
     CallOnStartForNewInstances();
 
     auto& entityIds = m_UpdateEntityIDsScratch;
@@ -2505,9 +2974,10 @@ void ScriptingRuntime::OnUpdate(float dt)
         ScriptComponent& sc = entity->GetScriptComponent();
         bool enabledNow = sc.Enabled && entity->Active;
 
-        // Detecta mudanÃ§a de estado Enabled â€” chama OnEnable/OnDisable
-        auto prevIt = m_EnabledLastFrame.find(entityId);
-        bool enabledPrev = (prevIt == m_EnabledLastFrame.end()) ? true : prevIt->second;
+        // Detecta mudança de estado Enabled — chama OnEnable/OnDisable.
+        // Uma unica consulta ao mapa por entidade/frame (o padrão e "ativo").
+        auto [prevIt, inserted] = m_EnabledLastFrame.try_emplace(entityId, true);
+        const bool enabledPrev = inserted ? true : prevIt->second;
 
         if (enabledNow != enabledPrev)
         {
@@ -2516,7 +2986,7 @@ void ScriptingRuntime::OnUpdate(float dt)
             else if (!enabledNow && m_ManagedAPI.CallOnDisable)
                 m_ManagedAPI.CallOnDisable(instanceHandle);
         }
-        m_EnabledLastFrame[entityId] = enabledNow;
+        prevIt->second = enabledNow;
 
         if (!enabledNow) continue;
 
@@ -2536,7 +3006,7 @@ void ScriptingRuntime::OnUpdate(float dt)
             if (managedResult < 0)
             {
                 std::cerr << "[Scripting] OnUpdate falhou para a entidade "
-                          << entityId << "; script ignorado após exceção gerenciada.\n";
+                          << entityId << "; script ignorado ap?s exce??o gerenciada.\n";
             }
         }
     }
@@ -2557,8 +3027,8 @@ void ScriptingRuntime::ReloadAll()
         std::filesystem::create_directories(outputDir, error);
         if (error || scriptsDir.empty())
             return;
-        std::wstring sW = scriptsDir.wstring();
-        std::wstring oW = outputDir.wstring();
+        const std::u16string sW = PathToScriptString(scriptsDir);
+        const std::u16string oW = PathToScriptString(outputDir);
         m_ManagedAPI.ReloadScripts(sW.c_str(), oW.c_str());
     }
     CreateScriptInstancesForScene();
@@ -2568,9 +3038,9 @@ void ScriptingRuntime::ReloadAll()
 std::string ScriptingRuntime::CompileProjectScripts()
 {
     if (!m_HostFxrLoaded || !m_ManagedAPI.CompileScriptsFolder)
-        return "ERRO: runtime C# (.NET) indisponível. Confira a instalação do runtime da Marae.";
+        return "ERRO: runtime C# (.NET) indispon?vel. Confira a instala??o do runtime da Marae.";
     if (m_CurrentScene != nullptr)
-        return "ERRO: pare o Play antes de compilar scripts; isso evita trocar assemblies enquanto há instâncias em execução.";
+        return "ERRO: pare o Play antes de compilar scripts; isso evita trocar assemblies enquanto h? inst?ncias em execução.";
 
     const std::filesystem::path scriptsDir = GetProjectScriptsDirectory(m_ProjectRoot);
     const std::filesystem::path outputDir = GetProjectScriptOutputDirectory(m_ProjectRoot);
@@ -2580,30 +3050,30 @@ std::string ScriptingRuntime::CompileProjectScripts()
     std::error_code error;
     std::filesystem::create_directories(outputDir, error);
     if (error)
-        return "ERRO: não foi possível preparar a pasta de compilação: " + error.message();
+        return "ERRO: não foi possível preparar a pasta de compila??o: " + error.message();
 
     void* diagnostics = nullptr;
     int errorCount = 0;
-    const std::wstring scriptsWide = scriptsDir.wstring();
-    const std::wstring outputWide = outputDir.wstring();
+    const std::u16string scriptsWide = PathToScriptString(scriptsDir);
+    const std::u16string outputWide = PathToScriptString(outputDir);
     const int result = m_ManagedAPI.CompileScriptsFolder(
         scriptsWide.c_str(), outputWide.c_str(), &diagnostics, &errorCount);
 
     std::string output;
     if (diagnostics)
     {
-        output = WideToUtf8(static_cast<const wchar_t*>(diagnostics));
+        output = WideToUtf8(static_cast<const char16_t*>(diagnostics));
         if (m_ManagedAPI.FreeManagedBuffer)
             m_ManagedAPI.FreeManagedBuffer(diagnostics);
     }
     if (result == 0 && output.empty())
-        return "OK: compilação concluída sem erros ou avisos.";
+        return "OK: compila??o conclu?da sem erros ou avisos.";
     if (result == 0)
         return "OK: " + output;
     if (output.empty())
         output = "O compilador retornou status " + std::to_string(result) +
             " e " + std::to_string(errorCount) + " erro(s), sem detalhes.";
-    return "ERROS DE COMPILAÇÃO:\n" + output;
+    return "ERROS DE COMPILA??O:\n" + output;
 }
 
 int ScriptingRuntime::RunWASDInputRegressionTests(Scene& scene, const std::string& entityName)
@@ -2628,7 +3098,7 @@ int ScriptingRuntime::RunWASDInputRegressionTests(Scene& scene, const std::strin
     OnEnterPlay(&scene);
     if (m_EntityToInstance.find(car->GetID()) == m_EntityToInstance.end())
     {
-        std::cerr << "[WASD-Test] Script não criou instância gerenciada.\n";
+        std::cerr << "[WASD-Test] Script não criou inst?ncia gerenciada.\n";
         OnExitPlay();
         return 1;
     }
@@ -2714,7 +3184,7 @@ int ScriptingRuntime::RunCameraFlyRegressionTests(Scene& scene)
         Entity* testCamera = scene.FindEntityByID(cameraId);
         if (!testCamera)
         {
-            std::cerr << "[CameraFly-Test] A câmera de teste foi destruída.\n";
+            std::cerr << "[CameraFly-Test] A c?mera de teste foi destru?da.\n";
             ++failures;
             return;
         }
@@ -2729,7 +3199,7 @@ int ScriptingRuntime::RunCameraFlyRegressionTests(Scene& scene)
         testCamera = scene.FindEntityByID(cameraId);
         if (!testCamera)
         {
-            std::cerr << "[CameraFly-Test] A câmera de teste sumiu após OnUpdate.\n";
+            std::cerr << "[CameraFly-Test] A c?mera de teste sumiu ap?s OnUpdate.\n";
             ++failures;
             return;
         }
@@ -2756,7 +3226,7 @@ int ScriptingRuntime::RunCameraFlyRegressionTests(Scene& scene)
     Entity* testCamera = scene.FindEntityByID(cameraId);
     if (!testCamera)
     {
-        std::cerr << "[CameraFly-Test] A câmera de teste sumiu após OnUpdate.\n";
+        std::cerr << "[CameraFly-Test] A c?mera de teste sumiu ap?s OnUpdate.\n";
         OnExitPlay();
         return 1;
     }
@@ -2772,7 +3242,7 @@ int ScriptingRuntime::RunCameraFlyRegressionTests(Scene& scene)
     testCamera = scene.FindEntityByID(cameraId);
     if (!testCamera)
     {
-        std::cerr << "[CameraFly-Test] A câmera de teste sumiu após OnUpdate.\n";
+        std::cerr << "[CameraFly-Test] A c?mera de teste sumiu ap?s OnUpdate.\n";
         OnExitPlay();
         return 1;
     }
@@ -2789,13 +3259,13 @@ int ScriptingRuntime::RunCameraFlyRegressionTests(Scene& scene)
     testCamera = scene.FindEntityByID(cameraId);
     if (!testCamera)
     {
-        std::cerr << "[CameraFly-Test] A câmera de teste sumiu após OnUpdate.\n";
+        std::cerr << "[CameraFly-Test] A c?mera de teste sumiu ap?s OnUpdate.\n";
         OnExitPlay();
         return 1;
     }
     const Vector3 diagonalMove = testCamera->GetTransform().Position;
     const bool relativeMovePassed = diagonalMove.X > 0.1f && diagonalMove.Z < -0.1f;
-    std::cout << "[CameraFly-Test] W segue a direção atual da câmera: "
+    std::cout << "[CameraFly-Test] W segue a dire??o atual da c?mera: "
               << (relativeMovePassed ? "PASS" : "FAIL") << " ("
               << diagonalMove.X << ", " << diagonalMove.Y << ", " << diagonalMove.Z << ")\n";
     if (!relativeMovePassed) ++failures;
@@ -2809,6 +3279,54 @@ int ScriptingRuntime::RunCameraFlyRegressionTests(Scene& scene)
     return failures == 0 ? 0 : 1;
 }
 
+int ScriptingRuntime::RunRaycastApiRegressionTests(const std::string& projectRoot)
+{
+    if (!Initialize(projectRoot))
+    {
+        std::cerr << "[RaycastAPI-Test] Managed runtime failed to initialize.\n";
+        return 1;
+    }
+
+    Scene scene;
+    Entity& target = scene.CreateEntity();
+    target.SetName("Raycast Target");
+    target.GetTransform().Position = Vector3(5.0f, 0.0f, 0.0f);
+    target.PhysicsEnabled = true;
+    target.ColliderEnabled = true;
+    target.IsStatic = true;
+    target.PhysicsLayer = 4;
+    const uint64_t targetId = target.GetID();
+
+    Entity& scriptEntity = scene.CreateEntity();
+    scriptEntity.SetName("Raycast API Probe");
+    ScriptComponent& script = scriptEntity.GetScriptComponent();
+    script.Enabled = true;
+    script.ScriptPath = "Assets/Scripts/ScriptApiRaycast.cs";
+    const uint64_t scriptEntityId = scriptEntity.GetID();
+
+    OnEnterPlay(&scene);
+    const Entity* scriptResult = scene.FindEntityByID(scriptEntityId);
+    const bool managedBridgePassed = scriptResult && scriptResult->Tag == "raycast-ok";
+    const bool visualizationPassed = m_PhysicsRaycastsThisFrame.size() == 64 && std::any_of(
+        m_PhysicsRaycastsThisFrame.begin(), m_PhysicsRaycastsThisFrame.end(),
+        [targetId](const PhysicsRayDebugInfo& ray)
+        {
+            return ray.Hit && ray.EntityID == targetId &&
+                   std::abs(ray.EndX - 4.5f) < 0.01f;
+        });
+
+    std::cout << "[RaycastAPI-Test] managed C# hit and miss fields: "
+              << (managedBridgePassed ? "PASS" : "FAIL")
+              << (scriptResult ? std::string(" (result=") + scriptResult->Tag + ")" : " (script entity missing)")
+              << '\n';
+    std::cout << "[RaycastAPI-Test] viewport debug cache capped at 64 and retains hit: "
+              << (visualizationPassed ? "PASS" : "FAIL") << '\n';
+
+    OnExitPlay();
+    Shutdown();
+    return managedBridgePassed && visualizationPassed ? 0 : 1;
+}
+
 int ScriptingRuntime::RunComponentApiRegressionTests(Scene& scene, bool world2D)
 {
     const char* mode = world2D ? "2D" : "3D";
@@ -2818,7 +3336,7 @@ int ScriptingRuntime::RunComponentApiRegressionTests(Scene& scene, bool world2D)
         return 1;
     }
 
-    // Isola este ensaio dos objetos padrão do editor; o processo de teste é
+    // Isola este ensaio dos objetos padr?o do editor; o processo de teste ?
     // descartável e nenhuma cena do usuário é salva ou modificada.
     scene.Clear();
     auto attachScript = [](Entity& entity, const char* name, const char* file)
@@ -2875,6 +3393,19 @@ int ScriptingRuntime::RunComponentApiRegressionTests(Scene& scene, bool world2D)
     eventPeer.SetName("ScriptAPI Event Peer");
     const uint64_t eventPeerId = eventPeer.GetID();
 
+    Entity& rayTarget = scene.CreateEntity();
+    rayTarget.SetName("Raycast Target");
+    rayTarget.GetTransform().Position = Vector3(5.0f, 0.0f, 0.0f);
+    rayTarget.PhysicsEnabled = true;
+    rayTarget.ColliderEnabled = true;
+    rayTarget.IsStatic = true;
+    rayTarget.PhysicsLayer = 4;
+    const uint64_t rayTargetId = rayTarget.GetID();
+
+    Entity& rayScript = scene.CreateEntity();
+    attachScript(rayScript, "ScriptAPI Raycast", "ScriptApiRaycast.cs");
+    const uint64_t rayScriptId = rayScript.GetID();
+
     int failures = 0;
     int passed = 0;
     auto check = [&](const char* name, bool condition)
@@ -2887,12 +3418,12 @@ int ScriptingRuntime::RunComponentApiRegressionTests(Scene& scene, bool world2D)
 
     OnEnterPlay(&scene);
     const uint64_t expectedScripts[] = {
-        visualId, physicsId, uiId, lightId, globalLightId, inputEventsId, audioId
+        visualId, physicsId, uiId, lightId, globalLightId, inputEventsId, audioId, rayScriptId
     };
     bool allScriptsCreated = true;
     for (uint64_t id : expectedScripts)
         allScriptsCreated = allScriptsCreated && m_EntityToInstance.contains(id);
-    check("7 scripts diferentes compilados e instanciados", allScriptsCreated);
+    check("8 scripts diferentes compilados e instanciados", allScriptsCreated);
     if (!allScriptsCreated)
     {
         OnExitPlay();
@@ -2906,6 +3437,7 @@ int ScriptingRuntime::RunComponentApiRegressionTests(Scene& scene, bool world2D)
     Entity* lightResult = scene.FindEntityByID(lightId);
     Entity* globalResult = scene.FindEntityByID(globalLightId);
     Entity* audioResult = scene.FindEntityByID(audioId);
+    Entity* rayTargetResult = scene.FindEntityByID(rayTargetId);
 #pragma push_macro("near")
 #undef near
     auto near = [](float a, float b, float eps = 0.001f)
@@ -2933,7 +3465,7 @@ int ScriptingRuntime::RunComponentApiRegressionTests(Scene& scene, bool world2D)
         near(physicsResult->Mass, 2.0f) && near(physicsResult->Restitution, 0.45f) &&
         near(physicsResult->Friction, 0.3f) && near(physicsResult->Velocity.X, 3.0f) &&
         near(physicsResult->Velocity.Y, 2.0f) && near(physicsResult->AngularVelocity.Z, 0.3f));
-    check("UI 2D: tipo, retângulo, texto, fonte e cores", uiResult && uiResult->HasUI() &&
+    check("UI 2D: tipo, ret?ngulo, texto, fonte e cores", uiResult && uiResult->HasUI() &&
         uiResult->GetUIComponent().Type == UIElementType::TextButton &&
         near(uiResult->GetUIComponent().PositionX, 24.0f) &&
         near(uiResult->GetUIComponent().PositionY, 48.0f) &&
@@ -2953,7 +3485,7 @@ int ScriptingRuntime::RunComponentApiRegressionTests(Scene& scene, bool world2D)
         near(lightResult->GetLightComponent().Range, 18.0f) &&
         near(lightResult->GetLightComponent().ShadowSoftness, 0.7f) &&
         near(lightResult->GetLightComponent().TemperatureKelvin, 4200.0f));
-    check("Câmera e AnimationComponent", lightResult && lightResult->HasCamera() &&
+    check("C?mera e AnimationComponent", lightResult && lightResult->HasCamera() &&
         lightResult->GetCameraComponent().Orthographic &&
         !lightResult->GetCameraComponent().PreviewEnabled &&
         near(lightResult->GetCameraComponent().FieldOfView, 75.0f) &&
@@ -2973,12 +3505,14 @@ int ScriptingRuntime::RunComponentApiRegressionTests(Scene& scene, bool world2D)
         near(globalResult->GetGlobalLightComponent().Lighting.FogDensity, 0.02f) &&
         near(globalResult->GetGlobalLightComponent().Lighting.CloudAmount, 0.65f) &&
         near(globalResult->GetGlobalLightComponent().Lighting.CloudSpeed, 1.25f));
-    check("Áudio: volume, pitch, loop e estado de reprodução", audioResult && audioResult->HasAudio() &&
+    check("?udio: volume, pitch, loop e estado de reprodu??o", audioResult && audioResult->HasAudio() &&
         near(audioResult->GetAudioComponent().Volume, 0.6f) &&
         near(audioResult->GetAudioComponent().Pitch, 1.25f) &&
         audioResult->GetAudioComponent().Loop &&
         audioResult->GetAudioComponent().PlayState == AudioPlayState::Playing);
     check("Time.timeScale", near(g_TimeScale, 0.75f));
+    check("Physics.Raycast expõe alvo, ponto e normal ao C#",
+          rayTargetResult && rayTargetResult->Tag == "raycast-ok");
 
     g_KeyState.fill(false);
     g_PreviousKeyState.fill(false);
@@ -3112,7 +3646,7 @@ void ScriptingRuntime::CreateScriptInstancesForScene()
 
         if (typeName.empty()) continue;
 
-        std::wstring typeNameW = Utf8ToWide(typeName);
+        std::u16string typeNameW = Utf8ToWide(typeName);
         uint64_t instance = m_ManagedAPI.CreateScriptInstance(
             entity.GetID(), typeNameW.c_str());
 
@@ -3120,7 +3654,7 @@ void ScriptingRuntime::CreateScriptInstancesForScene()
         if (instance == 0 && typeName.find('.') == std::string::npos)
         {
             const std::string namespacedType = "MaraeScripts." + typeName;
-            const std::wstring namespacedTypeW = Utf8ToWide(namespacedType);
+            const std::u16string namespacedTypeW = Utf8ToWide(namespacedType);
             instance = m_ManagedAPI.CreateScriptInstance(entity.GetID(), namespacedTypeW.c_str());
         }
         if (instance != 0)
@@ -3132,8 +3666,8 @@ void ScriptingRuntime::CreateScriptInstancesForScene()
             {
                 if (m_ManagedAPI.SetFieldJson)
                 {
-                    std::wstring fnW = Utf8ToWide(fieldName);
-                    std::wstring jvW = Utf8ToWide(jsonValue);
+                    std::u16string fnW = Utf8ToWide(fieldName);
+                    std::u16string jvW = Utf8ToWide(jsonValue);
                     m_ManagedAPI.SetFieldJson(instance, fnW.c_str(), jvW.c_str());
                 }
             }
@@ -3142,7 +3676,7 @@ void ScriptingRuntime::CreateScriptInstancesForScene()
         {
             std::cerr << "[Scripting] Não foi possível instanciar '" << typeName
                       << "' na entidade '" << entity.GetName()
-                      << "'. A classe deve herdar de ScriptBehaviour; confira também os erros de compilação."
+                      << "'. A classe deve herdar de ScriptBehaviour; confira tamb?m os erros de compila??o."
                       << std::endl;
         }
     }
@@ -3197,7 +3731,7 @@ void ScriptingRuntime::RunLegacyScriptForEntity(Entity& entity, float deltaTime,
         return;
 
     // Um script gerenciado que funcionou já movimenta a entidade. O fallback
-    // só deve atuar quando não existe instância gerenciada ou quando ela falhou.
+    // s? deve atuar quando não existe inst?ncia gerenciada ou quando ela falhou.
     if (!forceFallback && m_EntityToInstance.find(entity.GetID()) != m_EntityToInstance.end())
         return;
 
@@ -3224,7 +3758,7 @@ void ScriptingRuntime::RunLegacyScriptForEntity(Entity& entity, float deltaTime,
         const uint64_t errorKey = entity.GetID() ^ 0x8000000000000000ULL;
         if (m_ScriptTimes.find(errorKey) == m_ScriptTimes.end())
         {
-            std::cerr << "[Script] Arquivo nao encontrado: "
+            std::cerr << "[Script] Arquivo não encontrado: "
                       << scriptPath.string() << "\n";
             m_ScriptTimes[errorKey] = 0.0f;
         }
@@ -3406,7 +3940,7 @@ void ScriptingRuntime::FireUITextChanged(uint64_t entityId, const std::string& t
     auto it = m_EntityToInstance.find(entityId);
     if (it != m_EntityToInstance.end() && it->second != 0)
     {
-        const std::wstring wide = Utf8ToWide(text);
+        const std::u16string wide = Utf8ToWide(text);
         m_ManagedAPI.SafeInvokeOnUITextChanged(it->second, entityId, wide.c_str());
     }
 }
@@ -3417,7 +3951,7 @@ std::string ScriptingRuntime::GetPublicFieldsJson(uint64_t entityId) const
     if (it == m_EntityToInstance.end() || it->second == 0) return "";
     if (m_ManagedAPI.GetPublicFieldsJson)
     {
-        const wchar_t* wjson = m_ManagedAPI.GetPublicFieldsJson(it->second);
+        const char16_t* wjson = m_ManagedAPI.GetPublicFieldsJson(it->second);
         if (wjson) return WideToUtf8(wjson);
     }
     return "";
@@ -3429,8 +3963,8 @@ void ScriptingRuntime::ApplyFieldValue(uint64_t entityId, const std::string& fie
     if (it == m_EntityToInstance.end() || it->second == 0) return;
     if (m_ManagedAPI.SetFieldJson)
     {
-        std::wstring fW = Utf8ToWide(fieldName);
-        std::wstring vW = Utf8ToWide(jsonValue);
+        std::u16string fW = Utf8ToWide(fieldName);
+        std::u16string vW = Utf8ToWide(jsonValue);
         m_ManagedAPI.SetFieldJson(it->second, fW.c_str(), vW.c_str());
     }
 }

@@ -2,6 +2,7 @@
 #include "Hub/ProjectHub.h"
 #include "Platform/LocalPlatform.h"
 #include "Editor/Exporter/GameExporter.h"
+#include "Editor/Exporter/WebSceneExport.h"
 #include "Engine/Scripting/ScriptingRuntime.h"
 #include "Engine/Scripting/ScriptDebugger.h"
 #include "Engine/Input/InputMap.h"
@@ -10,6 +11,7 @@
 #include "Core/Diagnostics/PerformanceMonitor.h"
 #include "Assets/AssetDatabase/AssetDatabase.h"
 #include "Engine/Navigation/NavigationSystem.h"
+#include "Engine/Physics/PhysicsWorld.h"
 #include "Engine/AI/AISystem.h"
 #include "Renderer/VulkanRuntimeProbe.h"
 #include "Renderer/VulkanSmokeWindow.h"
@@ -33,6 +35,8 @@
 #include <io.h>
 extern "C" __declspec(dllimport) unsigned long __stdcall GetModuleFileNameW(
     void* module, wchar_t* filename, unsigned long size);
+#else
+#include <unistd.h>
 #endif
 
 static std::ofstream g_PackagedRuntimeLog;
@@ -46,19 +50,27 @@ static bool ConfigurePackagedGame(ProjectConfig& config, std::string& error)
     if (length == 0 || length >= std::size(modulePath)) return false;
     const std::filesystem::path executable(modulePath);
 #else
-    const std::filesystem::path executable = std::filesystem::absolute("MaraeGame.exe");
+    char modulePath[4096]{};
+    const ssize_t length = readlink("/proc/self/exe", modulePath, sizeof(modulePath) - 1);
+    if (length <= 0 || length >= static_cast<ssize_t>(sizeof(modulePath))) return false;
+    modulePath[length] = '\0';
+    const std::filesystem::path executable(modulePath);
 #endif
     std::string executableName = executable.filename().string();
     std::transform(executableName.begin(), executableName.end(), executableName.begin(),
         [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+#ifdef _WIN32
     if (executableName != "maraegame.exe") return false;
+#else
+    if (executableName != "maraegame" && executableName != "maraegame.x86_64") return false;
+#endif
 
     const std::filesystem::path gameRoot = executable.parent_path();
     config.ProjectPath = gameRoot.string();
     std::ifstream manifest(gameRoot / "MaraeExport.manifest", std::ios::binary);
     if (!manifest)
     {
-        error = "MaraeExport.manifest não foi encontrado ao lado do executável.";
+        error = "MaraeExport.manifest não foi encontrado ao lado do execut?vel.";
         return true;
     }
 
@@ -125,7 +137,7 @@ static bool ConfigurePackagedGame(ProjectConfig& config, std::string& error)
     }
     if (!icon.empty() && !std::filesystem::is_regular_file(gameRoot / relativeIcon))
     {
-        error = "O ícone exportado não foi encontrado: " + icon;
+        error = "O ?cone exportado não foi encontrado: " + icon;
         return true;
     }
 
@@ -190,7 +202,7 @@ static int RunVulkanUIPanelSmokeTest()
         ImGui::Checkbox("Painel interativo", &rendererReady);
         ImGui::End();
         ImGui::Begin("Painel Inspector##VulkanTest");
-        ImGui::TextUnformatted("Apresentação real pela swapchain Vulkan.");
+        ImGui::TextUnformatted("Apresenta??o real pela swapchain Vulkan.");
         ImGui::End();
         ImGui::Render();
         rendered = renderer.Render(ImGui::GetDrawData());
@@ -298,13 +310,21 @@ int main(int argc, char** argv)
 
     if (argc >= 2 && std::string(argv[1]) == "--physics-tests")
     {
-        int result = 1;
-        {
-            Application app;
-            result = app.RunPhysicsRegressionTests();
-        }
+        const int result = PhysicsWorld::RunRegressionTests();
         glfwTerminate();
         return result;
+    }
+
+    if (argc >= 2 && std::string(argv[1]) == "--dock-layout-tests")
+    {
+        const int result = Application::RunDefaultDockLayoutRegressionTests();
+        glfwTerminate();
+        return result;
+    }
+
+    if (argc >= 3 && std::string(argv[1]) == "--raycast-api-tests")
+    {
+        return ScriptingRuntime::Instance().RunRaycastApiRegressionTests(argv[2]);
     }
 
     if (argc >= 2 && std::string(argv[1]) == "--ui-tests")
@@ -401,6 +421,13 @@ int main(int argc, char** argv)
         return result;
     }
 
+    if (argc >= 2 && std::string(argv[1]) == "--occlusion-tests")
+    {
+        const int result = OcclusionCuller::RunRegressionTests();
+        glfwTerminate();
+        return result;
+    }
+
     if (argc >= 2 && std::string(argv[1]) == "--navigation-tests")
     {
         const int result = NavigationSystem::RunRegressionTests() ? 0 : 1;
@@ -435,6 +462,66 @@ int main(int argc, char** argv)
         const int result = GameExporter::RunRegressionTests();
         glfwTerminate();
         return result;
+    }
+
+    // Debug/valida??o: serializa uma cena .scene para web_scene.json sem abrir o editor.
+    // Uso: MaraeEngine.exe --web-scene-export <cena.scene> [saida.json]
+    if (argc >= 3 && std::string(argv[1]) == "--web-scene-export")
+    {
+        const std::string outPath = argc >= 4 ? argv[3] : "web_scene.json";
+        std::string json, error;
+        if (!WebSceneExport::ExportSceneToJson(argv[2], json, error))
+        {
+            std::cerr << "[WebSceneExport] " << error << std::endl;
+            glfwTerminate();
+            return 1;
+        }
+        std::ofstream out(outPath, std::ios::binary);
+        if (!out.is_open())
+        {
+            std::cerr << "[WebSceneExport] Não foi possível gravar: " << outPath << std::endl;
+            glfwTerminate();
+            return 1;
+        }
+        out << json;
+        std::cout << "[WebSceneExport] OK: " << outPath << std::endl;
+        glfwTerminate();
+        return 0;
+    }
+
+    // Exporta??o completa para HTML: MaraeEngine.exe --export-html <projeto> [saida]
+    if (argc >= 3 && std::string(argv[1]) == "--export-html")
+    {
+        const std::string projectPath = argv[2];
+        const std::string outputPath = argc >= 4 ? argv[3] : "";
+
+        ExportConfig config;
+        config.ProjectPath = projectPath;
+        config.OutputPath = outputPath.empty() ? GameExporter::DefaultOutputPath(projectPath, "Game") : outputPath;
+        config.GameName = "Parkour3D";
+        config.Version = "1.0.0";
+        config.Platform = ExportPlatform::HTML;
+        config.StartScene = "Assets/Scenes/Parkour.scene";
+        config.WindowWidth = 1280;
+        config.WindowHeight = 720;
+        config.World2D = false;
+        config.OverwriteOutput = true;
+
+        auto result = GameExporter::Export(config, [](const std::string& msg, float progress) {
+            std::cout << "[Export] " << msg << " (" << (int)(progress*100) << "%)" << std::endl;
+        });
+
+        if (!result.Success)
+        {
+            std::cerr << "[Export] FALHA: " << result.ErrorMessage << std::endl;
+            glfwTerminate();
+            return 1;
+        }
+
+        std::cout << "[Export] SUCESSO: " << config.OutputPath << std::endl;
+        std::cout << "[Export] Arquivos: " << result.FilesCopied << " copiados, " << result.FilesSkipped << " ignorados" << std::endl;
+        glfwTerminate();
+        return 0;
     }
 
     if (argc >= 3 && std::string(argv[1]) == "--script-wasd-tests")
@@ -495,7 +582,7 @@ int main(int argc, char** argv)
         return result;
     }
 
-    // Plataforma separada do editor: catálogo e execução 100% local.
+    // Plataforma separada do editor: cat?logo e execução 100% local.
     if (argc >= 2 && std::string(argv[1]) == "--platform")
     {
         LocalPlatform platform;
@@ -504,7 +591,7 @@ int main(int argc, char** argv)
         return result;
     }
 
-    // Fluxo opcional para testes, atalhos e integração com ferramentas:
+    // Fluxo opcional para testes, atalhos e integra??o com ferramentas:
     // o usuário comum continua iniciando pelo Hub normalmente.
     if (argc >= 3 && std::string(argv[1]) == "--project")
     {
@@ -522,7 +609,7 @@ int main(int argc, char** argv)
         }
         else
         {
-            std::cerr << "Projeto nao encontrado: " << projectPath.string() << "\n";
+            std::cerr << "Projeto não encontrado: " << projectPath.string() << "\n";
             return 2;
         }
     }

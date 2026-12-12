@@ -5,7 +5,7 @@ namespace MaraeEngine
     /// <summary>Formas de collider suportadas pela física nativa.</summary>
     public enum ColliderShape
     {
-        Box = 0, Sphere = 1, Capsule = 2, Cylinder = 3, Cone = 4, Mesh = 5, ConvexMesh = 6
+        Box = 0, Sphere = 1, Capsule = 2, Cylinder = 3, Cone = 4, Mesh = 5, ConvexMesh = 6, SmartMesh = 7
     }
 
     /// <summary>Configuração e estado físico nativo da entidade.</summary>
@@ -62,6 +62,20 @@ namespace MaraeEngine
         {
             get => (ColliderShape)ComponentAccess.GetInt(_handle, ComponentIds.Physics, PhysicsProperty.ColliderShape);
             set => ComponentAccess.SetInt(_handle, ComponentIds.Physics, PhysicsProperty.ColliderShape, (int)value);
+        }
+
+        /// <summary>Physics collision layer, from 0 to 31. Independent from render sorting layers.</summary>
+        public int layer
+        {
+            get => ComponentAccess.GetInt(_handle, ComponentIds.Physics, PhysicsProperty.Layer);
+            set => ComponentAccess.SetInt(_handle, ComponentIds.Physics, PhysicsProperty.Layer, Math.Clamp(value, 0, 31));
+        }
+
+        /// <summary>Bit mask for physics layers this body can contact.</summary>
+        public uint collisionMask
+        {
+            get => unchecked((uint)ComponentAccess.GetInt(_handle, ComponentIds.Physics, PhysicsProperty.CollisionMask));
+            set => ComponentAccess.SetInt(_handle, ComponentIds.Physics, PhysicsProperty.CollisionMask, unchecked((int)value));
         }
 
         public float mass

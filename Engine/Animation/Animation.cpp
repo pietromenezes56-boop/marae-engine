@@ -28,7 +28,7 @@ std::shared_ptr<AnimationClip> AnimationClip::CreateDefault(
 		baseRotation = glm::normalize(baseRotation);
 
 	// Duas poses iguais deixam o clip pronto para receber auto-keyframes sem
-	// introduzir uma animação nativa inesperada.
+	// introduzir uma anima??o nativa inesperada.
 	clip->Position.Keys.push_back({0.0f, position});
 	clip->Position.Keys.push_back({clip->Duration, position});
 	clip->Rotation.Keys.push_back({0.0f, baseRotation});
@@ -45,20 +45,15 @@ glm::vec3 AnimationCurveVec3::Evaluate(float time) const
 	if (time <= Keys.front().Time) return Keys.front().Value;
 	if (time >= Keys.back().Time) return Keys.back().Value;
 
-	// find interval
-	for (size_t i = 0; i + 1 < Keys.size(); ++i)
-	{
-		const KeyframeVec3& a = Keys[i];
-		const KeyframeVec3& b = Keys[i + 1];
-		if (time >= a.Time && time <= b.Time)
-		{
-			float span = b.Time - a.Time;
-			float t = (span > 0.0f) ? ((time - a.Time) / span) : 0.0f;
-			return glm::mix(a.Value, b.Value, t);
-		}
-	}
-
-	return Keys.back().Value;
+	auto it = std::upper_bound(Keys.begin(), Keys.end(), time,
+		[](float t, const KeyframeVec3& k) { return t < k.Time; });
+	const size_t nextIdx = static_cast<size_t>(std::distance(Keys.begin(), it));
+	const size_t prevIdx = nextIdx > 0 ? nextIdx - 1 : 0;
+	const KeyframeVec3& a = Keys[prevIdx];
+	const KeyframeVec3& b = Keys[std::min(nextIdx, Keys.size() - 1)];
+	const float span = b.Time - a.Time;
+	const float t = (span > 0.0f) ? ((time - a.Time) / span) : 0.0f;
+	return glm::mix(a.Value, b.Value, t);
 }
 
 glm::quat AnimationCurveQuat::Evaluate(float time) const
@@ -67,19 +62,19 @@ glm::quat AnimationCurveQuat::Evaluate(float time) const
 	if (time <= Keys.front().Time) return Keys.front().Value;
 	if (time >= Keys.back().Time) return Keys.back().Value;
 
-	for (size_t i = 0; i + 1 < Keys.size(); ++i)
-	{
-		const KeyframeQuat& a = Keys[i];
-		const KeyframeQuat& b = Keys[i + 1];
-		if (time >= a.Time && time <= b.Time)
-		{
-			float span = b.Time - a.Time;
-			float t = (span > 0.0f) ? ((time - a.Time) / span) : 0.0f;
-			return glm::slerp(a.Value, b.Value, t);
-		}
-	}
-
-	return Keys.back().Value;
+	auto it = std::upper_bound(Keys.begin(), Keys.end(), time,
+		[](float t, const KeyframeQuat& k) { return t < k.Time; });
+	const size_t nextIdx = static_cast<size_t>(std::distance(Keys.begin(), it));
+	const size_t prevIdx = nextIdx > 0 ? nextIdx - 1 : 0;
+	const KeyframeQuat& a = Keys[prevIdx];
+	const KeyframeQuat& b = Keys[std::min(nextIdx, Keys.size() - 1)];
+	const float span = b.Time - a.Time;
+	const float t = (span > 0.0f) ? ((time - a.Time) / span) : 0.0f;
+	glm::quat qA = glm::normalize(a.Value);
+	glm::quat qB = glm::normalize(b.Value);
+	if (glm::dot(qA, qB) < 0.0f)
+		qB = -qB;
+	return glm::slerp(qA, qB, t);
 }
 
 glm::mat4 AnimationClip::EvaluateLocalTransform(float time) const

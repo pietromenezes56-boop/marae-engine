@@ -73,8 +73,8 @@ bool CodeEditor::Save()
 void CodeEditor::RenderWindow(const char* aTitle, bool* pOpen)
 {
     // ImGui precisa receber Begin/End de cada janela dockada em todo frame,
-    // mesmo quando sua aba não está selecionada. A documentação é uma janela
-    // irmã do editor; renderize-a antes do Begin do editor para que o retorno
+    // mesmo quando sua aba não est? selecionada. A documenta??o ? uma janela
+    // irm? do editor; renderize-a antes do Begin do editor para que o retorno
     // antecipado de uma aba inativa não a remova do DockSpace.
     ScriptGuide::Render(&m_ShowScriptGuide);
 
@@ -132,7 +132,7 @@ void CodeEditor::RenderToolbar()
             RunDiagnostics();
         }
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip(UI("Executa a compilação real do projeto com Roslyn e mostra o resultado abaixo."));
+            ImGui::SetTooltip(UI("Executa a compila??o real do projeto com Roslyn e mostra o resultado abaixo."));
         ImGui::SameLine();
     }
 
@@ -141,7 +141,7 @@ void CodeEditor::RenderToolbar()
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip(UI("Referência completa da API de scripts da Marae Engine."));
     ImGui::SameLine();
-    // Botão Salvar
+    // Bot?o Salvar
     const bool canSave = m_Dirty && !m_FilePath.empty();
     if (!canSave)
         ImGui::BeginDisabled();
@@ -230,8 +230,8 @@ void CodeEditor::RenderDiagnosticsPanel()
 {
     if (!m_CompilerOutput.empty())
     {
-        const bool failed = m_CompilerOutput.rfind("ERROS DE COMPILAÇÃO:", 0) == 0;
-        ImGui::TextDisabled(UI("Saída da compilação — selecione o texto ou copie tudo:"));
+        const bool failed = m_CompilerOutput.rfind("ERROS DE COMPILA??O:", 0) == 0;
+        ImGui::TextDisabled(UI("Sa?da da compila??o - selecione o texto ou copie tudo:"));
         ImGui::SameLine();
         if (ImGui::SmallButton(UI("Copiar saída##CompilerOutput")))
             ImGui::SetClipboardText(m_CompilerOutput.c_str());
@@ -297,21 +297,21 @@ void CodeEditor::RunDiagnostics()
     // ------------------------------------------------------------------
     // 1. Ponto-e-vírgula faltando após statement (heurística: linha
     //    termina com identificador/parêntese/colchete mas sem ; { } // /*
-    //    e não é uma declaração de tipo/namespace/using/atributo)
+    //    e não ? uma declara??o de tipo/namespace/using/atributo)
     static const std::regex reNeedsSemicolon(
         R"(^\s*(return|throw|break|continue)\s+[^;{}/\n]+\s*$)"
     );
 
-    // 2. Uso de var sem atribuição (var x;)
+    // 2. Uso de var sem atribui??o (var x;)
     static const std::regex reVarNoInit(
         R"(\bvar\s+\w+\s*;)"
     );
 
-    // 3. Parênteses não fechados na linha (simplificado: conta abertos vs fechados)
+    // 3. Par?nteses não fechados na linha (simplificado: conta abertos vs fechados)
     // (tratado no loop abaixo)
 
     // 4. String não terminada (aspas abertas sem fechar na linha)
-    //    Heurística: linha que contém número ímpar de aspas não-escapadas
+    //    Heur?stica: linha que cont?m n?mero ?mpar de aspas não-escapadas
     //    (implementado no loop de balanceamento abaixo — sem regex para evitar
     //     lookbehind que o MSVC não suporta em todos os modos)
 
@@ -357,11 +357,11 @@ void CodeEditor::RunDiagnostics()
     // 1. TODO / FIXME / HACK
     static const std::regex reTodo(R"(//.*\b(TODO|FIXME|HACK|XXX)\b)");
 
-    // 2. Variável possivelmente não usada: declaração local simples
+    // 2. Vari?vel possivelmente não usada: declara??o local simples
     //    (heurística muito leve — apenas para tipos primitivos)
     // omitido para evitar falsos positivos
 
-    // 3. Comparação de float com == (deve usar Mathf.Approximately)
+    // 3. Compara??o de float com == (deve usar Mathf.Approximately)
     static const std::regex reFloatEq(
         R"(\bfloat\b.*==)"
     );
@@ -448,7 +448,7 @@ void CodeEditor::RunDiagnostics()
             }
         }
 
-        // Linha não vazia e não é só um comentário
+        // Linha não vazia e não ? s? um coment?rio
         const bool isComment = trimmed.rfind("//", 0) == 0
                             || trimmed.rfind("/*", 0) == 0
                             || trimmed.rfind("*",  0) == 0;
@@ -466,10 +466,10 @@ void CodeEditor::RunDiagnostics()
                 ++m_ErrorCount;
             }
 
-            // Erro: var sem inicialização
+            // Erro: var sem inicializa??o
             if (std::regex_search(line, m, reVarNoInit))
             {
-                std::string msg = "'var' requer atribuição na declaração";
+                std::string msg = "'var' requer atribui??o na declara??o";
                 m_Markers[lineNum] = msg;
                 m_DiagEntries.push_back({ lineNum, msg, true });
                 ++m_ErrorCount;
@@ -499,10 +499,10 @@ void CodeEditor::RunDiagnostics()
                 ++m_WarningCount;
             }
 
-            // Aviso: comparação de float com ==
+            // Aviso: compara??o de float com ==
             if (std::regex_search(line, m, reFloatEq))
             {
-                std::string msg = "Comparação de float com '==' pode ser imprecisa";
+                std::string msg = "Compara??o de float com '==' pode ser imprecisa";
                 if (m_Markers.find(lineNum) == m_Markers.end())
                     m_Markers[lineNum] = msg;
                 m_DiagEntries.push_back({ lineNum, msg, false });
@@ -542,7 +542,7 @@ void CodeEditor::RunDiagnostics()
             // Aviso: Possible missing using statement
             if (std::regex_search(line, m, reMissingUsing))
             {
-                std::string msg = "Verifique se as diretivas using necessárias estão presentes";
+                std::string msg = "Verifique se as diretivas using necess?rias est?o presentes";
                 if (m_Markers.find(lineNum) == m_Markers.end())
                     m_Markers[lineNum] = msg;
                 m_DiagEntries.push_back({ lineNum, msg, false });
@@ -590,7 +590,7 @@ void CodeEditor::RunDiagnostics()
     if (parenBalance > 0)
     {
         int reportLine = lineNum - 1;
-        std::string msg = "Parêntese '(' não fechado (" + std::to_string(parenBalance) + " aberto(s))";
+        std::string msg = "Par?ntese '(' não fechado (" + std::to_string(parenBalance) + " aberto(s))";
         if (m_Markers.find(reportLine) == m_Markers.end())
             m_Markers[reportLine] = msg;
         m_DiagEntries.push_back({ reportLine, msg, true });
@@ -682,7 +682,7 @@ TextEditor::LanguageDefinition CodeEditor::BuildCSharpLanguage()
         lang.mIdentifiers.insert_or_assign(id, ident);
     }
 
-    // ---- Token regex para colorização ----
+    // ---- Token regex para coloriza??o ----
     // Ordem importa: mais específicos primeiro
 
     // Strings verbatim @"..."
@@ -720,7 +720,7 @@ TextEditor::LanguageDefinition CodeEditor::BuildCSharpLanguage()
     lang.mTokenRegexStrings.push_back(
         { R"([a-zA-Z_]\w*)", TextEditor::PaletteIndex::Identifier });
 
-    // Pontuação
+    // Pontua??o
     lang.mTokenRegexStrings.push_back(
         { R"([{}()\[\];,.<>=!+\-*/%&|^~?:])", TextEditor::PaletteIndex::Punctuation });
 
@@ -732,7 +732,7 @@ TextEditor::LanguageDefinition CodeEditor::BuildCSharpLanguage()
 // ---------------------------------------------------------------------------
 TextEditor::Palette CodeEditor::BuildPalette()
 {
-    // Parte da paleta dark padrão e personaliza
+    // Parte da paleta dark padr?o e personaliza
     auto p = TextEditor::GetDarkPalette();
 
     // Background ligeiramente mais escuro que o ImGui default
@@ -744,7 +744,7 @@ TextEditor::Palette CodeEditor::BuildPalette()
     // Números: verde claro
     p[(int)TextEditor::PaletteIndex::Number]            = 0xFFB5CEA8;
 
-    // Strings: laranja/salmão
+    // Strings: laranja/salm?o
     p[(int)TextEditor::PaletteIndex::String]            = 0xFFCE9178;
     p[(int)TextEditor::PaletteIndex::CharLiteral]       = 0xFFCE9178;
 
@@ -762,7 +762,7 @@ TextEditor::Palette CodeEditor::BuildPalette()
     // Texto normal: branco suave
     p[(int)TextEditor::PaletteIndex::Default]           = 0xFFD4D4D4;
 
-    // Pontuação: branco mais brilhante
+    // Pontua??o: branco mais brilhante
     p[(int)TextEditor::PaletteIndex::Punctuation]       = 0xFFD4D4D4;
 
     // Número de linha: cinza escuro
@@ -776,7 +776,7 @@ TextEditor::Palette CodeEditor::BuildPalette()
     p[(int)TextEditor::PaletteIndex::CurrentLineFillInactive] = 0x0CFFFFFF;
     p[(int)TextEditor::PaletteIndex::CurrentLineEdge]         = 0x30FFFFFF;
 
-    // Seleção: azul semitransparente
+    // Sele??o: azul semitransparente
     p[(int)TextEditor::PaletteIndex::Selection]         = 0x80264F78;
 
     // Cursor: branco
@@ -798,7 +798,7 @@ public class $NAME$ : MonoBehaviour
 {
     void Start()
     {
-        // Código de inicialização
+        // C?digo de inicializa??o
     }
 
     void Update()
@@ -815,12 +815,12 @@ public class $NAME$ : ScriptComponent
 {
     public override void OnAwake()
     {
-        // Inicialização
+        // Inicializa??o
     }
 
     public override void OnUpdate(float deltaTime)
     {
-        // Atualização por frame
+        // Atualiza??o por frame
     }
 })"
     },
@@ -872,7 +872,7 @@ else
         "TryCatch",
 R"(try
 {
-    // código que pode lançar exceção
+    // c?digo que pode lan?ar exce??o
 }
 catch (System.Exception ex)
 {
@@ -964,7 +964,7 @@ void CodeEditor::InsertTemplate(const std::string& templateName)
         pos += 14;
     }
 
-    // Insere na posição do cursor
+    // Insere na posi??o do cursor
     auto cursorPos = m_Editor.GetCursorPosition();
     m_Editor.InsertText(templateContent);
     m_Dirty = true;

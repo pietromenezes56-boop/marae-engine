@@ -31,12 +31,12 @@ public:
 
     // Renderiza a janela completa do editor (barra de ferramentas + editor + painel de erros).
     // Deve ser chamado dentro de um ImGui::Begin/End existente OU autônomo.
-    // aTitle: título da janela ImGui (único por instância).
+    // aTitle: t?tulo da janela ImGui (?nico por inst?ncia).
     // aSize: tamanho usado em ImGui::SetNextWindowSize (passado como ImVec2).
     void RenderWindow(const char* aTitle, bool* pOpen);
     void SetCompileCallback(std::function<std::string()> callback) { m_CompileCallback = std::move(callback); }
 
-    // Retorna true se há alterações não salvas.
+    // Retorna true se h? altera??es não salvas.
     bool IsDirty() const { return m_Dirty; }
 
     // Fecha o arquivo atual sem salvar (reseta estado).
@@ -55,7 +55,7 @@ public:
     int GetErrorCount() const { return m_ErrorCount; }
     int GetWarningCount() const { return m_WarningCount; }
 
-    // Insere um template/snippet de C# na posição atual do cursor
+    // Insere um template/snippet de C# na posi??o atual do cursor
     void InsertTemplate(const std::string& templateName);
 
     // Retorna lista de templates disponíveis
@@ -68,7 +68,7 @@ private:
     // Configura a paleta de cores do editor.
     static TextEditor::Palette BuildPalette();
 
-    // Renderiza a barra de ferramentas interna (Save, botões de edição, status).
+    // Renderiza a barra de ferramentas interna (Save, bot?es de edi??o, status).
     void RenderToolbar();
 
     // Renderiza o painel de erros/avisos na parte inferior.

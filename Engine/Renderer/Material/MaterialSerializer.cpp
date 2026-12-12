@@ -123,7 +123,7 @@ void MaterialSerializer::Save(
     std::ofstream file(path);
     if (!file.is_open())
     {
-        std::cerr << "[MaterialSerializer] Nao foi possivel salvar material '"
+        std::cerr << "[MaterialSerializer] Não foi possível salvar material '"
                   << path << "'." << std::endl;
         return;
     }

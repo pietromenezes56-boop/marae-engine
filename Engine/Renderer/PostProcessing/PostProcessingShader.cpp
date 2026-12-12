@@ -139,7 +139,7 @@ namespace
         "// ---- DoF ----\n"
         "uniform int   u_D_Enabled;\n"
         "uniform float u_D_FocalDist;\n"
-        "uniform float u_D_FocalRange;\n"
+        "uniform float u_D_FocalLength;\n"
         "uniform float u_D_Aperture;\n"
         "uniform float u_D_MaxBlur;\n"
         "\n"
@@ -504,27 +504,41 @@ namespace
         "    // so geometry and the procedural sky share exactly the same extinction model.\n"
         "    col = ApplySceneEffects(col, preUV);\n"
         "\n"
-        "    // 2. DoF aproximation based on depth\n"
+        "    // 2. Depth of Field fisico (modelo de lente fina).\n"
+        "    // O desfoque de fundo/primeiro plano e o circulo de confusao real de uma\n"
+        "    // camera fotografica: c = (f^2 / N) * |S1 - S2| / ((S1 - f) * S2).\n"
         "    if (u_D_Enabled != 0)\n"
         "    {\n"
-        "        float depth = texture(u_DepthTex, preUV).r;\n"
-        "        float linearDepth = depth;\n"
-        "        float coc = abs(linearDepth - u_D_FocalDist) / max(u_D_FocalRange, 0.001);\n"
-        "        coc = clamp(coc, 0.0, 1.0) * u_D_MaxBlur;\n"
-        "        if (coc > 0.01)\n"
+        "        float rawDepth = texture(u_DepthTex, preUV).r;\n"
+        "        if (rawDepth > 0.0 && rawDepth < 0.99999)\n"
         "        {\n"
-        "            vec3 blurred = vec3(0.0);\n"
-        "            float total = 0.0;\n"
-        "            const int taps = 13;\n"
-        "            float ang = Hash(gl_FragCoord.xy) * 6.2831;\n"
-        "            for (int i = 0; i < taps; ++i)\n"
+        "            // S2: distancia real do objeto em metros (posicao de view reconstruida).\n"
+        "            vec3 viewPos = ReconstructViewPosition(preUV, rawDepth);\n"
+        "            float s2 = max(abs(viewPos.z), 0.001);\n"
+        "            float f  = max(u_D_FocalLength, 1.0) * 0.001;\n"
+        "            float n  = max(u_D_Aperture, 0.7);\n"
+        "            float s1 = max(u_D_FocalDist, f * 1.001);\n"
+        "            float cocMeters = (f * f / n) * abs(s1 - s2) /\n"
+        "                (max(s1 - f, 0.0001) * s2);\n"
+        "            // Sensor full-frame (36 mm): converte o CoC em fracao de tela (UV).\n"
+        "            float cocUV = cocMeters / 0.036;\n"
+        "            float radius = clamp(cocUV * 0.5, 0.0, u_D_MaxBlur);\n"
+        "            if (radius > 0.0005)\n"
         "            {\n"
-        "                float a = ang + float(i) * (6.2831 / float(taps));\n"
-        "                vec2 off = vec2(cos(a), sin(a)) * coc * float(i) / float(taps);\n"
-        "                blurred += SampleSource(preUV + off * texel * 800.0);\n"
-        "                total += 1.0;\n"
+        "                vec3 blurred = vec3(0.0);\n"
+        "                float total = 0.0;\n"
+        "                const int taps = 13;\n"
+        "                float ang = Hash(gl_FragCoord.xy) * 6.2831;\n"
+        "                for (int i = 0; i < taps; ++i)\n"
+        "                {\n"
+        "                    float a = ang + float(i) * (6.2831 / float(taps));\n"
+        "                    float t = float(i + 1) / float(taps);\n"
+        "                    vec2 off = vec2(cos(a), sin(a)) * radius * t;\n"
+        "                    blurred += SampleSource(preUV + off);\n"
+        "                    total += 1.0;\n"
+        "                }\n"
+        "                col = blurred / max(total, 1.0);\n"
         "            }\n"
-        "            col = mix(col, blurred / max(total, 1.0), clamp(coc * 2.0, 0.0, 1.0));\n"
         "        }\n"
         "    }\n"
         "\n"
@@ -557,7 +571,7 @@ namespace
         "    // - Espalhamento de Mie (phase function de Henyey-Greenstein) para cor dependente do angulo\n"
         "    // - Halo solar com corona difusa\n"
         "    // - Cor aquecida por altitude do sol (entardecer/amanhecer)\n"
-        "    // - Oclusao fisica por depth buffer com jitter temporal IGN\n"
+        "    // - Oclusao física por depth buffer com jitter temporal IGN\n"
         "    // - Mascara de ceu adaptativa sem degraus\n"
         "    if (u_GodRaysEnabled != 0 && u_GodRaysIntensity > 0.001 && u_GodRaysSunInFront > 0.0)\n"
         "    {\n"
@@ -1022,7 +1036,7 @@ void PostProcessingShader::CacheCompositeLocations()
     L.fgEnabled = GL(u_FG_Enabled); L.fgIntensity = GL(u_FG_Intensity); L.fgSize = GL(u_FG_Size); L.fgSpeed = GL(u_FG_Speed);
     L.fgShadowW = GL(u_FG_ShadowW); L.fgMidW = GL(u_FG_MidW); L.fgHighW = GL(u_FG_HighW);
 
-    L.dEnabled = GL(u_D_Enabled); L.dFocalDist = GL(u_D_FocalDist); L.dFocalRange = GL(u_D_FocalRange);
+    L.dEnabled = GL(u_D_Enabled); L.dFocalDist = GL(u_D_FocalDist); L.dFocalLength = GL(u_D_FocalLength);
     L.dAperture = GL(u_D_Aperture); L.dMaxBlur = GL(u_D_MaxBlur);
 
     L.mbEnabled = GL(u_MB_Enabled); L.mbIntensity = GL(u_MB_Intensity); L.mbSamples = GL(u_MB_Samples);
@@ -1365,7 +1379,7 @@ void PostProcessingShader::SetDoF(const DoFSettings& d)
     auto& L = m_CompLocs;
     U1I(L.dEnabled, d.Enabled ? 1 : 0);
     U1F(L.dFocalDist, d.FocalDistance);
-    U1F(L.dFocalRange, d.FocalRange);
+    U1F(L.dFocalLength, d.FocalLength);
     U1F(L.dAperture, d.Aperture);
     U1F(L.dMaxBlur, d.MaxBlur);
 }

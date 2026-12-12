@@ -3,8 +3,8 @@
 #include <memory>
 #include <string>
 
-#include "../../Renderer/Texture/Texture.h"
-#include "../../Engine/Assets/GUID/GUID.h"
+#include "../../../Renderer/Texture/Texture.h"
+#include "../../Assets/GUID/GUID.h"
 
 enum class MaterialType
 {
@@ -32,7 +32,7 @@ enum class MirrorQuality
 };
 
 // Controla como a textura se comporta quando a entidade e escalada.
-// Stretch     : UV estica com a escala (comportamento padrao do OpenGL).
+// Stretch     : UV estica com a escala (comportamento padrão do OpenGL).
 // FixedDrawing: UV mantem proporcao/tamanho original sem esticar e sem repetir.
 // TileMesh    : Em vez de esticar a malha, duplica o mesh em grid pelo eixo escalado.
 // WorldSpace  : UV calculado em espaco de mundo (triplanar) - continuo entre objetos.
@@ -65,11 +65,11 @@ public:
     // O material define somente a resposta a luz. A cor vem do objeto/mesh.
     MaterialType Type;
 
-    // Legado: mantido para compatibilidade com assets antigos, mas não é
+    // Legado: mantido para compatibilidade com assets antigos, mas não ?
     // usado pelo renderer como cor do material.
     float Color[4];
 
-    // Parâmetros PBR opcionais. Quando habilitados, substituem o preset por
+    // Par?metros PBR opcionais. Quando habilitados, substituem o preset por
     // tipo sem quebrar materiais antigos que ainda usam Plastic/Metal/Wood.
     bool PBRParametersEnabled = false;
     float Roughness = 0.45f;

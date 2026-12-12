@@ -19,7 +19,7 @@ public:
         const AssetInfo& asset
     );
 
-    // Estado compartilhado com o viewport para a seleção de componentes da
+    // Estado compartilhado com o viewport para a sele??o de componentes da
     // malha no modo Modelador.
     static bool IsModelingMode();
     static void SetModelingMode(bool enabled);
@@ -34,7 +34,7 @@ public:
     static void SelectAllModeling(Application& app);
     static void ApplyTopologyAction(Application& app, const std::string& actionName);
 
-    // Persiste qualquer alteração de vértices feita por ferramentas externas
+    // Persiste qualquer altera??o de v?rtices feita por ferramentas externas
     // ao Inspector, como o gizmo de faces da viewport.
     static void SaveModelingMesh(Application& app, Entity& entity);
 

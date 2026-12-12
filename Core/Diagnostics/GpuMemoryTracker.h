@@ -2,10 +2,10 @@
 // ---------------------------------------------------------------------------
 // GpuMemoryTracker — estimativa de VRAM alocada pela engine.
 //
-// Drivers OpenGL não expõem um contador confiável de memória de vídeo em
+// Drivers OpenGL não exp?em um contador confi?vel de mem?ria de v?deo em
 // todos os adaptadores. Este tracker soma os bytes que a engine efetivamente
 // sobe para a GPU (texturas, buffers de mesh) no momento do upload e subtrai
-// no delete/rebuild. É uma estimativa do lado da engine — não inclui overhead
+// no delete/rebuild. ? uma estimativa do lado da engine - não inclui overhead
 // do driver, mipmaps gerados internamente nem alvos de framebuffer.
 // ---------------------------------------------------------------------------
 

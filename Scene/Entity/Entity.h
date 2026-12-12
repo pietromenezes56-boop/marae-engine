@@ -33,7 +33,8 @@ public:
         Cylinder = 3,
         Cone = 4,
         Mesh = 5,
-        ConvexMesh = 6
+        ConvexMesh = 6,
+        SmartMesh = 7
     };
 
     Entity();
@@ -56,7 +57,7 @@ public:
     {
         m_LightComponent = LightComponent{};
         m_LightComponent.Type = type;
-        // Com atenuação inversa ao quadrado, 1.0 fica praticamente invisível
+        // Com atenua??o inversa ao quadrado, 1.0 fica praticamente invis?vel
         // a poucos metros. Fontes locais começam com uma energia útil e
         // continuam totalmente ajustáveis no Inspector.
         m_LightComponent.Intensity = type == LightType::Directional ? 1.0f : 60.0f;
@@ -112,7 +113,7 @@ public:
     {
         m_UIComponent = UIComponent{};
         m_UIComponent.Type = type;
-        // GuiObjects não são meshes 3D. Remover a malha padrão evita que um
+        // GuiObjects não são meshes 3D. Remover a malha padr?o evita que um
         // cubo apareça atrás do painel e que o Inspector entre no fluxo 3D.
         m_MeshComponent.MeshData.reset();
         m_MeshComponent.MeshPath.clear();
@@ -235,8 +236,8 @@ public:
 public:
     float PickingRadius = 1.0f;
 
-    // Controle de ciclo de vida e organização da entidade.
-    // Active desliga a participação no runtime; Opacity controla a renderização
+    // Controle de ciclo de vida e organiza??o da entidade.
+    // Active desliga a participa??o no runtime; Opacity controla a renderiza??o
     // e também a intensidade da sombra projetada.
     bool Active = true;
     float Opacity = 1.0f;
@@ -248,12 +249,12 @@ public:
     int Layer = 0;
     std::string Tag;
 
-    // Contêineres de organização da Hierarchy.
+    // Cont?ineres de organiza??o da Hierarchy.
     // Pasta apenas agrupa; Modelo representa um conjunto editável de filhos.
     bool IsFolder = false;
     bool IsModel = false;
 
-    // Prefab vinculado — vazio se a entidade não é instância de prefab.
+    // Prefab vinculado - vazio se a entidade não ? inst?ncia de prefab.
     // Preenchido por Prefab::Instantiate e persistido na cena via @prefab.
     std::string PrefabPath;
 
@@ -263,6 +264,9 @@ public:
     bool IsStatic = false;
     bool ColliderEnabled = true;
     bool IsTrigger = false;
+    // Physics collision filtering is independent from render/sorting Layer.
+    int PhysicsLayer = 0;
+    uint32_t PhysicsCollisionMask = 0xFFFFFFFFu;
     ColliderShape Collider = ColliderShape::Box;
     float Mass = 1.0f;
     float Restitution = 0.15f;
@@ -273,7 +277,7 @@ public:
     bool FreezeRotation = false;
 
     // Geometria acústica do objeto 3D. Objetos sólidos bloqueiam o som por
-    // padrão; habilite transmissão para paredes/portas/materiais permeáveis.
+    // padr?o; habilite transmissão para paredes/portas/materiais perme?veis.
     bool AudioAcousticGeometryEnabled = true;
     bool AudioOccluder = true;
     bool AudioTransmissionEnabled = false;

@@ -119,6 +119,7 @@ namespace MaraeEngine.Internal
             public IntPtr EntityInstantiate;
 
             public IntPtr EntityHasUI;
+            public IntPtr UICreate;
             public IntPtr UIGetType;
             public IntPtr UIGetEnabled;
             public IntPtr UISetEnabled;
@@ -209,6 +210,7 @@ namespace MaraeEngine.Internal
             public IntPtr ScriptDebugShouldBreak;
             public IntPtr ScriptDebugReportException;
             public IntPtr ScriptDebugReportBreakpoint;
+            public IntPtr PhysicsRaycast;
         }
 
         /// <summary>
@@ -329,6 +331,7 @@ namespace MaraeEngine.Internal
             Set(t->TransformGetChildCount, ref NativeDelegates.TransformGetChildCount);
             Set(t->TransformGetChild, ref NativeDelegates.TransformGetChild);
             Set(t->TransformGetParent, ref NativeDelegates.TransformGetParent);
+            Set(t->PhysicsRaycast, ref NativeDelegates.PhysicsRaycast);
 
             Set(t->EntityFindByName, ref NativeDelegates.EntityFindByName);
             Set(t->EntityFindByTag, ref NativeDelegates.EntityFindByTag);
@@ -338,6 +341,7 @@ namespace MaraeEngine.Internal
             Set(t->EntityDestroyHierarchy, ref NativeDelegates.EntityDestroyHierarchy);
             Set(t->EntityInstantiate, ref NativeDelegates.EntityInstantiate);
             Set(t->EntityHasUI, ref NativeDelegates.EntityHasUI);
+            Set(t->UICreate, ref NativeDelegates.UICreate);
             Set(t->UIGetType, ref NativeDelegates.UIGetType);
             Set(t->UIGetEnabled, ref NativeDelegates.UIGetEnabled);
             Set(t->UISetEnabled, ref NativeDelegates.UISetEnabled);

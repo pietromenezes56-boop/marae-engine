@@ -79,11 +79,11 @@ void InstancedMesh::Draw()
 
     if (m_UsingIndices)
     {
-        glDrawElementsInstanced(GL_TRIANGLES, m_IndexCount, GL_UNSIGNED_INT, nullptr, m_InstanceCount);
+        glDrawElementsInstanced(GL_TRIANGLES, static_cast<GLsizei>(m_IndexCount), GL_UNSIGNED_INT, nullptr, static_cast<GLsizei>(m_InstanceCount));
     }
     else
     {
-        glDrawArraysInstanced(GL_TRIANGLES, 0, m_VertexCount, m_InstanceCount);
+        glDrawArraysInstanced(GL_TRIANGLES, 0, static_cast<GLsizei>(m_VertexCount), static_cast<GLsizei>(m_InstanceCount));
     }
 
     glBindVertexArray(0);

@@ -3,6 +3,7 @@
 #include "../../Scene/Scene/Scene.h"
 #include "../../Scene/Entity/Entity.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <limits>
 #include <queue>
@@ -204,9 +205,43 @@ bool NavigationSystem::CanStep(int fromIndex, int toIndex) const
 NavigationPath NavigationSystem::FindPath(const glm::vec3& start, const glm::vec3& destination) const
 {
     NavigationPath result;
-    int startIndex = -1, goalIndex = -1;
-    if (!FindNearestCell(start, startIndex) || !FindNearestCell(destination, goalIndex))
+    const auto queryStart = std::chrono::steady_clock::now();
+    m_LastQueryStats = NavigationQueryStats{};
+    auto finishQuery = [&]()
+    {
+        m_LastQueryStats.QueryTimeMs = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - queryStart).count();
         return result;
+    };
+
+    if (!m_Baked)
+    {
+        m_LastQueryStats.Result = NavigationQueryStats::Status::NavMeshNotBaked;
+        return finishQuery();
+    }
+
+    int startIndex = -1, goalIndex = -1;
+    if (!FindNearestCell(start, startIndex))
+    {
+        m_LastQueryStats.Result = NavigationQueryStats::Status::StartHasNoWalkableCell;
+        return finishQuery();
+    }
+    if (!FindNearestCell(destination, goalIndex))
+    {
+        m_LastQueryStats.Result = NavigationQueryStats::Status::DestinationHasNoWalkableCell;
+        return finishQuery();
+    }
+
+    auto getCellCenter = [&](int index)
+    {
+        const int x = index % m_Width;
+        const int z = index / m_Width;
+        const Cell& cell = m_Cells[static_cast<std::size_t>(index)];
+        return glm::vec3(m_MinXZ.x + (x + 0.5f) * m_Settings.CellSize,
+            cell.Height, m_MinXZ.y + (z + 0.5f) * m_Settings.CellSize);
+    };
+    m_LastQueryStats.StartSnapDistance = glm::distance(start, getCellCenter(startIndex));
+    m_LastQueryStats.DestinationSnapDistance = glm::distance(destination, getCellCenter(goalIndex));
 
     const int goalX = goalIndex % m_Width, goalZ = goalIndex / m_Width;
     const std::size_t count = m_Cells.size();
@@ -224,6 +259,7 @@ NavigationPath NavigationSystem::FindPath(const glm::vec3& start, const glm::vec
         const int current = open.top().second;
         open.pop();
         if (closed[static_cast<std::size_t>(current)]) continue;
+        ++m_LastQueryStats.ExpandedNodes;
         if (current == goalIndex) break;
         closed[static_cast<std::size_t>(current)] = true;
         const int x = current % m_Width, z = current / m_Width;
@@ -249,7 +285,10 @@ NavigationPath NavigationSystem::FindPath(const glm::vec3& start, const glm::vec
     }
 
     if (startIndex != goalIndex && parent[static_cast<std::size_t>(goalIndex)] < 0)
-        return result;
+    {
+        m_LastQueryStats.Result = NavigationQueryStats::Status::NoPath;
+        return finishQuery();
+    }
     std::vector<int> reversePath;
     for (int current = goalIndex; current >= 0; current = parent[static_cast<std::size_t>(current)])
     {
@@ -257,7 +296,10 @@ NavigationPath NavigationSystem::FindPath(const glm::vec3& start, const glm::vec
         if (current == startIndex) break;
     }
     if (reversePath.empty() || reversePath.back() != startIndex)
-        return result;
+    {
+        m_LastQueryStats.Result = NavigationQueryStats::Status::NoPath;
+        return finishQuery();
+    }
     std::reverse(reversePath.begin(), reversePath.end());
     for (int index : reversePath)
     {
@@ -269,7 +311,12 @@ NavigationPath NavigationSystem::FindPath(const glm::vec3& start, const glm::vec
         result.Points.push_back(point);
     }
     result.Found = !result.Points.empty();
-    return result;
+    m_LastQueryStats.Result = result.Found
+        ? NavigationQueryStats::Status::Found
+        : NavigationQueryStats::Status::NoPath;
+    m_LastQueryStats.PathPointCount = result.Points.size();
+    m_LastQueryStats.PathLength = result.Length;
+    return finishQuery();
 }
 
 bool NavigationSystem::RunRegressionTests()

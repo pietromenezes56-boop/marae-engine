@@ -1,15 +1,101 @@
 #include "PerformanceMonitor.h"
 #include "GpuMemoryTracker.h"
 
+#ifdef _WIN32
 #include <Windows.h>
 #include <Psapi.h>
+#else
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <unistd.h>
+#endif
 
 #include <iostream>
 #include <iomanip>
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <thread>
 
+#ifdef _WIN32
 #pragma comment(lib, "Psapi.lib")
+
+static unsigned long long FileTimeToUInt64(const FILETIME& ft);
+#endif
+
+namespace
+{
+    bool QueryProcessCpuTime100ns(unsigned long long& kernel, unsigned long long& user)
+    {
+#ifdef _WIN32
+        const HANDLE process = GetCurrentProcess();
+        FILETIME creationTime{}, exitTime{}, kernelTime{}, userTime{};
+        if (!GetProcessTimes(process, &creationTime, &exitTime, &kernelTime, &userTime))
+            return false;
+        kernel = FileTimeToUInt64(kernelTime);
+        user = FileTimeToUInt64(userTime);
+        return true;
+#else
+        std::ifstream input("/proc/self/stat");
+        std::string line;
+        if (!std::getline(input, line)) return false;
+        const size_t commandEnd = line.rfind(')');
+        if (commandEnd == std::string::npos || commandEnd + 2 >= line.size()) return false;
+        std::istringstream fields(line.substr(commandEnd + 2));
+        char state = 0;
+        fields >> state;
+        long long ignored = 0;
+        for (int i = 0; i < 10; ++i)
+            if (!(fields >> ignored)) return false;
+        unsigned long long userTicks = 0;
+        unsigned long long kernelTicks = 0;
+        if (!(fields >> userTicks >> kernelTicks)) return false;
+        const long ticksPerSecond = sysconf(_SC_CLK_TCK);
+        if (ticksPerSecond <= 0) return false;
+        constexpr double unitsPerSecond = 10000000.0;
+        user = static_cast<unsigned long long>(userTicks * unitsPerSecond / ticksPerSecond);
+        kernel = static_cast<unsigned long long>(kernelTicks * unitsPerSecond / ticksPerSecond);
+        return true;
+#endif
+    }
+
+    unsigned int GetLogicalProcessorCount()
+    {
+#ifdef _WIN32
+        SYSTEM_INFO info{};
+        GetSystemInfo(&info);
+        return info.dwNumberOfProcessors;
+#else
+        return std::max(1u, std::thread::hardware_concurrency());
+#endif
+    }
+
+    bool QueryProcessMemoryBytes(unsigned long long& workingSet, unsigned long long& privateBytes)
+    {
+#ifdef _WIN32
+        PROCESS_MEMORY_COUNTERS_EX counters{};
+        if (!GetProcessMemoryInfo(GetCurrentProcess(),
+            reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters), sizeof(counters)))
+            return false;
+        workingSet = counters.WorkingSetSize;
+        privateBytes = counters.PrivateUsage;
+        return true;
+#else
+        std::ifstream input("/proc/self/statm");
+        unsigned long long totalPages = 0, residentPages = 0, sharedPages = 0;
+        unsigned long long textPages = 0, libraryPages = 0, dataPages = 0, dirtyPages = 0;
+        if (!(input >> totalPages >> residentPages >> sharedPages >> textPages
+                    >> libraryPages >> dataPages >> dirtyPages)) return false;
+        const long pageSize = sysconf(_SC_PAGESIZE);
+        if (pageSize <= 0) return false;
+        workingSet = residentPages * static_cast<unsigned long long>(pageSize);
+        privateBytes = dataPages * static_cast<unsigned long long>(pageSize);
+        return true;
+#endif
+    }
+}
 
 std::chrono::steady_clock::time_point
 PerformanceMonitor::s_LastFrameTime;
@@ -67,6 +153,7 @@ double PerformanceMonitor::s_GCGen2Rate = 0.0;
 // FILETIME -> uint64
 // ------------------------------------------------------------
 
+#ifdef _WIN32
 static unsigned long long FileTimeToUInt64(const FILETIME& ft)
 {
     ULARGE_INTEGER value;
@@ -76,6 +163,7 @@ static unsigned long long FileTimeToUInt64(const FILETIME& ft)
 
     return value.QuadPart;
 }
+#endif
 
 
 // ------------------------------------------------------------
@@ -93,26 +181,7 @@ void PerformanceMonitor::Initialize()
     s_LastMemoryCheck =
         std::chrono::steady_clock::now();
 
-    HANDLE process = GetCurrentProcess();
-
-    FILETIME creationTime;
-    FILETIME exitTime;
-    FILETIME kernelTime;
-    FILETIME userTime;
-
-    if (GetProcessTimes(
-        process,
-        &creationTime,
-        &exitTime,
-        &kernelTime,
-        &userTime))
-    {
-        s_LastKernelTime =
-            FileTimeToUInt64(kernelTime);
-
-        s_LastUserTime =
-            FileTimeToUInt64(userTime);
-    }
+    QueryProcessCpuTime100ns(s_LastKernelTime, s_LastUserTime);
 
     s_FPS = 0.0f;
     s_CPUUsage = 0.0f;
@@ -241,6 +310,7 @@ const std::vector<PerformanceMonitor::RenderFrameSample>& PerformanceMonitor::Ge
 
 int PerformanceMonitor::RunFrameCaptureRegressionTests()
 {
+    Initialize();
     int failures = 0;
     auto check = [&](const char* name, bool ok)
     {
@@ -253,6 +323,11 @@ int PerformanceMonitor::RunFrameCaptureRegressionTests()
     RenderFrameSample sample;
     sample.DrawCalls = 7;
     sample.Triangles = 42;
+    sample.PassCount = 2;
+    sample.Passes[0] = {RenderFrameSample::PassKind::DirectionalShadows,
+        1.75, 3, 24, true};
+    sample.Passes[1] = {RenderFrameSample::PassKind::Scene,
+        4.25, 7, 42, true};
     RecordRenderFrame(sample);
     check("captura desativada não guarda quadros", GetCapturedFrames().empty());
 
@@ -267,10 +342,67 @@ int PerformanceMonitor::RunFrameCaptureRegressionTests()
     check("quadro mantém sequência e métricas", frames.size() == 120 &&
         frames.front().Frame == 6 && frames.back().Frame == 125 &&
         frames.back().DrawCalls == 124 && frames.back().Triangles == 42);
+    check("captura preserva tempos e métricas separadas por passe",
+        frames.back().PassCount == 2 &&
+        frames.back().Passes[0].Kind == RenderFrameSample::PassKind::DirectionalShadows &&
+        frames.back().Passes[0].CpuTimeMs == 1.75 &&
+        frames.back().Passes[0].DrawCalls == 3 &&
+        frames.back().Passes[1].Kind == RenderFrameSample::PassKind::Scene &&
+        frames.back().Passes[1].Triangles == 42);
 
     ClearCapturedFrames();
     check("limpar remove histórico e reinicia sequência", GetCapturedFrames().empty());
     SetFrameCaptureEnabled(false);
+
+    SetScriptProfilingEnabled(false);
+    BeginScriptProfileFrame();
+    RecordScriptTime("Disabled.cs", 1.0, 101);
+    check("profiling por script desativado nao coleta amostras",
+        GetScriptTimings().empty());
+
+    SetScriptProfilingEnabled(true);
+    BeginScriptProfileFrame();
+    RecordScriptTime("Player.cs (OnUpdate)", 0.25, 101);
+    RecordScriptTime("Player.cs (OnUpdate)", 0.50, 101);
+    RecordScriptTime("Enemy.cs (OnFixedUpdate)", 1.25, 202);
+    RecordScriptTime("invalid", std::numeric_limits<double>::quiet_NaN(), 303);
+    FinalizeScriptProfileFrame();
+    const auto& scriptTimings = GetScriptTimings();
+    check("profiling agrega chamadas por script e entidade",
+        scriptTimings.size() == 2 && scriptTimings.front().EntityID == 202 &&
+        scriptTimings.front().Calls == 1 && scriptTimings.front().FrameTimeMs == 1.25 &&
+        GetScriptTimeForEntity(101) == 0.75);
+    SetScriptProfilingEnabled(false);
+
+    RecordFrameSection(FrameSection::Scripting, 0.25);
+    RecordFrameSection(FrameSection::Scripting, 0.50);
+    BeginFrameSections();
+    std::array<double, kSectionCount> lastSectionMs{};
+    std::array<double, kSectionCount> averageSectionMs{};
+    GetFrameSectionTimes(lastSectionMs.data(), averageSectionMs.data(), kSectionCount);
+    const size_t scriptingIndex = static_cast<size_t>(FrameSection::Scripting);
+    check("tempos por subsistema agregam e fecham no limite do frame",
+        std::abs(lastSectionMs[scriptingIndex] - 0.75) < 1e-9 &&
+        std::abs(averageSectionMs[scriptingIndex] - 0.75) < 1e-9);
+
+    RecordGCStats(2, 3, 4, 10LL * 1024LL * 1024LL);
+    double gc0 = 0.0, gc1 = 0.0, gc2 = 0.0, managedHeapMB = 0.0;
+    GetGCStats(&gc0, &gc1, &gc2, &managedHeapMB);
+    check("GC reporta heap gerenciado em MB", std::abs(managedHeapMB - 10.0) < 1e-9);
+
+    const int64_t gpuBytesBefore = GpuMemoryTracker::GetAllocatedBytes();
+    GpuMemoryTracker::Add(1024);
+    const bool gpuTrackerAddsBytes = GpuMemoryTracker::GetAllocatedBytes() == gpuBytesBefore + 1024;
+    GpuMemoryTracker::Remove(1024);
+    check("estimativa VRAM acompanha alocacao e liberacao", gpuTrackerAddsBytes &&
+        GpuMemoryTracker::GetAllocatedBytes() == gpuBytesBefore);
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+    Update();
+    check("CPU e RAM do processo recebem amostras do sistema",
+        std::isfinite(GetCPUUsage()) && GetCPUUsage() >= 0.0f && GetCPUUsage() <= 100.0f &&
+        GetWorkingSetMB() > 0.0f && GetPrivateUsageMB() > 0.0f);
+
     std::cout << "[FrameCaptureTest] " << (failures == 0 ? "SUITE PASSOU" : "SUITE FALHOU")
               << " (" << failures << " falha(s))\n";
     return failures == 0 ? 0 : 1;
@@ -321,33 +453,28 @@ void PerformanceMonitor::Update()
 
 
     // --------------------------------------------------------
-    // MEMÓRIA — amostrada a cada 500 ms para não custar um syscall por frame
+    // MEM?RIA - amostrada a cada 500 ms para não custar um syscall por frame
     // --------------------------------------------------------
 
-    HANDLE process = GetCurrentProcess();
     std::chrono::duration<double> memoryDelta =
         now - s_LastMemoryCheck;
 
     if (memoryDelta.count() >= 0.5)
     {
 
-    PROCESS_MEMORY_COUNTERS_EX memoryCounters;
-
-    if (GetProcessMemoryInfo(
-        process,
-        reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(
-            &memoryCounters),
-        sizeof(memoryCounters)))
+        unsigned long long workingSetBytes = 0;
+        unsigned long long privateBytes = 0;
+        if (QueryProcessMemoryBytes(workingSetBytes, privateBytes))
     {
         s_WorkingSetMB =
             static_cast<float>(
-                memoryCounters.WorkingSetSize
+                workingSetBytes
                 / (1024.0 * 1024.0)
                 );
 
         s_PrivateUsageMB =
             static_cast<float>(
-                memoryCounters.PrivateUsage
+                privateBytes
                 / (1024.0 * 1024.0)
                 );
         }
@@ -364,24 +491,10 @@ void PerformanceMonitor::Update()
 
     if (cpuDelta.count() >= 1.0)
     {
-        FILETIME creationTime;
-        FILETIME exitTime;
-        FILETIME kernelTime;
-        FILETIME userTime;
-
-        if (GetProcessTimes(
-            process,
-            &creationTime,
-            &exitTime,
-            &kernelTime,
-            &userTime))
+        unsigned long long kernel = 0;
+        unsigned long long user = 0;
+        if (QueryProcessCpuTime100ns(kernel, user))
         {
-            unsigned long long kernel =
-                FileTimeToUInt64(kernelTime);
-
-            unsigned long long user =
-                FileTimeToUInt64(userTime);
-
             unsigned long long kernelDelta =
                 kernel - s_LastKernelTime;
 
@@ -391,12 +504,7 @@ void PerformanceMonitor::Update()
             unsigned long long totalProcessTime =
                 kernelDelta + userDelta;
 
-            SYSTEM_INFO systemInfo;
-
-            GetSystemInfo(&systemInfo);
-
-            unsigned int cpuCount =
-                systemInfo.dwNumberOfProcessors;
+            const unsigned int cpuCount = GetLogicalProcessorCount();
 
             // FILETIME utiliza unidades de 100 ns.
             double processSeconds =
@@ -554,7 +662,7 @@ const char* PerformanceMonitor::GetFrameSectionName(FrameSection section)
 {
     static const char* names[] = {
         "Jogos demo", "Scripts", "Física", "IA",
-        "Animação", "Áudio", "UI 2D", "Render"
+        "Anima??o", "?udio", "UI 2D", "Render"
     };
     const size_t index = static_cast<size_t>(section);
     return index < kSectionCount ? names[index] : "?";

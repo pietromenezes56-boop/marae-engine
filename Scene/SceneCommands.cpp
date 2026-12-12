@@ -16,7 +16,7 @@
 
 static std::string StripCopySuffix(const std::string& name, std::string& outBase)
 {
-    // Tentar padrao " Copy N" com numeros no final
+    // Tentar padrão " Copy N" com numeros no final
     std::regex copyNRe(R"(\s+Copy\s+(\d+)$)");
     std::smatch m;
     if (std::regex_search(name, m, copyNRe))
@@ -24,7 +24,7 @@ static std::string StripCopySuffix(const std::string& name, std::string& outBase
         outBase.assign(name.begin(), m[0].first);
         return outBase;
     }
-    // Tentar padrao " Copy" no final
+    // Tentar padrão " Copy" no final
     const std::string suffix = " Copy";
     if (name.size() >= suffix.size() &&
         name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0)

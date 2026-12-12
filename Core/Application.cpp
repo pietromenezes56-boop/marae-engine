@@ -1,8 +1,11 @@
-#include "../Engine/Localization/Localization.h"
+﻿#include "../Engine/Localization/Localization.h"
 #include "../Engine/Legal/LegalNotice.h"
 #include "../Engine/Scripting/ScriptingRuntime.h"
 #include "Application.h"
 #include "../Engine/Paths/RuntimePaths.h"
+#ifndef _WIN32
+#include "../Platform/Linux/FileDialogs.h"
+#endif
 #include "../Renderer/MeshFactory/MeshFactory.h"
 #include "../Renderer/Texture/TextureLoader.h"
 #include "../Editor/Exporter/GameExporter.h"
@@ -135,8 +138,8 @@ static std::filesystem::path ResolveProjectFilePath(
     if (std::filesystem::exists(inWorkingDirectory))
         return std::filesystem::weakly_canonical(inWorkingDirectory);
 
-    // Mesmo quando o arquivo ainda nÃ£o existe, retorna o caminho esperado do
-    // projeto para que a mensagem de erro seja Ãºtil.
+    // Mesmo quando o arquivo ainda nÃƒÂ£o existe, retorna o caminho esperado do
+    // projeto para que a mensagem de erro seja ÃƒÂºtil.
     return inProject;
 }
 
@@ -237,7 +240,7 @@ int Application::RunAnimationRegressionTests()
     // runtime blend should be less than 1.0
     check(ac4.RuntimeBlend < 1.0f, "blend-in reduz peso no inicio");
 
-    // 4) PlayOnStart deve iniciar pelo mesmo caminho usado na execução do jogo.
+    // 4) PlayOnStart deve iniciar pelo mesmo caminho usado na execuÃ§Ã£o do jogo.
     m_Scene.Clear();
     Entity& e5 = m_Scene.CreateEntity();
     e5.SetName("AnimPlayOnStartTest");
@@ -250,7 +253,7 @@ int Application::RunAnimationRegressionTests()
         {1.0f, glm::vec3(8.0f, 0.0f, 0.0f)}
     };
     ac5.SetClip(clip5);
-    // Confirma também o default usado ao criar um clip novo no editor.
+    // Confirma tambÃ©m o default usado ao criar um clip novo no editor.
     AnimationSystem::BeginPlay(m_Scene);
     check(ac5.Playing && std::abs(ac5.Time) < 0.0001f,
           "PlayOnStart inicia o clip no comeco da sessao");
@@ -263,7 +266,7 @@ int Application::RunAnimationRegressionTests()
         "unique-id-test", 1.0f, glm::vec3(0.0f), glm::quat(1, 0, 0, 0), glm::vec3(1.0f));
     check(clip5->ID != anotherClip->ID, "clips distintos recebem IDs diferentes");
 
-    // Controller com dois clips e transição condicional verificável em runtime.
+    // Controller com dois clips e transiÃ§Ã£o condicional verificÃ¡vel em runtime.
     Entity& clipSource = m_Scene.CreateEntity();
     clipSource.SetName("AnimRunClipSource");
     auto runClip = AnimationClip::CreateDefault(
@@ -281,13 +284,13 @@ int Application::RunAnimationRegressionTests()
     e5.GetTransform().Position.X = 4.0f;
     AnimationSystem::Update(m_Scene, 1.0f / 60.0f);
     check(enteredInitial && ac5.CurrentState == "Run" && ac5.Clip->ID == runClip->ID,
-          "máquina de estados inicia no estado padrão e troca clip por parâmetro bool");
+          "mÃ¡quina de estados inicia no estado padrÃ£o e troca clip por parÃ¢metro bool");
     const float transitionMidX = e5.GetTransform().Position.X;
     check(ac5.TransitionBlending && transitionMidX > 0.0f && transitionMidX < 4.0f,
-          "transição interpola a pose de origem para o estado de destino");
+          "transiÃ§Ã£o interpola a pose de origem para o estado de destino");
     for (int i = 0; i < 32; ++i) AnimationSystem::Update(m_Scene, 1.0f / 60.0f);
     check(!ac5.TransitionBlending && std::abs(e5.GetTransform().Position.X) < 0.05f,
-          "blend da transição termina na pose do clip de destino");
+          "blend da transiÃ§Ã£o termina na pose do clip de destino");
 
     // Round-trip real em arquivo: clip, keyframes, ID e autoplay precisam sobreviver.
     const std::string previousScenePath = m_ProjectConfig.ScenePath;
@@ -318,7 +321,7 @@ int Application::RunAnimationRegressionTests()
           restoredEntity->GetAnimationComponent().BoolParameters.contains("Moving") &&
           restoredEntity->GetAnimationComponent().States[0].Clip &&
           restoredEntity->GetAnimationComponent().States[0].Clip->Position.Keys.size() >= 1,
-          "salvar/reabrir preserva controller, estados, transições e parâmetros");
+          "salvar/reabrir preserva controller, estados, transiÃ§Ãµes e parÃ¢metros");
     std::error_code animationTestCleanupError;
     std::filesystem::remove(animationTestScene, animationTestCleanupError);
     m_ProjectConfig.ScenePath = previousScenePath;
@@ -410,7 +413,7 @@ int Application::RunSceneRegressionTests()
     for (const Entity& entity : m_Scene.GetEntities())
         if (entity.GetName() == "SceneAObject")
             triggerLoaded = entity.PhysicsEnabled && entity.IsTrigger;
-    check(triggerLoaded, "persiste e recarrega o trigger da física");
+    check(triggerLoaded, "persiste e recarrega o trigger da fÃ­sica");
     Entity* aiRestored = nullptr;
     for (Entity& entity : m_Scene.GetEntities())
         if (entity.GetName() == "SceneAObject") aiRestored = &entity;
@@ -422,7 +425,7 @@ int Application::RunSceneRegressionTests()
           aiRestored->GetAIComponent().RootNodeId == 7 &&
           aiRestored->GetAIComponent().States.size() == 2 &&
           aiRestored->GetAIComponent().Transitions.size() == 1,
-          "salva e reabre configuração de percepção, árvore e estados da IA");
+          "salva e reabre configuraÃ§Ã£o de percepÃ§Ã£o, Ã¡rvore e estados da IA");
 
     const std::filesystem::path missingScene = scenesDir / "Missing.scene";
     hasSceneA = false;
@@ -529,7 +532,7 @@ int Application::RunRecoveryRegressionTests()
     std::filesystem::create_directories(root, error);
     if (error)
     {
-        std::cout << "[RecoveryTest] FAIL: não foi possível criar diretório temporário\n";
+        std::cout << "[RecoveryTest] FAIL: nÃ£o foi possÃ­vel criar diretÃ³rio temporÃ¡rio\n";
         return 1;
     }
 
@@ -556,7 +559,7 @@ int Application::RunRecoveryRegressionTests()
     m_ShowRecoveryDialog = false;
     CheckForRecoverySnapshot();
     check(m_ShowRecoveryDialog && m_RecoverySnapshotPath == snapshotPath.string(),
-          "detecta snapshot diferente e oferece recuperação");
+          "detecta snapshot diferente e oferece recuperaÃ§Ã£o");
 
     LoadScene(snapshotPath.string());
     Entity* restored = nullptr;
@@ -571,10 +574,10 @@ int Application::RunRecoveryRegressionTests()
     check(restored && std::abs(restored->GetTransform().Position.X - 7.0f) < 0.001f &&
           std::abs(restored->GetTransform().Position.Y - 2.0f) < 0.001f &&
           std::abs(restored->GetTransform().Position.Z + 3.0f) < 0.001f,
-          "restaura o conteúdo do snapshot");
+          "restaura o conteÃºdo do snapshot");
 
     std::filesystem::remove(snapshotPath, error);
-    check(!std::filesystem::exists(snapshotPath), "descarta o snapshot temporário");
+    check(!std::filesystem::exists(snapshotPath), "descarta o snapshot temporÃ¡rio");
 
     original.GetTransform().Position = Vector3(8.0f, 1.0f, -2.0f);
     MarkDirty();
@@ -608,7 +611,7 @@ int Application::RunUIRegressionTests()
     // Cria cena limpa
     m_Scene.Clear();
 
-    // 1) Redimensionamento básico: ao aumentar a altura, FontSize deve crescer proporcionalmente
+    // 1) Redimensionamento bÃ¡sico: ao aumentar a altura, FontSize deve crescer proporcionalmente
     Entity& e1 = m_Scene.CreateEntity();
     e1.SetName("UI_Test_Label");
     e1.SetEditorOnly(false);
@@ -616,7 +619,7 @@ int Application::RunUIRegressionTests()
     UIComponent& ui1 = e1.GetUIComponent();
     ui1.PositionX = 10.0f; ui1.PositionY = 20.0f; ui1.Width = 200.0f; ui1.Height = 40.0f; ui1.FontSize = 16.0f;
     check(e1.HasUI() && !e1.GetMeshComponent().MeshData,
-          "UI não cria nem mantém a malha Cube padrão");
+          "UI nÃ£o cria nem mantÃ©m a malha Cube padrÃ£o");
 
     // simula arraste vertical para dobrar a altura
     const float origH = ui1.Height;
@@ -626,7 +629,7 @@ int Application::RunUIRegressionTests()
     check(std::abs(ui1.FontSize - expectedFont) < 0.001f || ui1.FontSize >= 6.0f,
           "font-size ajustado proporcionalmente ao redimensionamento (altura)");
 
-    // 2) Clamp de tamanho mínimo
+    // 2) Clamp de tamanho mÃ­nimo
     m_Scene.Clear();
     Entity& e2 = m_Scene.CreateEntity();
     e2.AddUI(UIElementType::Frame);
@@ -637,7 +640,7 @@ int Application::RunUIRegressionTests()
     ui2.Width = std::max(1.0f, ui2.Width);
     ui2.Height = std::max(1.0f, ui2.Height);
     check(ui2.Width >= 1.0f && ui2.Height >= 1.0f,
-          "largura e altura permanecem válidas após redução");
+          "largura e altura permanecem vÃ¡lidas apÃ³s reduÃ§Ã£o");
 
     // 3) Handles behavior: TL handle altera X/Y/W/H corretamente
     m_Scene.Clear();
@@ -655,7 +658,7 @@ int Application::RunUIRegressionTests()
     check(ui3.PositionX == newX && ui3.PositionY == newY && ui3.Width == std::max(1.0f, newW) && ui3.Height == std::max(1.0f, newH3),
           "TL handle ajusta rect corretamente");
 
-    // 4) Text FontSize mínimo
+    // 4) Text FontSize mÃ­nimo
     m_Scene.Clear();
     Entity& e4 = m_Scene.CreateEntity();
     e4.AddUI(UIElementType::TextLabel);
@@ -664,30 +667,30 @@ int Application::RunUIRegressionTests()
     // reduz para muito pequeno
     ui4.Height = 1.0f;
     ui4.FontSize = std::max(6.0f, ui4.FontSize * (ui4.Height / 10.0f));
-    check(ui4.FontSize >= 6.0f, "FontSize não fica abaixo do mínimo (6)");
+    check(ui4.FontSize >= 6.0f, "FontSize nÃ£o fica abaixo do mÃ­nimo (6)");
 
-    // 5) Propriedades de aparência e texto são armazenáveis sem perder alfa.
-    ui4.Text = "Texto editável";
+    // 5) Propriedades de aparÃªncia e texto sÃ£o armazenÃ¡veis sem perder alfa.
+    ui4.Text = "Texto editÃ¡vel";
     ui4.BackgroundColor[0] = 0.2f;
     ui4.BackgroundColor[3] = 0.35f;
     ui4.Transparency = 0.4f;
     ui4.BorderThickness = 3.0f;
     ui4.TextAlignment = UITextAlignment::Center;
     ui4.ClipsContent = true;
-    check(ui4.Text == "Texto editável" && ui4.BackgroundColor[3] > 0.0f &&
+    check(ui4.Text == "Texto editÃ¡vel" && ui4.BackgroundColor[3] > 0.0f &&
               ui4.Transparency > 0.0f && ui4.BorderThickness == 3.0f &&
               ui4.TextAlignment == UITextAlignment::Center && ui4.ClipsContent,
-          "texto, cor, transparência, borda, alinhamento e recorte são editáveis");
+          "texto, cor, transparÃªncia, borda, alinhamento e recorte sÃ£o editÃ¡veis");
 
     // 6) Hit-test usado pelo clique em TextButton/ImageButton.
     ui4.PositionX = 100.0f; ui4.PositionY = 80.0f;
     ui4.Width = 120.0f; ui4.Height = 40.0f;
     ui4.AnchorX = 0.0f; ui4.AnchorY = 0.0f;
     check(ui4.ContainsPoint(110.0f, 90.0f) && !ui4.ContainsPoint(250.0f, 90.0f),
-          "hit-test reconhece dentro e fora do botão");
+          "hit-test reconhece dentro e fora do botÃ£o");
     ui4.AnchorX = 0.5f; ui4.AnchorY = 0.5f;
     check(ui4.ContainsPoint(100.0f, 80.0f) && !ui4.ContainsPoint(30.0f, 80.0f),
-          "hit-test respeita âncora do botão");
+          "hit-test respeita Ã¢ncora do botÃ£o");
 
     // Responsive layout uses normalized anchors with pixel offsets while the
     // legacy mode keeps its original absolute rect.
@@ -701,12 +704,12 @@ int Application::RunUIRegressionTests()
     check(std::abs(rectSmall.X - 820.0f) < 0.001f && std::abs(rectSmall.Y - 480.0f) < 0.001f &&
           rectSmall.Width == 120.0f && rectSmall.Height == 40.0f &&
           std::abs(rectLarge.X - 1780.0f) < 0.001f && std::abs(rectLarge.Y - 1020.0f) < 0.001f,
-          "elemento ancorado no canto inferior mantém margens em canvas de resoluções diferentes");
+          "elemento ancorado no canto inferior mantÃ©m margens em canvas de resoluÃ§Ãµes diferentes");
     ui4.AnchorMinX = 0.0f; ui4.AnchorMaxX = 1.0f;
     ui4.OffsetMinX = 24.0f; ui4.OffsetMaxX = -24.0f;
     const auto stretched = ui4.ResolveRect(1280.0f, 720.0f);
     check(std::abs(stretched.X - 24.0f) < 0.001f && std::abs(stretched.Width - 1232.0f) < 0.001f,
-          "âncoras opostas esticam elemento mantendo margens laterais");
+          "Ã¢ncoras opostas esticam elemento mantendo margens laterais");
     ui4.UseResponsiveAnchors = false;
     const auto legacyRect = ui4.ResolveRect(1920.0f, 1080.0f);
     check(std::abs(legacyRect.X - (ui4.PositionX - ui4.AnchorX * ui4.Width)) < 0.001f &&
@@ -721,6 +724,8 @@ int Application::RunUIRegressionTests()
     responsiveEntity.SetName("ResponsiveUIRoundTrip");
     responsiveEntity.SetEditorOnly(false);
     responsiveEntity.AddUI(UIElementType::Frame);
+    responsiveEntity.PhysicsLayer = 12;
+    responsiveEntity.PhysicsCollisionMask = 0x80000005u;
     UIComponent& responsiveUI = responsiveEntity.GetUIComponent();
     responsiveUI.UseResponsiveAnchors = true;
     responsiveUI.AnchorMinX = 0.0f; responsiveUI.AnchorMinY = 0.0f;
@@ -736,15 +741,17 @@ int Application::RunUIRegressionTests()
         if (candidate.GetName() == "ResponsiveUIRoundTrip") { restoredUIEntity = &candidate; break; }
     check(uiLoaded && restoredUIEntity && restoredUIEntity->HasUI() &&
           restoredUIEntity->GetUIComponent().UseResponsiveAnchors &&
+          restoredUIEntity->PhysicsLayer == 12 &&
+          restoredUIEntity->PhysicsCollisionMask == 0x80000005u &&
           std::abs(restoredUIEntity->GetUIComponent().OffsetMinX - 16.0f) < 0.001f &&
           std::abs(restoredUIEntity->GetUIComponent().OffsetMaxY + 24.0f) < 0.001f,
-          "cena salva e reabre âncoras e offsets responsivos");
+          "scene round-trip preserves responsive UI and physics collision filters");
     std::error_code uiTestCleanupError;
     std::filesystem::remove(uiTestScene, uiTestCleanupError);
     m_ProjectConfig.ScenePath = previousUIScenePath;
 
     check(InspectorPanel::RunBatchEditRegressionTests() == 0,
-          "Inspector aplica edições em lote aos componentes compatíveis da seleção");
+          "Inspector aplica ediÃ§Ãµes em lote aos componentes compatÃ­veis da seleÃ§Ã£o");
 
     std::cout << "[UITest] " << (failures == 0 ? "SUITE PASSOU" : "SUITE FALHOU")
               << " (" << failures << " falha(s))" << std::endl;
@@ -938,7 +945,7 @@ static bool LaunchVSCodeFile(const std::filesystem::path& filePath)
         }
     }
 
-    // Fallback para instalaÃ§Ãµes que registraram o comando "code" no PATH.
+    // Fallback para instalaÃƒÂ§ÃƒÂµes que registraram o comando "code" no PATH.
     const std::wstring args = L"--reuse-window \"" + file + L"\"";
     HINSTANCE result = ShellExecuteW(nullptr, L"open", L"code", args.c_str(), nullptr, SW_SHOWNORMAL);
     return reinterpret_cast<INT_PTR>(result) > 32;
@@ -950,8 +957,8 @@ static unsigned int LoadMaraeLogoTexture()
     const std::filesystem::path logoPath = RuntimePaths::ResolveEngineAsset(
         __FILE__, "Editor/Branding/MaraeLogoTransparent.png");
 
-    // Fixamos o flip apenas nesta thread: não depende da ordem das texturas
-    // carregadas e não interfere com imagens abertas por outras threads.
+    // Fixamos o flip apenas nesta thread: nÃ£o depende da ordem das texturas
+    // carregadas e nÃ£o interfere com imagens abertas por outras threads.
     stbi_set_flip_vertically_on_load_thread(false);
     int width = 0, height = 0, channels = 0;
     unsigned char* pixels = stbi_load(logoPath.string().c_str(), &width, &height, &channels, STBI_rgb_alpha);
@@ -1000,7 +1007,7 @@ static void ApplyMaraeWindowIcon(GLFWwindow* window, const std::string& customIc
     icon.height = height;
     icon.pixels = pixels;
 
-    // O ícone do Windows mantém o fundo preto, com cantos arredondados e
+    // O Ã­cone do Windows mantÃ©m o fundo preto, com cantos arredondados e
     // antialiasing. O PNG original permanece intacto para a interface.
     const float iconWidth = static_cast<float>(width);
     const float iconHeight = static_cast<float>(height);
@@ -1034,14 +1041,53 @@ static void ApplyMaraeWindowIcon(GLFWwindow* window, const std::string& customIc
     stbi_image_free(pixels);
 }
 
-static void SetupDefaultDockLayout(ImGuiID dockspaceId, const ImVec2& dockSize)
+static bool DockNodeTreeContainsId(const ImGuiDockNode* node, ImGuiID dockNodeId)
+{
+    if (!node)
+        return false;
+    if (node->ID == dockNodeId)
+        return true;
+    return DockNodeTreeContainsId(node->ChildNodes[0], dockNodeId) ||
+        DockNodeTreeContainsId(node->ChildNodes[1], dockNodeId);
+}
+
+static bool HasCompleteDefaultDockLayout(ImGuiID dockspaceId)
+{
+    ImGuiDockNode* root = ImGui::DockBuilderGetNode(dockspaceId);
+    if (!root)
+        return false;
+
+    static constexpr const char* requiredWindows[] = {
+        "Hierarchy", "Assets", "Viewport", "Debug", "Inspector", "AIPanel"
+    };
+    for (const char* name : requiredWindows)
+    {
+        const ImGuiWindowSettings* settings = ImGui::FindWindowSettingsByID(ImHashStr(name));
+        if (!settings || settings->DockId == 0 || !DockNodeTreeContainsId(root, settings->DockId))
+            return false;
+    }
+
+    // Inspector and AI are a single tab group in the initial workspace. Checking
+    // only that both IDs exist somewhere in the dock tree misses a floating AI
+    // window when stale ImGui settings survive a project/layout migration.
+    const ImGuiWindowSettings* inspector = ImGui::FindWindowSettingsByID(ImHashStr("Inspector"));
+    const ImGuiWindowSettings* aiPanel = ImGui::FindWindowSettingsByID(ImHashStr("AIPanel"));
+    if (!inspector || !aiPanel || inspector->DockId != aiPanel->DockId)
+        return false;
+    return true;
+}
+
+static void SetupDefaultDockLayout(ImGuiID dockspaceId, const ImVec2& dockSize, bool repairIncompleteLayout)
 {
     // Layout inicial real do editor. Depois que as janelas estiverem dockadas,
     // o ImGui passa a controlar tamanhos, movimento e undocking normalmente.
-    if (ImGui::DockBuilderGetNode(dockspaceId) != nullptr)
-    {
+    // The versioned ID applies this default once, then preserves the user's
+    // saved arrangement on later launches (including intentionally floating panels).
+    if (ImGui::DockBuilderGetNode(dockspaceId) != nullptr && !repairIncompleteLayout)
         return;
-    }
+
+    if (ImGui::DockBuilderGetNode(dockspaceId) != nullptr)
+        ImGui::DockBuilderRemoveNode(dockspaceId);
 
     ImGui::DockBuilderAddNode(dockspaceId, ImGuiDockNodeFlags_DockSpace);
     ImGui::DockBuilderSetNodeSize(dockspaceId, dockSize);
@@ -1063,15 +1109,67 @@ static void SetupDefaultDockLayout(ImGuiID dockspaceId, const ImVec2& dockSize)
     ImGui::DockBuilderDockWindow("Viewport", centerID);
     ImGui::DockBuilderDockWindow("Debug", debugID);
     ImGui::DockBuilderDockWindow("Inspector", rightID);
-    ImGui::DockBuilderDockWindow("IA", rightID);
+    ImGui::DockBuilderDockWindow("AIPanel", rightID);
     ImGui::DockBuilderFinish(dockspaceId);
+}
+
+int Application::RunDefaultDockLayoutRegressionTests()
+{
+    int failures = 0;
+    auto check = [&](const char* name, bool passed)
+    {
+        std::cout << "[DockLayoutTest] " << (passed ? "PASS: " : "FAIL: ")
+                  << name << '\n';
+        if (!passed) ++failures;
+    };
+
+    ImGuiContext* previousContext = ImGui::GetCurrentContext();
+    ImGuiContext* testContext = ImGui::CreateContext();
+    if (!testContext)
+    {
+        std::cout << "[DockLayoutTest] FAIL: ImGui context creation failed\n";
+        return 1;
+    }
+
+    ImGuiIO& io = ImGui::GetIO();
+    io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+    io.IniFilename = nullptr; // The regression must not read or overwrite user layouts.
+    io.DisplaySize = ImVec2(1280.0f, 800.0f);
+    io.DeltaTime = 1.0f / 60.0f;
+    unsigned char* fontPixels = nullptr;
+    int fontWidth = 0;
+    int fontHeight = 0;
+    io.Fonts->GetTexDataAsRGBA32(&fontPixels, &fontWidth, &fontHeight);
+
+    ImGui::NewFrame();
+    const ImVec2 dockSize(1280.0f, 762.0f);
+    const ImGuiID dockspaceId = ImHashStr("MaraeDockSpaceV7");
+    SetupDefaultDockLayout(dockspaceId, dockSize, true);
+
+    check("janela inicial encaixa todos os paineis, com IA junto ao Inspector",
+        HasCompleteDefaultDockLayout(dockspaceId));
+
+    ImGuiWindowSettings* aiSettings = ImGui::FindWindowSettingsByID(ImHashStr("AIPanel"));
+    if (aiSettings)
+        aiSettings->DockId = 0;
+    const bool floatingPanelDetected = !HasCompleteDefaultDockLayout(dockspaceId);
+    SetupDefaultDockLayout(dockspaceId, dockSize, floatingPanelDetected);
+    check("migracao detecta e reencaixa uma aba de IA flutuante",
+        floatingPanelDetected && HasCompleteDefaultDockLayout(dockspaceId));
+    ImGui::EndFrame();
+
+    ImGui::DestroyContext(testContext);
+    ImGui::SetCurrentContext(previousContext);
+    std::cout << "[DockLayoutTest] " << (failures == 0 ? "SUITE PASSOU" : "SUITE FALHOU")
+              << " (" << failures << " falha(s))\n";
+    return failures == 0 ? 0 : 1;
 }
 
 namespace
 {
     using FrameSection = PerformanceMonitor::FrameSection;
 
-    // RAII para medir uma seção de subsistema por frame no profiler.
+    // RAII para medir uma seÃ§Ã£o de subsistema por frame no profiler.
     struct FrameSectionTimer
     {
         FrameSection Section;
@@ -1087,9 +1185,9 @@ namespace
         }
     };
 
-    // Ponto padrÃ£o para criaÃ§Ã£o no editor: alguns metros Ã  frente da cÃ¢mera,
-    // usando yaw e pitch atuais. Assim o objeto nasce visÃ­vel e nÃ£o sobre o
-    // centro do mundo, sem alterar a posiÃ§Ã£o da cÃ¢mera nem a cena existente.
+    // Ponto padrÃƒÂ£o para criaÃƒÂ§ÃƒÂ£o no editor: alguns metros ÃƒÂ  frente da cÃƒÂ¢mera,
+    // usando yaw e pitch atuais. Assim o objeto nasce visÃƒÂ­vel e nÃƒÂ£o sobre o
+    // centro do mundo, sem alterar a posiÃƒÂ§ÃƒÂ£o da cÃƒÂ¢mera nem a cena existente.
     static Vector3 SpawnPositionInFrontOfCamera(const Camera& camera, float distance = 4.0f)
     {
         const float yaw = glm::radians(camera.Rotation.Y);
@@ -1104,8 +1202,8 @@ namespace
         return Vector3(spawn.x, spawn.y, spawn.z);
     }
 
-    // CÃ¢meras de cena sÃ£o entidades normais e podem estar parentadas. O
-    // viewport do runtime precisa usar o transform mundial, nÃ£o apenas o
+    // CÃƒÂ¢meras de cena sÃƒÂ£o entidades normais e podem estar parentadas. O
+    // viewport do runtime precisa usar o transform mundial, nÃƒÂ£o apenas o
     // Position/Rotation local salvo no componente Transform.
     static Camera BuildCameraFromEntity(const Entity& entity)
     {
@@ -1119,7 +1217,7 @@ namespace
         glm::vec3 axisZ = glm::vec3(world[2]);
 
         // Remove escala do eixo antes de converter para quaternion. Sem isso,
-        // uma escala no pai tambÃ©m distorceria a orientaÃ§Ã£o da cÃ¢mera.
+        // uma escala no pai tambÃƒÂ©m distorceria a orientaÃƒÂ§ÃƒÂ£o da cÃƒÂ¢mera.
         axisX = glm::length(axisX) > 0.0001f
             ? glm::normalize(axisX) : glm::vec3(1.0f, 0.0f, 0.0f);
         axisY = glm::length(axisY) > 0.0001f
@@ -1129,14 +1227,14 @@ namespace
 
         const glm::quat rotation = glm::normalize(glm::quat_cast(glm::mat3(
             axisX, axisY, axisZ)));
-        // CameraRenderer recebe a rotação da VIEW (inversa da orientação da
-        // câmera). Deriva yaw/pitch do eixo -Z da entidade para que o que o
+        // CameraRenderer recebe a rotaÃ§Ã£o da VIEW (inversa da orientaÃ§Ã£o da
+        // cÃ¢mera). Deriva yaw/pitch do eixo -Z da entidade para que o que o
         // gizmo mostra seja exatamente o que o runtime renderiza, inclusive
-        // quando a câmera é filha de outro objeto.
-        // CameraRenderer monta a rotação da view na ordem Rx * Ry * Rz. Converta
-        // a orientação mundial da câmera para sua inversa e extraia Euler nessa
-        // mesma ordem; glm::eulerAngles(rotation) usa outra convenção e podia
-        // introduzir roll de 180° quando o pitch/yaw cruzava certos quadrantes.
+        // quando a cÃ¢mera Ã© filha de outro objeto.
+        // CameraRenderer monta a rotaÃ§Ã£o da view na ordem Rx * Ry * Rz. Converta
+        // a orientaÃ§Ã£o mundial da cÃ¢mera para sua inversa e extraia Euler nessa
+        // mesma ordem; glm::eulerAngles(rotation) usa outra convenÃ§Ã£o e podia
+        // introduzir roll de 180Â° quando o pitch/yaw cruzava certos quadrantes.
         const glm::mat3 viewRotation = glm::mat3_cast(glm::conjugate(rotation));
         const float sinYaw = std::clamp(viewRotation[2][0], -1.0f, 1.0f);
         const float yaw = std::asin(sinYaw);
@@ -1150,8 +1248,8 @@ namespace
         }
         else
         {
-            // No polo, yaw e roll não são separáveis; preserve a orientação
-            // combinada e mantenha roll neutro para a imagem não capotar.
+            // No polo, yaw e roll nÃ£o sÃ£o separÃ¡veis; preserve a orientaÃ§Ã£o
+            // combinada e mantenha roll neutro para a imagem nÃ£o capotar.
             pitch = std::copysign(1.0f, sinYaw) *
                 std::atan2(viewRotation[0][1], viewRotation[1][1]);
         }
@@ -1207,7 +1305,7 @@ void Application::CreateSphereEntity()
     ent.GetMaterialComponent().MaterialData.DiffuseTexture = nullptr;
     ent.PickingRadius = 1.0f;
     ent.Collider = Entity::ColliderShape::Sphere;
-    // Novas entidades criadas manualmente sÃ£o estÃ¡ticas por padrÃ£o
+    // Novas entidades criadas manualmente sÃƒÂ£o estÃƒÂ¡ticas por padrÃƒÂ£o
     ent.PhysicsEnabled = false;
     ent.UseGravity = false;
     ent.IsStatic = true;
@@ -1234,7 +1332,7 @@ void Application::CreateCylinderEntity()
     ent.GetMaterialComponent().MaterialData.DiffuseTexture = nullptr;
     ent.PickingRadius = 1.0f;
     ent.Collider = Entity::ColliderShape::Cylinder;
-    // Novas entidades criadas manualmente sÃ£o estÃ¡ticas por padrÃ£o
+    // Novas entidades criadas manualmente sÃƒÂ£o estÃƒÂ¡ticas por padrÃƒÂ£o
     ent.PhysicsEnabled = false;
     ent.UseGravity = false;
     ent.IsStatic = true;
@@ -1260,7 +1358,7 @@ void Application::CreateConeEntity()
     ent.GetMaterialComponent().MaterialData.Color[3] = 1.0f;
     ent.GetMaterialComponent().MaterialData.DiffuseTexture = nullptr;
     ent.PickingRadius = 1.0f;
-    // Novas entidades criadas manualmente sÃ£o estÃ¡ticas por padrÃ£o
+    // Novas entidades criadas manualmente sÃƒÂ£o estÃƒÂ¡ticas por padrÃƒÂ£o
     ent.PhysicsEnabled = false;
     ent.UseGravity = false;
     ent.IsStatic = true;
@@ -1295,13 +1393,37 @@ Application::Application(const ProjectConfig& config)
 {
     std::cout << "Iniciando Application..." << std::endl;
 
-    // Eventos de física → scripts e FixedUpdate → runtime de scripting.
-    // Os handlers mantêm Engine/Physics independente do ScriptingRuntime.
+    // Eventos de fÃ­sica â†’ scripts e FixedUpdate â†’ runtime de scripting.
+    // Os handlers mantÃªm Engine/Physics independente do ScriptingRuntime.
     m_PhysicsWorld.SetCollisionEventHandler(
-        [](uint64_t entityA, uint64_t entityB, int eventType,
+        [this](uint64_t entityA, uint64_t entityB, int eventType,
            float cx, float cy, float cz,
            float nx, float ny, float nz, float impulse)
         {
+            const auto pair = std::minmax(entityA, entityB);
+            if (eventType == 0 || eventType == 1 || eventType == 3 || eventType == 4)
+            {
+                // Cada par gera callback em ambas as direções. Guardamos uma
+                // única orientação estável para o overlay do viewport.
+                if (entityA < entityB)
+                {
+                    PhysicsContactDebugInfo info;
+                    info.EntityA = entityA;
+                    info.EntityB = entityB;
+                    info.PointX = cx;
+                    info.PointY = cy;
+                    info.PointZ = cz;
+                    info.NormalX = nx;
+                    info.NormalY = ny;
+                    info.NormalZ = nz;
+                    info.IsTrigger = eventType == 3 || eventType == 4;
+                    m_PhysicsContactDebugInfo[pair] = info;
+                }
+            }
+            else
+            {
+                m_PhysicsContactDebugInfo.erase(pair);
+            }
             ScriptingRuntime::Instance().FireCollisionEvent(
                 entityA, entityB, eventType, cx, cy, cz, nx, ny, nz, impulse);
         });
@@ -1318,11 +1440,11 @@ Application::Application(const ProjectConfig& config)
     }
     m_GraphicsQuality = m_ProjectConfig.Quality;
 
-    // Aplica configuraÃ§Ãµes de qualidade grÃ¡fica antes de inicializar o renderer
+    // Aplica configuraÃƒÂ§ÃƒÂµes de qualidade grÃƒÂ¡fica antes de inicializar o renderer
     switch (m_ProjectConfig.Quality)
     {
         case GraphicsQuality::Performance:
-            // Performance reduz a resolução, mas não elimina sombras locais;
+            // Performance reduz a resoluÃ§Ã£o, mas nÃ£o elimina sombras locais;
             // luz artificial sem sombra parece quebrada no viewport.
             m_ShadowIntensity = 0.5f;
             m_AmbientLight    = 0.5f;
@@ -1363,9 +1485,9 @@ Application::Application(const ProjectConfig& config)
     std::cout << "Renderer iniciado com sucesso!" << std::endl;
 
     LoadGlobalEditorSettings();
-    // A preferência do arquivo inicia a janela (Main.cpp lê antes de construí-la).
-    // A sessão ativa é a autoridade durante a execução; nunca deixar a UI mostrar
-    // uma API escolhida que ainda não foi carregada.
+    // A preferÃªncia do arquivo inicia a janela (Main.cpp lÃª antes de construÃ­-la).
+    // A sessÃ£o ativa Ã© a autoridade durante a execuÃ§Ã£o; nunca deixar a UI mostrar
+    // uma API escolhida que ainda nÃ£o foi carregada.
     m_GlobalEditorSettings.RequestedGraphicsAPI = m_Window.GetGraphicsAPI();
     m_Renderer.SetRequestedGraphicsAPI(m_Window.GetGraphicsAPI());
     InitImGui();
@@ -1378,7 +1500,7 @@ Application::Application(const ProjectConfig& config)
     ThumbnailManager::Initialize();
     RenderLoadingSplash(0.20f, "Preparando thumbnails...");
 
-    // Usa a pasta do projeto como base para o AssetDatabase, se disponÃ­vel
+    // Usa a pasta do projeto como base para o AssetDatabase, se disponÃƒÂ­vel
     if (!m_ProjectConfig.ProjectPath.empty())
     {
         try { std::filesystem::current_path(m_ProjectConfig.ProjectPath); }
@@ -1411,10 +1533,10 @@ Application::Application(const ProjectConfig& config)
     EditorObjects::CreateDefaultObjects(m_Scene);
     RenderLoadingSplash(0.82f, "Montando cena...");
 
-    // A cena inicial é carregada uma única vez pelo SceneManager abaixo. Fazer
-    // LoadScene aqui também lia e reconstruía a mesma cena duas vezes durante
-    // a inicialização, prolongando o splash em projetos maiores.
-    // Axis era um mesh auxiliar antigo e nÃ£o deve existir como entidade da cena.
+    // A cena inicial Ã© carregada uma Ãºnica vez pelo SceneManager abaixo. Fazer
+    // LoadScene aqui tambÃ©m lia e reconstruÃ­a a mesma cena duas vezes durante
+    // a inicializaÃ§Ã£o, prolongando o splash em projetos maiores.
+    // Axis era um mesh auxiliar antigo e nÃƒÂ£o deve existir como entidade da cena.
     // Os eixos atuais continuam sendo desenhados pelo GridRenderer.
     for (int i = static_cast<int>(m_Scene.GetEntities().size()) - 1; i >= 0; --i)
     {
@@ -1426,8 +1548,8 @@ Application::Application(const ProjectConfig& config)
     m_SelectedID = 0;
     RenderLoadingSplash(0.94f, "Finishing project...");
 
-    // As preferÃªncias do editor sÃ£o independentes da cena e sÃ£o restauradas
-    // depois do carregamento para nÃ£o serem sobrescritas por dados da cena.
+    // As preferÃƒÂªncias do editor sÃƒÂ£o independentes da cena e sÃƒÂ£o restauradas
+    // depois do carregamento para nÃƒÂ£o serem sobrescritas por dados da cena.
     m_SceneManager.RefreshProjectLevels(m_ProjectConfig.ProjectPath);
     if (!m_ProjectConfig.ScenePath.empty() && std::filesystem::exists(m_ProjectConfig.ScenePath))
     {
@@ -1485,7 +1607,7 @@ Application::Application(const ProjectConfig& config)
     if (!m_ProjectConfig.RuntimeGame)
         CheckForRecoverySnapshot();
 
-    // Registra este Application no global (acessÃ­vel pelo close callback via extern)
+    // Registra este Application no global (acessÃƒÂ­vel pelo close callback via extern)
     g_CurrentApplication = this;
 
     glfwSetWindowCloseCallback(m_Window.GetNativeWindow(), [](GLFWwindow* w)
@@ -1501,8 +1623,8 @@ Application::Application(const ProjectConfig& config)
     PrintHierarchy();
     PrintInspector();
 
-    // O runtime .NET é pesado e não deve bloquear a transição para o editor
-    // em projetos que ainda não possuem scripts. Antes, o splash chegava a
+    // O runtime .NET Ã© pesado e nÃ£o deve bloquear a transiÃ§Ã£o para o editor
+    // em projetos que ainda nÃ£o possuem scripts. Antes, o splash chegava a
     // 100% e ficava preso aqui enquanto HostFxr/AssemblyManager iniciavam.
     bool projectHasScripts = false;
     for (const Entity& entity : m_Scene.GetEntities())
@@ -1541,9 +1663,9 @@ Application::Application(const ProjectConfig& config)
         std::cout << "[Scripting] Nenhum script no projeto; runtime gerenciado adiado."
                   << std::endl;
 
-    // Só encerra o splash depois de todas as tarefas de inicialização. Antes,
-    // ele era desenhado em 100% antes da análise de scripts e podia permanecer
-    // visível enquanto o editor já aguardava a transição.
+    // SÃ³ encerra o splash depois de todas as tarefas de inicializaÃ§Ã£o. Antes,
+    // ele era desenhado em 100% antes da anÃ¡lise de scripts e podia permanecer
+    // visÃ­vel enquanto o editor jÃ¡ aguardava a transiÃ§Ã£o.
     RenderLoadingSplash(1.0f, "Concluido");
     m_LoadingSplashActive = false;
 }
@@ -1658,22 +1780,24 @@ std::string Application::BuildEditorSettingsSnapshot() const
         << m_FaceScaleHandlesEnabled << '|'
         << m_EditDuringPlay << '|'
         << m_ShowHierarchy << '|' << m_ShowInspector << '|' << m_ShowAIPanel << '|'
-        << m_ShowAssetBrowser << '|' << m_HierarchyWidth << '|' << m_InspectorWidth;
+        << m_ShowAssetBrowser << '|' << m_HierarchyWidth << '|' << m_InspectorWidth << '|'
+        << m_EditorDockLayoutVersion;
     return snapshot.str();
 }
 
 void Application::LoadEditorSettings()
 {
-    // AudioSystem/AudioMixer sobrevivem à troca de projeto como singletons.
-    // Sempre comece pelo estado padrão e só depois aplique o arquivo do projeto
+    // AudioSystem/AudioMixer sobrevivem Ã  troca de projeto como singletons.
+    // Sempre comece pelo estado padrÃ£o e sÃ³ depois aplique o arquivo do projeto
     // atual, evitando herdar volumes/mutes do projeto aberto anteriormente.
     m_AudioSystem.SetMasterVolume(1.0f);
     AudioMixer::Get().Reset();
     AudioMixer::Get().Load(m_ProjectConfig.ProjectPath);
-    // Preferências são isoladas por projeto; projetos sem arquivo próprio
-    // começam com os padrões, sem herdar valores do projeto anterior.
+    // PreferÃªncias sÃ£o isoladas por projeto; projetos sem arquivo prÃ³prio
+    // comeÃ§am com os padrÃµes, sem herdar valores do projeto anterior.
     m_FaceScaleHandlesEnabled = false;
     m_EditDuringPlay = true;
+    m_EditorDockLayoutVersion = 0;
 
     std::ifstream file(GetEditorSettingsPath());
     if (file.is_open())
@@ -1759,8 +1883,8 @@ void Application::LoadEditorSettings()
                 else if (key == "ContactShadowStrength") m_Scene.GetLightingManager().Settings.ContactShadowStrength = std::clamp(std::stof(value), 0.0f, 1.0f);
                 else if (key == "ContactShadowDistance") m_Scene.GetLightingManager().Settings.ContactShadowDistance = std::clamp(std::stof(value), 0.01f, 10.0f);
                 else if (key == "ShadowDistance")       m_Scene.GetLightingManager().Settings.ShadowDistance = std::clamp(std::stof(value), 10.0f, 10000.0f);
-                else if (key == "ShadowMapResolution")  m_Scene.GetLightingManager().Settings.ShadowMapResolution = std::clamp(std::stoi(value), 512, 4096);
-                else if (key == "PointShadowMapResolution") m_Scene.GetLightingManager().Settings.PointShadowMapResolution = std::clamp(std::stoi(value), 256, 2048);
+                else if (key == "ShadowMapResolution")  m_Scene.GetLightingManager().Settings.ShadowMapResolution = std::clamp(std::stoi(value), 256, 8192);
+                else if (key == "PointShadowMapResolution") m_Scene.GetLightingManager().Settings.PointShadowMapResolution = std::clamp(std::stoi(value), 128, 4096);
                 else if (key == "AudioMasterVolume")    m_AudioSystem.SetMasterVolume(std::clamp(std::stof(value), 0.0f, 1.0f));
                 else if (key == "AudioMusicVolume")     AudioMixer::Get().GetGroup(MixerGroupID::Music) ? AudioMixer::Get().GetGroup(MixerGroupID::Music)->SetVolume(std::clamp(std::stof(value), 0.0f, 1.0f)) : (void)0;
                 else if (key == "AudioSFXVolume")       AudioMixer::Get().GetGroup(MixerGroupID::SFX)   ? AudioMixer::Get().GetGroup(MixerGroupID::SFX)->SetVolume(std::clamp(std::stof(value), 0.0f, 1.0f))   : (void)0;
@@ -1883,6 +2007,7 @@ void Application::LoadEditorSettings()
                 else if (key == "ShowInspector")        m_ShowInspector = boolValue;
                 else if (key == "ShowAIPanel")          m_ShowAIPanel = boolValue;
                 else if (key == "ShowAssetBrowser")     m_ShowAssetBrowser = boolValue;
+                else if (key == "DockLayoutVersion")    m_EditorDockLayoutVersion = std::max(0, std::stoi(value));
                 else if (key == "HierarchyWidth")       m_HierarchyWidth = std::clamp(std::stof(value), 200.0f, 800.0f);
                 else if (key == "InspectorWidth")       m_InspectorWidth = std::clamp(std::stof(value), 200.0f, 800.0f);
             }
@@ -1905,10 +2030,10 @@ void Application::LoadEditorSettings()
             m_ProjectConfig.Quality = m_GraphicsQuality;
             m_Renderer.SetQuality(m_GraphicsQuality);
 
-            // A qualidade controla se os mapas existem, mas nÃ£o deve deixar
-            // o Ultra sem sombras sÃ³ porque um valor antigo de intensidade
+            // A qualidade controla se os mapas existem, mas nÃƒÂ£o deve deixar
+            // o Ultra sem sombras sÃƒÂ³ porque um valor antigo de intensidade
             // (salvo no modo Performance) foi carregado. Quando o arquivo
-            // nÃ£o tinha uma intensidade explÃ­cita, usa o padrÃ£o do preset.
+            // nÃƒÂ£o tinha uma intensidade explÃƒÂ­cita, usa o padrÃƒÂ£o do preset.
             if (!shadowIntensityWasSaved)
             {
                 switch (m_GraphicsQuality)
@@ -1924,14 +2049,14 @@ void Application::LoadEditorSettings()
                      m_GraphicsQuality != GraphicsQuality::UltraPerformance &&
                      m_ShadowIntensity <= 0.001f)
             {
-                // Corrige preferÃªncias antigas que ficaram com 0 ao trocar
+                // Corrige preferÃƒÂªncias antigas que ficaram com 0 ao trocar
                 // de Performance para Balanced/Ultra.
                 m_ShadowIntensity = m_GraphicsQuality == GraphicsQuality::Ultra ? 1.0f :
                     (m_GraphicsQuality == GraphicsQuality::HighFidelity ? 0.85f : 0.5f);
             }
 
-            // Migrate values saved by the old Ultra Performance preset, which
-            // disabled all shadows and used excessive ambient light.
+            // Migra os valores que o antigo preset Ultra Performance salvava
+            // com sombras completamente desligadas e luz ambiente excessiva.
             if (m_GraphicsQuality == GraphicsQuality::UltraPerformance)
             {
                 if (m_ShadowIntensity <= 0.001f)
@@ -1942,8 +2067,8 @@ void Application::LoadEditorSettings()
         }
     }
 
-    // O perfil escolhido no Hub também configura os limites reais do sistema
-    // de iluminação após cena e preferências do projeto terem sido lidas.
+    // O perfil escolhido no Hub tambÃ©m configura os limites reais do sistema
+    // de iluminaÃ§Ã£o apÃ³s cena e preferÃªncias do projeto terem sido lidas.
     if (!m_SceneHasLightingSettings)
         ApplyGraphicsPresetToLighting(m_Scene.GetLightingManager().Settings, m_GraphicsQuality);
     // Garante Enabled=true independente do arquivo de cena (cenas velhas tinham 0).
@@ -2090,6 +2215,7 @@ void Application::SaveEditorSettings()
         file << "ShowInspector=" << m_ShowInspector << "\n";
         file << "ShowAIPanel=" << m_ShowAIPanel << "\n";
         file << "ShowAssetBrowser=" << m_ShowAssetBrowser << "\n";
+        file << "DockLayoutVersion=" << m_EditorDockLayoutVersion << "\n";
         file << "HierarchyWidth=" << m_HierarchyWidth << "\n";
         file << "InspectorWidth=" << m_InspectorWidth << "\n";
 
@@ -2122,7 +2248,7 @@ void Application::AutoSaveEditorSettings()
 }
 
 // ---------------------------------------------------------------------------
-// ConfiguraÃ§Ãµes globais do editor (mesmo arquivo do ProjectHub)
+// ConfiguraÃƒÂ§ÃƒÂµes globais do editor (mesmo arquivo do ProjectHub)
 // ---------------------------------------------------------------------------
 static std::filesystem::path GetEditorSystemFontPath(int fontIndex)
 {
@@ -2224,7 +2350,7 @@ void Application::ApplyGlobalEditorSettings(bool rebuildFonts)
                 ImFont* font = std::filesystem::exists(fontPath)
                     ? io->Fonts->AddFontFromFileTTF(fontPath.string().c_str(), 13.0f * dpiScale)
                     : nullptr;
-                if (!font) io->Fonts->AddFontDefault(); // preserva índice estável
+                if (!font) io->Fonts->AddFontDefault(); // preserva Ã­ndice estÃ¡vel
             }
             const int defaultFontIndex = std::clamp(m_GlobalEditorSettings.FontIndex, 0, 5) + 1;
             io->FontDefault = defaultFontIndex < io->Fonts->Fonts.Size
@@ -2302,11 +2428,11 @@ void Application::RenderGlobalEditorSettingsModal()
             if (ImGui::Checkbox(L("settings.auto_translation"), &automaticTranslation))
                 localization.SetAutoTranslationEnabled(automaticTranslation);
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip(UI("Somente rótulos fixos da interface são enviados ao serviço online; projetos, scripts e nomes de assets não são enviados."));
+                ImGui::SetTooltip(UI("Somente rÃ³tulos fixos da interface sÃ£o enviados ao serviÃ§o online; projetos, scripts e nomes de assets nÃ£o sÃ£o enviados."));
             const std::string translationStatus = localization.GetAutoTranslationStatus();
             ImGui::TextWrapped("%s", translationStatus.c_str());
             if (automaticTranslation &&
-                (translationStatus.find("indisponível") != std::string::npos ||
+                (translationStatus.find("indisponÃ­vel") != std::string::npos ||
                  translationStatus.find("unavailable") != std::string::npos) &&
                 ImGui::Button(L("settings.translation_retry")))
                 localization.RetryAutoTranslation();
@@ -2351,10 +2477,10 @@ void Application::RenderGlobalEditorSettingsModal()
             ImGui::TextUnformatted(L("settings.rendering_api"));
             ImGui::Spacing();
             const char* rendererModes[] = {
-                "Automático (recomendado)",
+                "AutomÃ¡tico (recomendado)",
                 "Somente OpenGL",
-                "Híbrido: Vulkan na interface + OpenGL na cena",
-                "Somente Vulkan (indisponível: renderer da cena incompleto)"
+                "HÃ­brido: Vulkan na interface + OpenGL na cena",
+                "Somente Vulkan (indisponÃ­vel: renderer da cena incompleto)"
             };
             int rendererMode = static_cast<int>(m_GlobalEditorSettings.RequestedRendererMode);
             ImGui::SetNextItemWidth(-1.0f);
@@ -2377,14 +2503,14 @@ void Application::RenderGlobalEditorSettingsModal()
                     SaveGlobalEditorSettings();
                 }
             }
-            ImGui::TextWrapped(UI("Automático verifica compatibilidade; a comparação de desempenho entre APIs será habilitada quando os mesmos passes da cena rodarem em ambos os backends."));
+            ImGui::TextWrapped(UI("AutomÃ¡tico verifica compatibilidade; a comparaÃ§Ã£o de desempenho entre APIs serÃ¡ habilitada quando os mesmos passes da cena rodarem em ambos os backends."));
             ImGui::Text("OpenGL: %s | %s | %s",
                 m_Renderer.GetOpenGLVendor().c_str(),
                 m_Renderer.GetOpenGLRenderer().c_str(),
                 m_Renderer.GetOpenGLVersion().c_str());
             if (!m_Renderer.GetVulkanDiagnostics().empty())
             {
-                if (ImGui::TreeNode(UI("Diagnóstico Vulkan##RendererHardware")))
+                if (ImGui::TreeNode(UI("DiagnÃ³stico Vulkan##RendererHardware")))
                 {
                     ImGui::TextWrapped("%s", m_Renderer.GetVulkanDiagnostics().c_str());
                     ImGui::TreePop();
@@ -2392,7 +2518,7 @@ void Application::RenderGlobalEditorSettingsModal()
             }
             else
             {
-                ImGui::TextDisabled(UI("A compatibilidade Vulkan ainda não foi sondada nesta sessão."));
+                ImGui::TextDisabled(UI("A compatibilidade Vulkan ainda nÃ£o foi sondada nesta sessÃ£o."));
             }
             ImGui::Spacing();
             const float apiButtonWidth = std::max(120.0f,
@@ -2424,12 +2550,12 @@ void Application::RenderGlobalEditorSettingsModal()
             ImGui::Text(L("settings.api_active"),
                 m_Renderer.GetActiveGraphicsAPI() == GraphicsAPI::OpenGL
                     ? "OpenGL (interface e cena)"
-                    : "Híbrido: Vulkan (interface) + OpenGL (cena)");
+                    : "HÃ­brido: Vulkan (interface) + OpenGL (cena)");
             ImGui::Text(L("settings.api_selected"),
                 m_GlobalEditorSettings.RequestedRendererMode == RendererMode::Automatic
-                    ? "Automático (seleção segura: OpenGL até haver benchmark comparável)"
+                    ? "AutomÃ¡tico (seleÃ§Ã£o segura: OpenGL atÃ© haver benchmark comparÃ¡vel)"
                     : (m_GlobalEditorSettings.RequestedGraphicsAPI == GraphicsAPI::OpenGL
-                        ? "Somente OpenGL" : "Híbrido (experimental)") );
+                        ? "Somente OpenGL" : "HÃ­brido (experimental)") );
             ImGui::TextWrapped("%s", L("settings.api_stage_note"));
 
             if (ImGui::BeginPopupModal("VulkanExperimentalConfirmation", nullptr,
@@ -2483,7 +2609,7 @@ void Application::RenderGlobalEditorSettingsModal()
         ImGui::EndTabBar();
     }
 
-    // ---------- BotÃµes ----------
+    // ---------- BotÃƒÂµes ----------
     ImVec2 btnSize(140.f, 34.f);
     float avail = ImGui::GetContentRegionAvail().x;
     ImGui::SetCursorPosX(avail - (btnSize.x * 2.f + 12.f));
@@ -2505,7 +2631,7 @@ void Application::RenderGlobalEditorSettingsModal()
     ImGui::PushStyleColor(ImGuiCol_ButtonActive,  ImVec4(0.18f, 0.18f, 0.18f, 1.f));
     if (ImGui::Button(L("common.cancel"), btnSize))
     {
-        // Descarta alteraÃ§Ãµes â€” recarrega do disco.
+        // Descarta alteraÃƒÂ§ÃƒÂµes Ã¢â‚¬â€ recarrega do disco.
         LoadGlobalEditorSettings();
         m_FontRebuildPending = true;
         ApplyGlobalEditorSettings(false);
@@ -2565,7 +2691,7 @@ void Application::RenderLoadingSplash(float progress, const char* status)
     const ImVec2 center(origin.x + size.x * 0.5f, origin.y + size.y * 0.5f);
     const float time = static_cast<float>(ImGui::GetTime());
 
-    // Fundo simples, com apenas uma luz suave para não competir com a logo.
+    // Fundo simples, com apenas uma luz suave para nÃ£o competir com a logo.
     draw->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + size.y),
                         IM_COL32(7, 11, 27, 255));
     draw->AddCircleFilled(ImVec2(center.x - 230.0f, center.y - 180.0f),
@@ -2625,7 +2751,7 @@ void Application::ReturnToProjectHub()
     SaveEditorSettings();
     m_SurvivalGame.Save(MakeDemoGameContext());
     SaveScene();
-    if (m_SceneDirty) return; // mantÃ©m o editor aberto se o salvamento falhar
+    if (m_SceneDirty) return; // mantÃƒÂ©m o editor aberto se o salvamento falhar
 
     m_SessionResult.Action = ProjectSessionAction::ReturnToHub;
     glfwSetWindowShouldClose(m_Window.GetNativeWindow(), GLFW_TRUE);
@@ -2644,7 +2770,7 @@ void Application::OpenAnotherProject()
     m_SurvivalGame.Save(MakeDemoGameContext());
     SaveScene();
     SaveEditorSettings();
-    if (m_SceneDirty) return; // nÃ£o troca de projeto se nÃ£o foi possÃ­vel proteger a cena atual
+    if (m_SceneDirty) return; // nÃƒÂ£o troca de projeto se nÃƒÂ£o foi possÃƒÂ­vel proteger a cena atual
 
     m_SessionResult.Action = ProjectSessionAction::OpenAnotherProject;
     m_SessionResult.NextProject.ProjectPath = registered.Path;
@@ -2661,752 +2787,15 @@ void Application::PrintInspector()
 
 int Application::RunPhysicsRegressionTests()
 {
-    constexpr float step = 1.0f / 60.0f;
-    int failures = 0;
-    auto check = [&](bool condition, const char* name)
-    {
-        std::cout << (condition ? "[PhysicsTest] PASS: " : "[PhysicsTest] FAIL: ")
-                  << name << std::endl;
-        if (!condition)
-            ++failures;
-    };
-    auto configureBody = [](Entity& entity, const Vector3& position,
-                            bool isStatic, Entity::ColliderShape shape)
-    {
-        entity.GetTransform().Position = position;
-        entity.GetTransform().Scale = Vector3(1.0f, 1.0f, 1.0f);
-        entity.GetTransform().Rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
-        entity.PhysicsEnabled = true;
-        entity.ColliderEnabled = true;
-        entity.IsStatic = isStatic;
-        entity.UseGravity = !isStatic;
-        entity.Collider = shape;
-        entity.Mass = 1.0f;
-        entity.Restitution = 0.0f;
-        entity.Friction = 0.8f;
-        entity.Velocity = Vector3(0.0f, 0.0f, 0.0f);
-        entity.AngularVelocity = Vector3(0.0f, 0.0f, 0.0f);
-    };
-
-    m_WorldMode = WorldMode::World3D;
-
-    // 1) Gravidade: um corpo livre deve adquirir aproximadamente g*t de
-    // velocidade e deslocar-se para baixo de forma determinística.
-    m_Scene.Clear();
-    Entity& fallingSphere = m_Scene.CreateEntity();
-    configureBody(fallingSphere, Vector3(0.0f, 10.0f, 0.0f), false,
-                  Entity::ColliderShape::Sphere);
-    fallingSphere.PickingRadius = 0.5f;
-    fallingSphere.ColliderEnabled = false;
-    for (int i = 0; i < 60; ++i)
-        SimulatePhysicsStep(step);
-    check(fallingSphere.GetTransform().Position.Y < 6.0f,
-          "gravidade desloca o corpo para baixo");
-    check(fallingSphere.Velocity.Y < -8.0f && fallingSphere.Velocity.Y > -11.0f,
-          "aceleracao gravitacional proxima de -9.81 m/s^2");
-
-    // A resistência aerodinâmica deve crescer com a velocidade: queda longa
-    // converge suavemente para uma velocidade terminal, sem clamp brusco.
-    m_Scene.Clear();
-    Entity& longFall = m_Scene.CreateEntity();
-    configureBody(longFall, Vector3(0.0f, 1000.0f, 0.0f), false,
-                  Entity::ColliderShape::Sphere);
-    longFall.ColliderEnabled = false;
-    float previousFallSpeed = 0.0f;
-    bool fallSpeedChangedSmoothly = true;
-    for (int i = 0; i < 600; ++i)
-    {
-        previousFallSpeed = longFall.Velocity.Y;
-        SimulatePhysicsStep(step);
-        fallSpeedChangedSmoothly = fallSpeedChangedSmoothly &&
-            std::abs(longFall.Velocity.Y - previousFallSpeed) < 0.5f;
-    }
-    check(longFall.Velocity.Y < -20.0f && longFall.Velocity.Y > -36.0f,
-          "queda longa se aproxima de velocidade terminal moderada");
-    check(fallSpeedChangedSmoothly,
-          "resistencia do ar reduz a aceleracao progressivamente sem salto de velocidade");
-
-    // Um corpo lançado preserva velocidade horizontal, sobe e depois retorna
-    // em arco sob ação contínua da gravidade.
-    m_Scene.Clear();
-    Entity& projectile = m_Scene.CreateEntity();
-    configureBody(projectile, Vector3(0.0f, 2.0f, 0.0f), false,
-                  Entity::ColliderShape::Sphere);
-    projectile.ColliderEnabled = false;
-    projectile.Velocity = Vector3(8.0f, 8.0f, 0.0f);
-    for (int i = 0; i < 30; ++i)
-        SimulatePhysicsStep(step);
-    const float projectileApexApproachY = projectile.GetTransform().Position.Y;
-    const float projectileHorizontalAtHalfSecond = projectile.GetTransform().Position.X;
-    for (int i = 0; i < 120; ++i)
-        SimulatePhysicsStep(step);
-    check(projectileHorizontalAtHalfSecond > 3.5f &&
-              projectileApexApproachY > 2.0f &&
-              projectile.GetTransform().Position.Y < 2.0f,
-          "impulso produz trajetória balística com subida, avanço e queda");
-
-    // Um corpo descendo uma rampa preserva a velocidade ao sair pela ponta.
-    m_Scene.Clear();
-    Entity& launchRamp = m_Scene.CreateEntity();
-    configureBody(launchRamp, Vector3(0.0f, 3.0f, 0.0f), true,
-                  Entity::ColliderShape::Box);
-    launchRamp.GetTransform().Scale = Vector3(8.0f, 0.5f, 4.0f);
-    launchRamp.GetTransform().Rotation = glm::angleAxis(
-        glm::radians(-15.0f), glm::vec3(0.0f, 0.0f, 1.0f));
-    launchRamp.Friction = 0.15f;
-    Entity& rampRunner = m_Scene.CreateEntity();
-    configureBody(rampRunner, Vector3(2.5f, 2.75f, 0.0f), false,
-                  Entity::ColliderShape::Box);
-    rampRunner.GetTransform().Scale = Vector3(1.0f, 0.4f, 0.5f);
-    rampRunner.GetTransform().Rotation = launchRamp.GetTransform().Rotation;
-    rampRunner.Velocity = Vector3(7.0f, -1.875f, 0.0f);
-    rampRunner.Friction = 0.15f;
-    for (int i = 0; i < 90; ++i)
-        SimulatePhysicsStep(step);
-    check(rampRunner.GetTransform().Position.X > 4.5f &&
-              rampRunner.Velocity.X > 3.0f,
-          "corpo atravessa a ponta da rampa preservando impulso horizontal");
-    check(rampRunner.Velocity.Y < -0.5f &&
-              rampRunner.GetTransform().Position.Y < 2.75f,
-          "corpo deixa a rampa em voo livre sem ser atraído pelo contato");
-
-    // Contato de área em rampa: um cubo alinhado à superfície e com restituição
-    // zero não deve receber torque de um vértice arbitrário nem ser lançado
-    // para fora pelo solver ao pousar.
-    m_Scene.Clear();
-    Entity& stableRamp = m_Scene.CreateEntity();
-    configureBody(stableRamp, Vector3(0.0f, 0.0f, 0.0f), true,
-                  Entity::ColliderShape::Box);
-    stableRamp.GetTransform().Scale = Vector3(12.0f, 0.5f, 6.0f);
-    stableRamp.GetTransform().Rotation = glm::angleAxis(
-        glm::radians(-15.0f), glm::vec3(0.0f, 0.0f, 1.0f));
-    stableRamp.Friction = 0.8f;
-    Entity& rampLandingBox = m_Scene.CreateEntity();
-    configureBody(rampLandingBox, Vector3(0.0f, 4.0f, 0.0f), false,
-                  Entity::ColliderShape::Box);
-    rampLandingBox.GetTransform().Rotation = stableRamp.GetTransform().Rotation;
-    rampLandingBox.Restitution = 0.0f;
-    rampLandingBox.Friction = 0.8f;
-    const glm::vec3 rampNormal = stableRamp.GetTransform().Rotation *
-        glm::vec3(0.0f, 1.0f, 0.0f);
-    float maximumRampSeparationSpeed = 0.0f;
-    for (int i = 0; i < 240; ++i)
-    {
-        SimulatePhysicsStep(step);
-        maximumRampSeparationSpeed = std::max(maximumRampSeparationSpeed,
-            rampLandingBox.Velocity.X * rampNormal.x +
-            rampLandingBox.Velocity.Y * rampNormal.y +
-            rampLandingBox.Velocity.Z * rampNormal.z);
-    }
-    const float rampLandingAngularSpeed = std::sqrt(
-        rampLandingBox.AngularVelocity.X * rampLandingBox.AngularVelocity.X +
-        rampLandingBox.AngularVelocity.Y * rampLandingBox.AngularVelocity.Y +
-        rampLandingBox.AngularVelocity.Z * rampLandingBox.AngularVelocity.Z);
-    check(maximumRampSeparationSpeed < 0.20f,
-          "impacto sem restituição na rampa não lança o cubo para longe da superfície");
-    check(rampLandingAngularSpeed < 0.60f,
-          "contato alinhado na rampa não injeta rotação artificial persistente");
-
-    // 2) Repouso: a plataforma e o corpo devem terminar sem penetração nem
-    // velocidade vertical residual relevante.
-    m_Scene.Clear();
-    Entity& platform = m_Scene.CreateEntity();
-    configureBody(platform, Vector3(0.0f, -0.5f, 0.0f), true,
-                  Entity::ColliderShape::Box);
-    platform.GetTransform().Scale = Vector3(20.0f, 1.0f, 20.0f);
-    Entity& restingBox = m_Scene.CreateEntity();
-    configureBody(restingBox, Vector3(0.0f, 6.0f, 0.0f), false,
-                  Entity::ColliderShape::Box);
-    for (int i = 0; i < 360; ++i)
-        SimulatePhysicsStep(step);
-    std::cout << "[PhysicsTest] repouso: posY="
-              << restingBox.GetTransform().Position.Y
-              << " velY=" << restingBox.Velocity.Y << std::endl;
-    check(restingBox.GetTransform().Position.Y >= 0.49f,
-          "corpo nao penetra o piso");
-    check(std::abs(restingBox.Velocity.Y) < 0.08f,
-          "corpo estabiliza em repouso");
-
-    // 3) Colisão dinâmica: duas caixas com velocidades opostas devem
-    // separar-se após o impacto, sem atravessar uma à outra.
-    m_Scene.Clear();
-    Entity& leftBox = m_Scene.CreateEntity();
-    configureBody(leftBox, Vector3(-2.0f, 2.0f, 0.0f), false,
-                  Entity::ColliderShape::Box);
-    leftBox.UseGravity = false;
-    leftBox.Velocity.X = 4.0f;
-    leftBox.Restitution = 0.6f;
-    Entity& rightBox = m_Scene.CreateEntity();
-    configureBody(rightBox, Vector3(2.0f, 2.0f, 0.0f), false,
-                  Entity::ColliderShape::Box);
-    rightBox.UseGravity = false;
-    rightBox.Velocity.X = -4.0f;
-    rightBox.Restitution = 0.6f;
-    for (int i = 0; i < 90; ++i)
-        SimulatePhysicsStep(step);
-    check(leftBox.GetTransform().Position.X < rightBox.GetTransform().Position.X,
-          "caixas permanecem separadas apos a colisao");
-    check(leftBox.Velocity.X < 0.0f && rightBox.Velocity.X > 0.0f,
-          "impulso troca o sentido das velocidades");
-
-    // 4) Caso de regressão: cubo dinâmico levemente inclinado sobre cubo
-    // estático não pode conservar torque indefinidamente.
-    m_Scene.Clear();
-    Entity& staticCube = m_Scene.CreateEntity();
-    configureBody(staticCube, Vector3(0.0f, 0.5f, 0.0f), true,
-                  Entity::ColliderShape::Box);
-    staticCube.GetTransform().Scale = Vector3(4.0f, 1.0f, 4.0f);
-    Entity& dynamicCube = m_Scene.CreateEntity();
-    configureBody(dynamicCube, Vector3(0.0f, 4.0f, 0.0f), false,
-                  Entity::ColliderShape::Box);
-    dynamicCube.GetTransform().Rotation = glm::angleAxis(
-        glm::radians(8.0f), glm::vec3(0.0f, 0.0f, 1.0f));
-    for (int i = 0; i < 600; ++i)
-        SimulatePhysicsStep(step);
-    const float angularSpeed = std::sqrt(
-        dynamicCube.AngularVelocity.X * dynamicCube.AngularVelocity.X +
-        dynamicCube.AngularVelocity.Y * dynamicCube.AngularVelocity.Y +
-        dynamicCube.AngularVelocity.Z * dynamicCube.AngularVelocity.Z);
-    check(dynamicCube.GetTransform().Position.Y >= 0.49f,
-          "cubo dinamico nao atravessa o cubo estatico");
-    check(angularSpeed < 0.05f,
-          "cubo apoiado para de girar");    // 5) Atrito: caixas com atrito alto e baixo devem desacelerar de forma
-    // diferente quando deslizam sobre uma plataforma estática.
-    m_Scene.Clear();
-    Entity& floorF = m_Scene.CreateEntity();
-    configureBody(floorF, Vector3(0.0f, -0.5f, 0.0f), true,
-                  Entity::ColliderShape::Box);
-    floorF.GetTransform().Scale = Vector3(20.0f, 1.0f, 20.0f);
-    Entity& lowFriction = m_Scene.CreateEntity();
-    configureBody(lowFriction, Vector3(-2.0f, 1.0f, 0.0f), false,
-                  Entity::ColliderShape::Box);
-    lowFriction.Velocity.X = 6.0f;
-    lowFriction.Friction = 0.05f;
-    Entity& highFriction = m_Scene.CreateEntity();
-    configureBody(highFriction, Vector3(2.0f, 1.0f, 0.0f), false,
-                  Entity::ColliderShape::Box);
-    highFriction.Velocity.X = 6.0f;
-    highFriction.Friction = 0.9f;
-    for (int i = 0; i < 300; ++i)
-        SimulatePhysicsStep(step);
-    check(std::abs(highFriction.Velocity.X) < std::abs(lowFriction.Velocity.X),
-          "objeto com mais atrito desacelera mais rapido");
-
-    // 6) Massa: aplicar a mesma quantidade de impulso em corpos com massas
-    // distintas produz velocidades inversamente proporcionais.
-    m_Scene.Clear();
-    Entity& light = m_Scene.CreateEntity();
-    configureBody(light, Vector3(-1.0f, 1.0f, 0.0f), false,
-                  Entity::ColliderShape::Box);
-    light.Mass = 0.5f;
-    Entity& heavy = m_Scene.CreateEntity();
-    configureBody(heavy, Vector3(1.0f, 1.0f, 0.0f), false,
-                  Entity::ColliderShape::Box);
-    heavy.Mass = 5.0f;
-    // Simula um impulso horizontal idêntico: deltaV = impulse / mass
-    const float impulse = 10.0f;
-    light.Velocity.X += impulse / light.Mass;
-    heavy.Velocity.X += impulse / heavy.Mass;
-    check(std::abs(light.Velocity.X) > std::abs(heavy.Velocity.X),
-          "massa menor recebe maior velocidade apos impulso igual");
-
-    // 7) Cubo dinâmico sobre estático — variação de massa: mesmo com massa
-    // grande o estático não deve penetrar e o dinâmico deve estabilizar.
-    m_Scene.Clear();
-    Entity& staticLarge = m_Scene.CreateEntity();
-    configureBody(staticLarge, Vector3(0.0f, 0.5f, 0.0f), true,
-                  Entity::ColliderShape::Box);
-    staticLarge.GetTransform().Scale = Vector3(4.0f, 1.0f, 4.0f);
-    Entity& dynamicHeavy = m_Scene.CreateEntity();
-    configureBody(dynamicHeavy, Vector3(0.0f, 8.0f, 0.0f), false,
-                  Entity::ColliderShape::Box);
-    dynamicHeavy.Mass = 50.0f; // muito mais pesado
-    dynamicHeavy.GetTransform().Rotation = glm::angleAxis(
-        glm::radians(5.0f), glm::vec3(0.0f, 0.0f, 1.0f));
-    for (int i = 0; i < 600; ++i)
-        SimulatePhysicsStep(step);
-    check(dynamicHeavy.GetTransform().Position.Y >= 0.49f,
-          "cubo pesado nao atravessa o cubo estatico");
-
-    // 8) Regressão principal: queda sobre um collider estático real. O corpo
-    // deve absorver o impacto sem quicar, sem receber torque artificial e
-    // sem acumular velocidade depois de entrar em repouso.
-    m_Scene.Clear();
-    Entity& realFloor = m_Scene.CreateEntity();
-    configureBody(realFloor, Vector3(0.0f, -0.5f, 0.0f), true,
-                  Entity::ColliderShape::Box);
-    realFloor.GetTransform().Scale = Vector3(20.0f, 1.0f, 20.0f);
-    Entity& tiltedDrop = m_Scene.CreateEntity();
-    configureBody(tiltedDrop, Vector3(0.0f, 8.0f, 0.0f), false,
-                  Entity::ColliderShape::Box);
-    tiltedDrop.Restitution = 0.0f;
-    tiltedDrop.GetTransform().Rotation = glm::angleAxis(
-        glm::radians(6.0f), glm::vec3(0.0f, 0.0f, 1.0f));
-    float maximumUpwardVelocity = 0.0f;
-    for (int i = 0; i < 600; ++i)
-    {
-        SimulatePhysicsStep(step);
-        maximumUpwardVelocity = std::max(maximumUpwardVelocity,
-                                         tiltedDrop.Velocity.Y);
-    }
-    const float settledAngularSpeed = std::sqrt(
-        tiltedDrop.AngularVelocity.X * tiltedDrop.AngularVelocity.X +
-        tiltedDrop.AngularVelocity.Y * tiltedDrop.AngularVelocity.Y +
-        tiltedDrop.AngularVelocity.Z * tiltedDrop.AngularVelocity.Z);
-    const glm::mat3 settledAxes = glm::mat3_cast(
-        glm::normalize(tiltedDrop.GetTransform().Rotation));
-    const float settledFaceAlignment = std::max({
-        std::abs(glm::dot(glm::normalize(settledAxes[0]), glm::vec3(0.0f, 1.0f, 0.0f))),
-        std::abs(glm::dot(glm::normalize(settledAxes[1]), glm::vec3(0.0f, 1.0f, 0.0f))),
-        std::abs(glm::dot(glm::normalize(settledAxes[2]), glm::vec3(0.0f, 1.0f, 0.0f)))
-    });
-    check(tiltedDrop.GetTransform().Position.Y >= 0.49f,
-          "queda em piso estatico real nao atravessa");
-    check(std::abs(tiltedDrop.Velocity.Y) < 0.05f &&
-              maximumUpwardVelocity < 2.5f,
-          "impacto no piso real dissipa o movimento e nao produz quiques sustentados");
-    check(settledAngularSpeed < 0.05f,
-          "impacto no piso real nao produz giro residual");
-    check(settledFaceAlignment > 0.9986f,
-          "cubo 3D que cai inclinado termina apoiado por uma face inteira");
-
-    // Queda em diagonal significativa: a estabilização de repouso não pode
-    // mascarar a rotação inicial nem o impacto pode manter energia acumulada.
-    m_Scene.Clear();
-    Entity& diagonalFloor3D = m_Scene.CreateEntity();
-    configureBody(diagonalFloor3D, Vector3(0.0f, -0.5f, 0.0f), true,
-                  Entity::ColliderShape::Box);
-    diagonalFloor3D.GetTransform().Scale = Vector3(20.0f, 1.0f, 20.0f);
-    Entity& diagonalDrop3D = m_Scene.CreateEntity();
-    configureBody(diagonalDrop3D, Vector3(0.0f, 5.0f, 0.0f), false,
-                  Entity::ColliderShape::Box);
-    diagonalDrop3D.Restitution = 0.0f;
-    diagonalDrop3D.GetTransform().Rotation = glm::angleAxis(
-        glm::radians(28.0f), glm::vec3(0.0f, 0.0f, 1.0f));
-    float maximumDiagonalImpactSpeed = 0.0f;
-    for (int i = 0; i < 360; ++i)
-    {
-        SimulatePhysicsStep(step);
-        const float speed = std::sqrt(
-            diagonalDrop3D.Velocity.X * diagonalDrop3D.Velocity.X +
-            diagonalDrop3D.Velocity.Y * diagonalDrop3D.Velocity.Y +
-            diagonalDrop3D.Velocity.Z * diagonalDrop3D.Velocity.Z);
-        maximumDiagonalImpactSpeed = std::max(maximumDiagonalImpactSpeed, speed);
-    }
-    const float diagonalAngularSpeed = std::sqrt(
-        diagonalDrop3D.AngularVelocity.X * diagonalDrop3D.AngularVelocity.X +
-        diagonalDrop3D.AngularVelocity.Y * diagonalDrop3D.AngularVelocity.Y +
-        diagonalDrop3D.AngularVelocity.Z * diagonalDrop3D.AngularVelocity.Z);
-    check(diagonalDrop3D.GetTransform().Position.Y > 0.40f &&
-              std::abs(diagonalDrop3D.Velocity.Y) < 0.20f,
-          "cubo 3D inclinado repousa sobre o piso sem atravessar nem quicar continuamente");
-    check(maximumDiagonalImpactSpeed < 12.0f && diagonalAngularSpeed < 1.0f,
-          "impacto diagonal 3D dissipa energia sem giro residual excessivo");
-
-    // 9) Centro de massa dentro da área de apoio: mesmo com parte da base
-    // para fora, um cubo com a maior parte apoiada permanece estável.
-    m_Scene.Clear();
-    Entity& edgePlatformStable = m_Scene.CreateEntity();
-    configureBody(edgePlatformStable, Vector3(0.0f, -0.5f, 0.0f), true,
-                  Entity::ColliderShape::Box);
-    edgePlatformStable.GetTransform().Scale = Vector3(4.0f, 1.0f, 4.0f);
-    Entity& overhangingBox = m_Scene.CreateEntity();
-    configureBody(overhangingBox, Vector3(1.75f, 0.55f, 0.0f), false,
-                  Entity::ColliderShape::Box);
-    for (int i = 0; i < 180; ++i)
-        SimulatePhysicsStep(step);
-    check(overhangingBox.GetTransform().Position.Y > 0.42f &&
-              overhangingBox.GetTransform().Position.X < 2.0f,
-          "cubo permanece apoiado quando o centro de massa esta dentro da plataforma");
-
-    // 10) Centro de massa além do contorno: a reação no limite deve produzir
-    // torque e o corpo começa a tombar, em vez de ficar suspenso no ar.
-    m_Scene.Clear();
-    Entity& edgePlatformTip = m_Scene.CreateEntity();
-    configureBody(edgePlatformTip, Vector3(0.0f, -0.5f, 0.0f), true,
-                  Entity::ColliderShape::Box);
-    edgePlatformTip.GetTransform().Scale = Vector3(4.0f, 1.0f, 4.0f);
-    Entity& tippingBox = m_Scene.CreateEntity();
-    configureBody(tippingBox, Vector3(2.15f, 0.55f, 0.0f), false,
-                  Entity::ColliderShape::Box);
-    for (int i = 0; i < 180; ++i)
-        SimulatePhysicsStep(step);
-    const float tippingAngle = glm::angle(tippingBox.GetTransform().Rotation);
-    check(tippingAngle > glm::radians(12.0f) ||
-              tippingBox.GetTransform().Position.Y < 0.35f,
-          "cubo tomba quando o centro de massa ultrapassa a borda da plataforma");
-
-    // Apoio mínimo e centro de massa bem fora da plataforma devem tombar.
-    m_Scene.Clear();
-    Entity& narrowSupport = m_Scene.CreateEntity();
-    configureBody(narrowSupport, Vector3(0.0f, -0.5f, 0.0f), true,
-                  Entity::ColliderShape::Box);
-    narrowSupport.GetTransform().Scale = Vector3(4.0f, 1.0f, 4.0f);
-    Entity& mostlyUnsupportedBox = m_Scene.CreateEntity();
-    configureBody(mostlyUnsupportedBox, Vector3(2.42f, 0.55f, 0.0f), false,
-                  Entity::ColliderShape::Box);
-    for (int i = 0; i < 180; ++i)
-        SimulatePhysicsStep(step);
-    const float unsupportedAngle = glm::angle(mostlyUnsupportedBox.GetTransform().Rotation);
-    check(unsupportedAngle > glm::radians(12.0f) ||
-              mostlyUnsupportedBox.GetTransform().Position.Y < 0.35f,
-          "cubo tomba quando somente uma pequena faixa da base permanece apoiada");
-
-    // Cilindro inclinado toca o piso pela borda da tampa; deve rolar/tombar.
-    m_Scene.Clear();
-    Entity& cylinderFloor = m_Scene.CreateEntity();
-    configureBody(cylinderFloor, Vector3(0.0f, -0.5f, 0.0f), true,
-                  Entity::ColliderShape::Box);
-    cylinderFloor.GetTransform().Scale = Vector3(20.0f, 1.0f, 20.0f);
-    Entity& tiltedCylinder = m_Scene.CreateEntity();
-    configureBody(tiltedCylinder, Vector3(0.0f, 1.12f, 0.0f), false,
-                  Entity::ColliderShape::Cylinder);
-    tiltedCylinder.GetTransform().Scale = Vector3(1.0f, 2.0f, 1.0f);
-    const glm::quat cylinderInitialRotation = glm::angleAxis(
-        glm::radians(35.0f), glm::vec3(0.0f, 0.0f, 1.0f));
-    tiltedCylinder.GetTransform().Rotation = cylinderInitialRotation;
-    for (int i = 0; i < 180; ++i)
-        SimulatePhysicsStep(step);
-    const float cylinderRotationChange = glm::angle(glm::normalize(
-        tiltedCylinder.GetTransform().Rotation * glm::inverse(cylinderInitialRotation)));
-    check(tiltedCylinder.GetTransform().Position.Y >= 0.49f,
-          "cilindro tombando nao atravessa o piso");
-    check(cylinderRotationChange > glm::radians(12.0f),
-          "cilindro inclinado rola/tomba em vez de manter torque artificialmente zerado");
-
-    // Colliders arredondados usam a geometria escolhida; repouso no piso deve
-    // respeitar os raios/alturas reais, sem herdar a bounding box como contato.
-    m_Scene.Clear();
-    Entity& curvedFloor = m_Scene.CreateEntity();
-    configureBody(curvedFloor, Vector3(0.0f, -0.5f, 0.0f), true,
-                  Entity::ColliderShape::Box);
-    curvedFloor.GetTransform().Scale = Vector3(20.0f, 1.0f, 20.0f);
-    Entity& fallingSphereCollider = m_Scene.CreateEntity();
-    configureBody(fallingSphereCollider, Vector3(0.0f, 4.0f, 0.0f), false,
-                  Entity::ColliderShape::Sphere);
-    fallingSphereCollider.UseGravity = true;
-    for (int i = 0; i < 240; ++i)
-        SimulatePhysicsStep(step);
-    check(fallingSphereCollider.GetTransform().Position.Y >= 0.49f &&
-              std::abs(fallingSphereCollider.Velocity.Y) < 0.15f,
-          "esfera repousa no piso usando raio visível de 0.5 m");
-
-    m_Scene.Clear();
-    Entity& capsuleFloor = m_Scene.CreateEntity();
-    configureBody(capsuleFloor, Vector3(0.0f, -0.5f, 0.0f), true,
-                  Entity::ColliderShape::Box);
-    capsuleFloor.GetTransform().Scale = Vector3(20.0f, 1.0f, 20.0f);
-    Entity& fallingCapsule = m_Scene.CreateEntity();
-    configureBody(fallingCapsule, Vector3(0.0f, 5.0f, 0.0f), false,
-                  Entity::ColliderShape::Capsule);
-    for (int i = 0; i < 300; ++i)
-        SimulatePhysicsStep(step);
-    check(fallingCapsule.GetTransform().Position.Y >= 0.98f &&
-              std::abs(fallingCapsule.Velocity.Y) < 0.20f,
-          "cápsula mantém a altura de suporte real ao repousar");
-
-    m_Scene.Clear();
-    Entity& coneFloor = m_Scene.CreateEntity();
-    configureBody(coneFloor, Vector3(0.0f, -0.5f, 0.0f), true,
-                  Entity::ColliderShape::Box);
-    coneFloor.GetTransform().Scale = Vector3(20.0f, 1.0f, 20.0f);
-    Entity& fallingCone = m_Scene.CreateEntity();
-    configureBody(fallingCone, Vector3(0.0f, 4.0f, 0.0f), false,
-                  Entity::ColliderShape::Cone);
-    for (int i = 0; i < 240; ++i)
-        SimulatePhysicsStep(step);
-    check(fallingCone.GetTransform().Position.Y >= 0.49f &&
-              std::abs(fallingCone.Velocity.Y) < 0.20f,
-          "cone apoia pela base real em vez de colidir como esfera");
-
-    // Regressão de falso positivo: um cilindro circular não pode colidir com
-    // o canto de uma caixa quando a distância radial passa entre as duas.
-    m_Scene.Clear();
-    Entity& cornerBlock = m_Scene.CreateEntity();
-    configureBody(cornerBlock, Vector3(0.55f, 0.0f, 0.55f), true,
-                  Entity::ColliderShape::Box);
-    cornerBlock.GetTransform().Scale = Vector3(0.2f, 2.0f, 0.2f);
-    Entity& cornerCylinder = m_Scene.CreateEntity();
-    configureBody(cornerCylinder, Vector3(0.0f, 0.0f, 0.0f), false,
-                  Entity::ColliderShape::Cylinder);
-    cornerCylinder.UseGravity = false;
-    SimulatePhysicsStep(step);
-    const Vector3& cylinderCornerPosition = cornerCylinder.GetTransform().Position;
-    check(cylinderCornerPosition.X * cylinderCornerPosition.X +
-              cylinderCornerPosition.Y * cylinderCornerPosition.Y +
-              cylinderCornerPosition.Z * cylinderCornerPosition.Z < 0.0001f,
-          "cilindro não recebe colisão falsa no canto do collider retangular");
-
-    m_Scene.Clear();
-    Entity& verticalWall = m_Scene.CreateEntity();
-    configureBody(verticalWall, Vector3(0.0f, 0.0f, 0.0f), true,
-                  Entity::ColliderShape::Box);
-    verticalWall.GetTransform().Scale = Vector3(0.2f, 3.0f, 3.0f);
-    Entity& movingCylinder = m_Scene.CreateEntity();
-    configureBody(movingCylinder, Vector3(-2.0f, 0.0f, 0.0f), false,
-                  Entity::ColliderShape::Cylinder);
-    movingCylinder.UseGravity = false;
-    movingCylinder.Velocity.X = 5.0f;
-    for (int i = 0; i < 60; ++i)
-        SimulatePhysicsStep(step);
-    check(movingCylinder.GetTransform().Position.X < -0.54f &&
-              std::abs(movingCylinder.Velocity.X) < 0.35f,
-          "cilindro colide com parede usando a seção circular e não a caixa envolvente");
-
-    // Collider Mesh usa os limites e o centro local do mesh, não o pivô como
-    // centro da caixa. Um mesh deslocado não deve bloquear um corpo no pivô.
-    m_Scene.Clear();
-    Entity& offsetMesh = m_Scene.CreateEntity();
-    configureBody(offsetMesh, Vector3(0.0f, 0.0f, 0.0f), true,
-                  Entity::ColliderShape::Mesh);
-    offsetMesh.GetMeshComponent().MeshData = std::make_shared<Mesh>();
-    std::vector<Vertex> offsetVertices = MeshFactory::CreateCube();
-    for (Vertex& vertex : offsetVertices)
-        vertex.X += 2.0f;
-    offsetMesh.GetMeshComponent().MeshData->Create(
-        offsetVertices, GL_TRIANGLES, "PhysicsOffsetMeshRegression");
-    Entity& pivotBox = m_Scene.CreateEntity();
-    configureBody(pivotBox, Vector3(0.0f, 0.0f, 0.0f), false,
-                  Entity::ColliderShape::Box);
-    pivotBox.UseGravity = false;
-    SimulatePhysicsStep(step);
-    const Vector3& pivotBoxPosition = pivotBox.GetTransform().Position;
-    check(pivotBoxPosition.X * pivotBoxPosition.X +
-              pivotBoxPosition.Y * pivotBoxPosition.Y +
-              pivotBoxPosition.Z * pivotBoxPosition.Z < 0.0001f,
-          "collider Mesh deslocado acompanha o centro real da geometria");
-
-    m_Scene.Clear();
-    Entity& convexWall = m_Scene.CreateEntity();
-    configureBody(convexWall, Vector3(0.0f, 0.0f, 0.0f), true,
-                  Entity::ColliderShape::ConvexMesh);
-    convexWall.GetMeshComponent().MeshData = std::make_shared<Mesh>();
-    convexWall.GetMeshComponent().MeshData->Create(
-        MeshFactory::CreateCube(), GL_TRIANGLES, "PhysicsConvexMeshRegression");
-    Entity& convexMeshRunner = m_Scene.CreateEntity();
-    configureBody(convexMeshRunner, Vector3(-2.0f, 0.0f, 0.0f), false,
-                  Entity::ColliderShape::Box);
-    convexMeshRunner.UseGravity = false;
-    convexMeshRunner.Velocity.X = 5.0f;
-    for (int i = 0; i < 60; ++i)
-        SimulatePhysicsStep(step);
-    check(convexMeshRunner.GetTransform().Position.X < -0.94f &&
-              std::abs(convexMeshRunner.Velocity.X) < 0.35f,
-          "Convex Mesh recebe impacto ao atingir a geometria real");
-
-    m_Scene.Clear();
-    Entity& tetraCollider = m_Scene.CreateEntity();
-    configureBody(tetraCollider, Vector3(0.0f, 0.0f, 0.0f), true,
-                  Entity::ColliderShape::ConvexMesh);
-    const Vertex tetraA(0, 0, 0, 0, 0, 1, 0, 0);
-    const Vertex tetraB(2, 0, 0, 0, 0, 1, 0, 0);
-    const Vertex tetraC(0, 2, 0, 0, 0, 1, 0, 0);
-    const Vertex tetraD(0, 0, 2, 0, 0, 1, 0, 0);
-    tetraCollider.GetMeshComponent().MeshData = std::make_shared<Mesh>();
-    tetraCollider.GetMeshComponent().MeshData->Create(
-        { tetraA, tetraC, tetraB, tetraA, tetraB, tetraD,
-          tetraA, tetraD, tetraC, tetraB, tetraC, tetraD },
-        GL_TRIANGLES, "PhysicsConvexTetrahedronRegression");
-    Entity& tetraCornerBox = m_Scene.CreateEntity();
-    configureBody(tetraCornerBox, Vector3(0.15f, 1.7f, 1.7f), false,
-                  Entity::ColliderShape::Box);
-    tetraCornerBox.UseGravity = false;
-    tetraCornerBox.GetTransform().Scale = Vector3(0.2f, 0.2f, 0.2f);
-    SimulatePhysicsStep(step);
-    check(std::abs(tetraCornerBox.GetTransform().Position.X - 0.15f) < 0.001f &&
-              std::abs(tetraCornerBox.GetTransform().Position.Y - 1.7f) < 0.001f &&
-              std::abs(tetraCornerBox.GetTransform().Position.Z - 1.7f) < 0.001f,
-          "Convex Mesh rejeita falso contato apenas na caixa envolvente");
-
-    m_Scene.Clear();
-    Entity& heightfield = m_Scene.CreateEntity();
-    configureBody(heightfield, Vector3(0.0f, 0.0f, 0.0f), true,
-                  Entity::ColliderShape::Mesh);
-    heightfield.AddTerrain(5);
-    heightfield.GetTerrainComponent().Size = 8.0f;
-    heightfield.GetTerrainComponent().HeightScale = 2.0f;
-    heightfield.GetTerrainComponent().At(3, 3) = 1.0f;
-    heightfield.GetMeshComponent().MeshData = std::make_shared<Mesh>();
-    heightfield.GetMeshComponent().MeshData->Create(
-        heightfield.GetTerrainComponent().BuildVertices(),
-        GL_TRIANGLES, "PhysicsHeightfieldRegression");
-    Entity& lowlandSphere = m_Scene.CreateEntity();
-    configureBody(lowlandSphere, Vector3(-3.0f, 4.0f, -3.0f), false,
-                  Entity::ColliderShape::Sphere);
-    for (int i = 0; i < 240; ++i)
-        SimulatePhysicsStep(step);
-    check(lowlandSphere.GetTransform().Position.Y >= 0.49f &&
-              lowlandSphere.GetTransform().Position.Y < 0.85f &&
-              std::abs(lowlandSphere.Velocity.Y) < 0.2f,
-          "corpo colide com a altura local do terreno, sem usar o pico da caixa envolvente");
-
-    // 11) CCD: uma queda muito rápida ainda deve terminar apoiada no piso,
-    // sem atravessar o collider estático entre dois passos fixos.
-    m_Scene.Clear();
-    Entity& ccdFloor = m_Scene.CreateEntity();
-    configureBody(ccdFloor, Vector3(0.0f, -0.5f, 0.0f), true,
-                  Entity::ColliderShape::Box);
-    ccdFloor.GetTransform().Scale = Vector3(20.0f, 1.0f, 20.0f);
-    Entity& fastDrop = m_Scene.CreateEntity();
-    configureBody(fastDrop, Vector3(0.0f, 20.0f, 0.0f), false,
-                  Entity::ColliderShape::Box);
-    fastDrop.ContinuousCollision = true;
-    fastDrop.Velocity.Y = -80.0f;
-    for (int i = 0; i < 180; ++i)
-        SimulatePhysicsStep(step);
-    check(fastDrop.GetTransform().Position.Y >= 0.49f,
-          "CCD impede atravessar o piso em alta velocidade");
-
-    // 12) Física 2D própria: gravidade, repouso em colisor estático e
-    // restrição de movimento ao plano XY, sem chamar o solver tridimensional.
-    m_WorldMode = WorldMode::World2D;
-    m_Scene.Clear();
-    Entity& floor2D = m_Scene.CreateEntity();
-    configureBody(floor2D, Vector3(0.0f, -0.5f, 8.0f), true,
-                  Entity::ColliderShape::Box);
-    floor2D.GetTransform().Scale = Vector3(20.0f, 1.0f, 1.0f);
-    floor2D.UseGravity = false;
-    Entity& falling2D = m_Scene.CreateEntity();
-    configureBody(falling2D, Vector3(0.0f, 5.0f, 20.0f), false,
-                  Entity::ColliderShape::Box);
-    for (int i = 0; i < 120; ++i)
-        SimulatePhysics2DStep(step);
-    check(std::abs(falling2D.GetTransform().Position.Y - 0.5f) < 0.08f &&
-              std::abs(falling2D.Velocity.Y) < 0.1f,
-          "gravidade 2D e colisão de caixa mantêm corpo dinâmico apoiado");
-    check(falling2D.GetTransform().Position.Z == 0.0f && falling2D.Velocity.Z == 0.0f,
-          "corpo físico 2D permanece no plano XY");
-
-    m_Scene.Clear();
-    Entity& flatFloor2D = m_Scene.CreateEntity();
-    configureBody(flatFloor2D, Vector3(0.0f, -0.5f, 0.0f), true,
-                  Entity::ColliderShape::Box);
-    flatFloor2D.GetTransform().Scale = Vector3(20.0f, 1.0f, 1.0f);
-    flatFloor2D.UseGravity = false;
-    Entity& tiltedDrop2D = m_Scene.CreateEntity();
-    configureBody(tiltedDrop2D, Vector3(0.0f, 5.0f, 0.0f), false,
-                  Entity::ColliderShape::Box);
-    tiltedDrop2D.GetTransform().Rotation = glm::angleAxis(
-        glm::radians(12.0f), glm::vec3(0.0f, 0.0f, 1.0f));
-    for (int i = 0; i < 360; ++i)
-        SimulatePhysics2DStep(step);
-    check(tiltedDrop2D.GetTransform().Position.Y > 0.48f &&
-              glm::angle(tiltedDrop2D.GetTransform().Rotation) < glm::radians(3.0f),
-          "quadrado 2D que cai inclinado assenta a base inteira no chão");
-
-    // Caixa e chão inclinados precisam usar as mesmas orientações reais no
-    // narrow phase; um AABB horizontal antigo não pode continuar colidindo.
-    m_Scene.Clear();
-    const float rampAngle2D = glm::radians(20.0f);
-    const glm::quat rampRotation2D = glm::angleAxis(
-        rampAngle2D, glm::vec3(0.0f, 0.0f, 1.0f));
-    const glm::vec2 rampNormal2D(-std::sin(rampAngle2D), std::cos(rampAngle2D));
-    Entity& rampFloor2D = m_Scene.CreateEntity();
-    configureBody(rampFloor2D, Vector3(0.0f, 0.0f, 0.0f), true,
-                  Entity::ColliderShape::Box);
-    rampFloor2D.GetTransform().Scale = Vector3(20.0f, 0.5f, 1.0f);
-    rampFloor2D.GetTransform().Rotation = rampRotation2D;
-    rampFloor2D.UseGravity = false;
-    Entity& rampBox2D = m_Scene.CreateEntity();
-    configureBody(rampBox2D,
-        Vector3(rampNormal2D.x * 2.0f, rampNormal2D.y * 2.0f, 0.0f),
-        false, Entity::ColliderShape::Box);
-    rampBox2D.GetTransform().Rotation = rampRotation2D;
-    rampBox2D.Friction = 0.9f;
-    for (int i = 0; i < 240; ++i)
-        SimulatePhysics2DStep(step);
-    const float rampSupportDistance2D =
-        rampBox2D.GetTransform().Position.X * rampNormal2D.x +
-        rampBox2D.GetTransform().Position.Y * rampNormal2D.y;
-    const float rampTangentSpeed2D =
-        std::abs(rampBox2D.Velocity.X * -rampNormal2D.y +
-                 rampBox2D.Velocity.Y * rampNormal2D.x);
-    check(rampSupportDistance2D > 0.55f && rampSupportDistance2D < 0.95f &&
-              std::abs(rampBox2D.Velocity.X * rampNormal2D.x +
-                       rampBox2D.Velocity.Y * rampNormal2D.y) < 0.15f &&
-              rampTangentSpeed2D < 0.15f &&
-              std::abs(rampBox2D.GetTransform().EulerRotation.Z - 20.0f) < 2.0f,
-          "caixa 2D repousa na face inclinada real sem colisão fantasma horizontal");
-
-    // O centro de massa além da borda não deve receber um apoio fictício no
-    // centro do piso: a reação no contato periférico precisa tombar a caixa.
-    m_Scene.Clear();
-    Entity& shortFloor2D = m_Scene.CreateEntity();
-    configureBody(shortFloor2D, Vector3(0.0f, 0.0f, 0.0f), true,
-                  Entity::ColliderShape::Box);
-    shortFloor2D.GetTransform().Scale = Vector3(1.0f, 0.2f, 1.0f);
-    shortFloor2D.UseGravity = false;
-    Entity& edgeBox2D = m_Scene.CreateEntity();
-    configureBody(edgeBox2D, Vector3(0.63f, 0.6f, 0.0f), false,
-                  Entity::ColliderShape::Box);
-    for (int i = 0; i < 120; ++i)
-        SimulatePhysics2DStep(step);
-    check(std::abs(edgeBox2D.GetTransform().EulerRotation.Z) > 8.0f,
-          "caixa 2D tomba quando o centro de massa ultrapassa a borda do apoio");
-
-    // Um círculo dinâmico sobreposto a outro estático deve ser separado, e
-    // marcar Gravity não move um corpo estático.
-    m_Scene.Clear();
-    Entity& static2D = m_Scene.CreateEntity();
-    configureBody(static2D, Vector3(0.0f, 2.0f, 0.0f), true,
-                  Entity::ColliderShape::Sphere);
-    static2D.UseGravity = true;
-    Entity& dynamicCircle2D = m_Scene.CreateEntity();
-    configureBody(dynamicCircle2D, Vector3(0.75f, 2.0f, 0.0f), false,
-                  Entity::ColliderShape::Sphere);
-    dynamicCircle2D.UseGravity = false;
-    for (int i = 0; i < 8; ++i)
-        SimulatePhysics2DStep(step);
-    const float circleDistance = std::abs(
-        dynamicCircle2D.GetTransform().Position.X - static2D.GetTransform().Position.X);
-    check(circleDistance >= 0.99f,
-          "colisores circulares 2D separam dois corpos sobrepostos");
-    check(static2D.GetTransform().Position.Y == 2.0f,
-          "corpo estático 2D ignora a gravidade");
-
-    m_Scene.Clear();
-    Entity& trigger2D = m_Scene.CreateEntity();
-    configureBody(trigger2D, Vector3(0.0f, 0.0f, 0.0f), true,
-                  Entity::ColliderShape::Box);
-    trigger2D.IsTrigger = true;
-    trigger2D.UseGravity = false;
-    Entity& entrant2D = m_Scene.CreateEntity();
-    configureBody(entrant2D, Vector3(0.35f, 0.0f, 0.0f), false,
-                  Entity::ColliderShape::Box);
-    entrant2D.UseGravity = false;
-    const Vector3 trigger2DStart = entrant2D.GetTransform().Position;
-    SimulatePhysics2DStep(step);
-    check(std::abs(entrant2D.GetTransform().Position.X - trigger2DStart.X) < 0.001f,
-          "trigger 2D detecta sobreposição sem corrigir posição");
-
-    m_WorldMode = WorldMode::World3D;
-    m_Scene.Clear();
-    Entity& trigger3D = m_Scene.CreateEntity();
-    configureBody(trigger3D, Vector3(0.0f, 0.0f, 0.0f), true,
-                  Entity::ColliderShape::Box);
-    trigger3D.IsTrigger = true;
-    trigger3D.UseGravity = false;
-    Entity& entrant3D = m_Scene.CreateEntity();
-    configureBody(entrant3D, Vector3(0.35f, 0.0f, 0.0f), false,
-                  Entity::ColliderShape::Box);
-    entrant3D.UseGravity = false;
-    const Vector3 trigger3DStart = entrant3D.GetTransform().Position;
-    SimulatePhysicsStep(step);
-    check(std::abs(entrant3D.GetTransform().Position.X - trigger3DStart.X) < 0.001f &&
-              std::abs(entrant3D.GetTransform().Position.Y - trigger3DStart.Y) < 0.001f,
-          "trigger 3D detecta sobreposição sem corrigir posição");
-
-    std::cout << "[PhysicsTest] " << (failures == 0 ? "SUITE PASSOU" : "SUITE FALHOU")
-              << " (" << failures << " falha(s))" << std::endl;
-    return failures == 0 ? 0 : 1;
+    return PhysicsWorld::RunRegressionTests();
 }
 
 void Application::UpdateUIInteraction()
 {
     m_UIInteraction = MaraeUI::UIInteractionResult{};
 
-    // A tradução ImGui -> UIInputState e a atualização dos widgets ficam em
-    // Engine/UI/UIInputBridge. Aqui só montamos o contexto do frame e
+    // A traduÃ§Ã£o ImGui -> UIInputState e a atualizaÃ§Ã£o dos widgets ficam em
+    // Engine/UI/UIInputBridge. Aqui sÃ³ montamos o contexto do frame e
     // despachamos os eventos de script resultantes.
     MaraeUI::UIInputBridgeParams params;
     params.InteractionEnabled =
@@ -3459,7 +2848,7 @@ void Application::Run()
             const bool unfocused = glfwGetWindowAttrib(nativeWindow, GLFW_FOCUSED) != GLFW_TRUE;
             if (minimized || unfocused)
             {
-                // Mantém Play e atualizações de cena vivos em segundo plano,
+                // MantÃ©m Play e atualizaÃ§Ãµes de cena vivos em segundo plano,
                 // mas limita trabalho de interface/render a 30 Hz. Quando
                 // minimizada, 10 Hz basta para manter o estado sem gastar CPU.
                 const double interval = minimized ? 0.1
@@ -3511,15 +2900,15 @@ void Application::Run()
             }
             lastAnim = now;
         }
-        // update audio system — fontes 3D, mixer, pan e Doppler
+        // update audio system â€” fontes 3D, mixer, pan e Doppler
         {
             double now = glfwGetTime();
             static double lastAudio = now;
             float dt = static_cast<float>(now - lastAudio);
             if (dt > 0.0f)
             {
-                // O listener usa a mesma câmera do viewport (câmera de cena
-                // ativa ou fly de fallback). A sincronização entidade↔voice,
+                // O listener usa a mesma cÃ¢mera do viewport (cÃ¢mera de cena
+                // ativa ou fly de fallback). A sincronizaÃ§Ã£o entidadeâ†”voice,
                 // o listener e o update do AudioSystem ficam em Engine/Audio.
                 const Camera listenerCamera = BuildRuntimeCamera(m_Scene, m_Camera);
                 {
@@ -3572,7 +2961,7 @@ void Application::OnUpdate()
     }
     else
     {
-        // ===== SELEÃ‡ÃƒO HIERARCHY =====
+        // ===== SELEÃƒâ€¡ÃƒÆ’O HIERARCHY =====
     const auto& entities = m_Scene.GetEntities();
 
     if (m_Window.IsKeyPressed(GLFW_KEY_UP))
@@ -3678,7 +3067,7 @@ void Application::OnUpdate()
         ) == GLFW_PRESS;
 
     // W/E/R alternam mover/girar/escalar mesmo com o cursor sobre o viewport;
-    // os atalhos ficam suspensos durante o voo da câmera com RMB.
+    // os atalhos ficam suspensos durante o voo da cÃ¢mera com RMB.
     if (!rightMousePressed)
     {
         bool ctrlPressed =
@@ -3917,8 +3306,8 @@ void Application::OnUpdate()
                         float cr, cg, cb;
                         ss >> cr >> cg >> cb;
 
-                        // Versões antigas do histórico não tinham esta linha;
-                        // nesses casos mantemos o comportamento compatível de cubo.
+                        // VersÃµes antigas do histÃ³rico nÃ£o tinham esta linha;
+                        // nesses casos mantemos o comportamento compatÃ­vel de cubo.
                         std::string primitiveType = "Cube";
                         std::string primitiveLine;
                         if (std::getline(ss, primitiveLine) && !primitiveLine.empty())
@@ -4089,11 +3478,11 @@ void Application::OnUpdate()
     }
     }
 
-    // Uma cÃ¢mera de cena ativa Ã© a fonte visual do viewport. Nesse caso o
-    // fly nÃ£o deve mover/capturar o mouse em segundo plano; se nÃ£o houver uma,
-    // o controlador legado continua sendo o fallback padrÃ£o.
-    // Câmeras da cena só controlam a imagem durante Play. No modo Editar,
-    // o usuário continua vendo e navegando pelo viewport livre.
+    // Uma cÃƒÂ¢mera de cena ativa ÃƒÂ© a fonte visual do viewport. Nesse caso o
+    // fly nÃƒÂ£o deve mover/capturar o mouse em segundo plano; se nÃƒÂ£o houver uma,
+    // o controlador legado continua sendo o fallback padrÃƒÂ£o.
+    // CÃ¢meras da cena sÃ³ controlam a imagem durante Play. No modo Editar,
+    // o usuÃ¡rio continua vendo e navegando pelo viewport livre.
     const bool hasActiveSceneCamera = m_EditorState == EditorState::Play &&
         FindActiveSceneCamera(m_Scene) != nullptr;
     if (m_ProjectConfig.RuntimeGame)
@@ -4102,27 +3491,27 @@ void Application::OnUpdate()
     }
     else if (m_WorldMode == WorldMode::World2D)
     {
-        // O mundo 2D usa o plano XY visto de frente. O controlador 3D nÃ£o
-        // deve girar a cÃ¢mera ortogrÃ¡fica enquanto esse modo estÃ¡ ativo.
-        // A navegaÃ§Ã£o da cÃ¢mera 2D Ã© feita exclusivamente pelo arraste do
-        // botÃ£o direito no viewport; o teclado fica livre para scripts/atalhos.
+        // O mundo 2D usa o plano XY visto de frente. O controlador 3D nÃƒÂ£o
+        // deve girar a cÃƒÂ¢mera ortogrÃƒÂ¡fica enquanto esse modo estÃƒÂ¡ ativo.
+        // A navegaÃƒÂ§ÃƒÂ£o da cÃƒÂ¢mera 2D ÃƒÂ© feita exclusivamente pelo arraste do
+        // botÃƒÂ£o direito no viewport; o teclado fica livre para scripts/atalhos.
         m_CameraController.Reset(m_Window);
     }
     else if (hasActiveSceneCamera)
     {
         m_CameraController.Reset(m_Window);
     }
-    // Os modos Play que possuem cÃ¢mera prÃ³pria (corrida e sobrevivÃªncia)
-    // nÃ£o devem receber uma segunda atualizaÃ§Ã£o do controlador do editor.
+    // Os modos Play que possuem cÃƒÂ¢mera prÃƒÂ³pria (corrida e sobrevivÃƒÂªncia)
+    // nÃƒÂ£o devem receber uma segunda atualizaÃƒÂ§ÃƒÂ£o do controlador do editor.
     else if (!(m_EditorState == EditorState::Play && m_SurvivalGame.IsActive()))
     {
-        // A validaÃ§Ã£o por ImGui::WantCaptureX nÃ£o Ã© feita aqui â€” este mÃ©todo
-        // roda ANTES de ImGui::NewFrame() (linha 1386), entÃ£o as flags ainda
-        // sÃ£o do frame anterior (stale data). Em vez disso, usamos:
+        // A validaÃƒÂ§ÃƒÂ£o por ImGui::WantCaptureX nÃƒÂ£o ÃƒÂ© feita aqui Ã¢â‚¬â€ este mÃƒÂ©todo
+        // roda ANTES de ImGui::NewFrame() (linha 1386), entÃƒÂ£o as flags ainda
+        // sÃƒÂ£o do frame anterior (stale data). Em vez disso, usamos:
         //   - ViewportHovered / ViewportImageHovered para permitir iniciar
-        //     o clique direito da cÃ¢mera SOMENTE quando mouse estÃ¡ no viewport.
+        //     o clique direito da cÃƒÂ¢mera SOMENTE quando mouse estÃƒÂ¡ no viewport.
         //   - ViewportFocused ou IsControlling() para bloquear WASD quando
-        //     o usuÃ¡rio interage com outros painÃ©is (ex: foco em um input).
+        //     o usuÃƒÂ¡rio interage com outros painÃƒÂ©is (ex: foco em um input).
         const bool canStartControl = m_ViewportHovered || m_ViewportImageHovered;
         m_CameraController.Update(
             m_Window,
@@ -4132,7 +3521,7 @@ void Application::OnUpdate()
         );
     }
 
-    // Com a timeline aberta, o gizmo funciona como auto-keying. O botÃ£o
+    // Com a timeline aberta, o gizmo funciona como auto-keying. O botÃƒÂ£o
     // Gravar continua habilitando o mesmo comportamento com a timeline fechada.
     if ((m_ShowTimeline || ToolbarPanel::IsRecording()) && WasUsingGizmo())
     {
@@ -4162,6 +3551,7 @@ void Application::OnUpdate()
             FrameSectionTimer timer(FrameSection::DemoGames);
             m_RaceGame.Update(demoGameContext, frameDeltaTime);
             m_SurvivalGame.Update(demoGameContext, frameDeltaTime);
+            m_FormulaGame.Update(demoGameContext, frameDeltaTime);
         }
         {
             FrameSectionTimer timer(FrameSection::Scripting);
@@ -4179,8 +3569,8 @@ void Application::OnUpdate()
             FrameSectionTimer timer(FrameSection::Scripting);
             ScriptingRuntime::Instance().OnUpdate(frameDeltaTime);
         }
-        // Reproduz os clips da cena no runtime (a prévia da Timeline usa o
-        // próprio relógio do editor). Mantém uma única atualização por frame.
+        // Reproduz os clips da cena no runtime (a prÃ©via da Timeline usa o
+        // prÃ³prio relÃ³gio do editor). MantÃ©m uma Ãºnica atualizaÃ§Ã£o por frame.
         {
             FrameSectionTimer timer(FrameSection::Animation);
             AnimationSystem::Update(m_Scene, frameDeltaTime);
@@ -4218,14 +3608,14 @@ void Application::OnUpdate()
         m_GlobalAutoSaveAccumulator = 0.0;
     }
     
-    // Atualiza matrizes locais/mundiais antes de renderizar. A cÃ¢mera de cena
-    // precisa ser resolvida depois da simulaÃ§Ã£o para acompanhar scripts,
-    // fÃ­sica e entidades parentadas no mesmo frame.
+    // Atualiza matrizes locais/mundiais antes de renderizar. A cÃƒÂ¢mera de cena
+    // precisa ser resolvida depois da simulaÃƒÂ§ÃƒÂ£o para acompanhar scripts,
+    // fÃƒÂ­sica e entidades parentadas no mesmo frame.
     m_Scene.UpdateTransforms();
 
-    // Câmera de jogo 2D: acompanha o objeto marcado como Player durante o
-    // runtime. Isso mantém o viewport integrado e evita exigir uma câmera 3D
-    // separada para jogos side-scroller como o protótipo FlappyBird.
+    // CÃ¢mera de jogo 2D: acompanha o objeto marcado como Player durante o
+    // runtime. Isso mantÃ©m o viewport integrado e evita exigir uma cÃ¢mera 3D
+    // separada para jogos side-scroller como o protÃ³tipo FlappyBird.
     if (m_WorldMode == WorldMode::World2D && m_EditorState == EditorState::Play)
     {
         Entity* follow = nullptr;
@@ -4268,8 +3658,8 @@ void Application::OnUpdate()
     // m_Renderer.SetPostElapsedTime(static_cast<float>(now));
 
     const GLuint viewportFBO = m_Framebuffer.GetFBO();
-    // O tipo do projeto é permanente: entrar em Play não transforma um
-    // mundo 2D em uma cena 3D. O mesmo pipeline ortográfico é usado no
+    // O tipo do projeto Ã© permanente: entrar em Play nÃ£o transforma um
+    // mundo 2D em uma cena 3D. O mesmo pipeline ortogrÃ¡fico Ã© usado no
     // editor e no runtime.
     const bool editor2DMode = m_WorldMode == WorldMode::World2D;
     const Entity* activeSceneCamera = FindActiveSceneCamera(m_Scene);
@@ -4299,7 +3689,7 @@ void Application::OnUpdate()
     }
 
     // Atualiza o estado dos widgets de UI 2D antes do render, para que hover,
-    // press, foco, sliders e dropdowns apareçam corretos no mesmo frame.
+    // press, foco, sliders e dropdowns apareÃ§am corretos no mesmo frame.
     {
         FrameSectionTimer timer(FrameSection::UIInteraction);
         UpdateUIInteraction();
@@ -4386,7 +3776,7 @@ void Application::OnUpdate()
                 static bool reportedUploadFailure = false;
                 if (!reportedUploadFailure)
                 {
-                    std::cerr << "[Vulkan] A transferência do viewport OpenGL para a imagem Vulkan falhou; a viewport ficará indisponível até o backend ser reiniciado.\n";
+                    std::cerr << "[Vulkan] A transferÃªncia do viewport OpenGL para a imagem Vulkan falhou; a viewport ficarÃ¡ indisponÃ­vel atÃ© o backend ser reiniciado.\n";
                     reportedUploadFailure = true;
                 }
             }
@@ -4411,6 +3801,9 @@ void Application::OnUpdate()
     ImGui::NewFrame();
 
     ImGuiViewport* mainViewport = ImGui::GetMainViewport();
+    constexpr int defaultDockLayoutVersion = 10;
+    bool firstUseOfDockLayout = false;
+    ImGuiID editorDockspaceId = 0;
     if (m_ProjectConfig.RuntimeGame)
     {
         ImGui::SetNextWindowPos(mainViewport->Pos, ImGuiCond_Always);
@@ -4430,9 +3823,9 @@ void Application::OnUpdate()
             ImGui::Image(static_cast<ImTextureID>(static_cast<intptr_t>(gameTexture)), gameSize,
                          ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f));
             const ImVec2 imageMin = ImGui::GetItemRectMin();
-            // A UI 2D é desenhada pelo renderizador nativo dentro do framebuffer da
-            // cena (idêntica ao jogo exportado). Aqui só registramos a área da
-            // imagem para o sistema de interação converter o ponteiro em pixels do
+            // A UI 2D Ã© desenhada pelo renderizador nativo dentro do framebuffer da
+            // cena (idÃªntica ao jogo exportado). Aqui sÃ³ registramos a Ã¡rea da
+            // imagem para o sistema de interaÃ§Ã£o converter o ponteiro em pixels do
             // canvas do jogo.
             m_GameImageMinX = imageMin.x;
             m_GameImageMinY = imageMin.y;
@@ -4447,7 +3840,7 @@ void Application::OnUpdate()
     }
     else
     {
-    // Titlebar única: logo + menus + controles, no estilo do Visual Studio.
+    // Titlebar Ãºnica: logo + menus + controles, no estilo do Visual Studio.
     constexpr float menuBarH = 38.0f;
     constexpr float toolbarH  = 32.0f;
     constexpr float editorTop = menuBarH + toolbarH;
@@ -4456,9 +3849,9 @@ void Application::OnUpdate()
         std::max(0.0f, mainViewport->Size.y - editorTop)
     );
 
-    // ── Toolbar — barra própria entre o MenuBar e os painéis ─────────────
-    // Gizmos ESQUERDA | Play/Pause/Stop CENTRO | separadores à direita
-    // (igual ao Unity — fora de qualquer painel dockável)
+    // â”€â”€ Toolbar â€” barra prÃ³pria entre o MenuBar e os painÃ©is â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // Gizmos ESQUERDA | Play/Pause/Stop CENTRO | separadores Ã  direita
+    // (igual ao Unity â€” fora de qualquer painel dockÃ¡vel)
     ImGui::SetNextWindowPos(ImVec2(0.f, menuBarH), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2(mainViewport->Size.x, toolbarH), ImGuiCond_Always);
     ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.17f, 0.17f, 0.17f, 1.0f));
@@ -4474,8 +3867,8 @@ void Application::OnUpdate()
     ImGui::PopStyleVar(2);
     ImGui::PopStyleColor();
 
-    // O DockSpace começa logo abaixo da toolbar.
-    // Todos os painéis ficam dentro deste DockSpace.
+    // O DockSpace comeÃ§a logo abaixo da toolbar.
+    // Todos os painÃ©is ficam dentro deste DockSpace.
     ImGui::SetNextWindowPos(ImVec2(0.0f, editorTop), ImGuiCond_Always);
     ImGui::SetNextWindowSize(dockSize, ImGuiCond_Always);
     ImGui::Begin(
@@ -4488,10 +3881,15 @@ void Application::OnUpdate()
         ImGuiWindowFlags_NoNavFocus
     );
 
+    // V6 recria o layout sem a janela implÃ­cita Debug##Default: ela nÃ£o Ã© um
+    // painel da engine e dockÃ¡-la deixa o stack de janelas do ImGui invÃ¡lido.
     // V6 recria o layout sem a janela implícita Debug##Default: ela não é um
     // painel da engine e docká-la deixa o stack de janelas do ImGui inválido.
-    const ImGuiID dockspaceId = ImGui::GetID("MaraeDockSpaceV6");
-    SetupDefaultDockLayout(dockspaceId, dockSize);
+    const ImGuiID dockspaceId = ImGui::GetID("MaraeDockSpaceV7");
+    editorDockspaceId = dockspaceId;
+    firstUseOfDockLayout = m_EditorDockLayoutVersion < defaultDockLayoutVersion;
+    const bool repairIncompleteLayout = firstUseOfDockLayout && !HasCompleteDefaultDockLayout(dockspaceId);
+    SetupDefaultDockLayout(dockspaceId, dockSize, repairIncompleteLayout);
     ImGui::DockSpace(
         dockspaceId,
         ImVec2(0.0f, 0.0f),
@@ -4500,7 +3898,7 @@ void Application::OnUpdate()
     );
     ImGui::End();
 
-    // ── Titlebar do editor: logo + projeto + menus + controles ──────────────
+    // â”€â”€ Titlebar do editor: logo + projeto + menus + controles â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2(mainViewport->Size.x, menuBarH), ImGuiCond_Always);
     {
@@ -4517,7 +3915,7 @@ void Application::OnUpdate()
         ImGuiWindowFlags_MenuBar);
     if (ImGui::BeginMenuBar())
     {
-        // ── Logo pequena ──────────────────────────────────────────────────
+        // â”€â”€ Logo pequena â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         if (m_LogoTexture != 0 && m_Window.GetGraphicsAPI() == GraphicsAPI::OpenGL)
         {
             float h = ImGui::GetFrameHeight() - 4.f;
@@ -4527,7 +3925,7 @@ void Application::OnUpdate()
             ImGui::SameLine(0.f, 6.f);
         }
 
-        // Sem a moldura nativa, o título do projeto passa a fazer parte da
+        // Sem a moldura nativa, o tÃ­tulo do projeto passa a fazer parte da
         // barra escura do editor junto da marca e dos menus.
         std::string editorProjectName = "Marae Engine";
         if (!m_ProjectConfig.ProjectPath.empty())
@@ -4540,7 +3938,7 @@ void Application::OnUpdate()
         ImGui::TextColored(ImVec4(0.82f, 0.83f, 0.85f, 1.0f), "%s", editorProjectName.c_str());
         ImGui::SameLine(0.0f, 14.0f);
 
-        // ── Arquivo ───────────────────────────────────────────────────────
+        // â”€â”€ Arquivo â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         if (ImGui::BeginMenu(L("menu.file")))
         {
             if (ImGui::MenuItem(L("menu.file.new_scene"),    "Ctrl+N"))   NewScene();
@@ -4577,7 +3975,7 @@ void Application::OnUpdate()
                 }
             }
 
-            // Build Settings vive aqui — Unity: File > Build Settings
+            // Build Settings vive aqui â€” Unity: File > Build Settings
             ImGui::Separator();
             if (ImGui::MenuItem(UI("Build Settings..."))) m_ShowExportModal = true;
 
@@ -4585,13 +3983,13 @@ void Application::OnUpdate()
             if (ImGui::MenuItem(L("menu.file.open_project")))  OpenAnotherProject();
             if (ImGui::MenuItem(L("menu.file.close_project"))) ReturnToProjectHub();
             ImGui::Separator();
-            if (ImGui::MenuItem(UI("Sair"), "Alt+F4")) m_Window.RequestClose();
+            if (ImGui::MenuItem(UI("Sair"), "Alt+F4")) RequestEditorClose();
 
             ImGui::EndMenu();
         }
 
-        // ── Editar ────────────────────────────────────────────────────────
-        // Unity: Edit — undo/redo, duplicate/delete, preferences
+        // â”€â”€ Editar â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // Unity: Edit â€” undo/redo, duplicate/delete, preferences
         if (ImGui::BeginMenu(L("menu.edit")))
         {
             if (ImGui::MenuItem(L("menu.edit.copy"), "Ctrl+C")) CopySelectedEntities();
@@ -4603,8 +4001,8 @@ void Application::OnUpdate()
             ImGui::EndMenu();
         }
 
-        // ── GameObject ────────────────────────────────────────────────────
-        // Unity: GameObject — cria entidades, primitivos, câmeras, luzes
+        // â”€â”€ GameObject â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // Unity: GameObject â€” cria entidades, primitivos, cÃ¢meras, luzes
         if (ImGui::BeginMenu(UI("GameObject")))
         {
             if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Empty,
@@ -4668,7 +4066,7 @@ void Application::OnUpdate()
                         uiEntity.GetUIComponent().PositionY = 40.0f;
                         uiEntity.GetUIComponent().Width = uiType.type == UIElementType::ScreenGui ? 960.0f : 240.0f;
                         uiEntity.GetUIComponent().Height = uiType.type == UIElementType::ScreenGui ? 540.0f : 64.0f;
-                        // Alturas/valores padrão sensatos por widget.
+                        // Alturas/valores padrÃ£o sensatos por widget.
                         switch (uiType.type)
                         {
                         case UIElementType::Slider:
@@ -4740,11 +4138,11 @@ void Application::OnUpdate()
             ImGui::EndMenu();
         }
 
-        // ── Window ────────────────────────────────────────────────────────
-        // Unity: Window — painéis e layouts
+        // â”€â”€ Window â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // Unity: Window â€” painÃ©is e layouts
         if (ImGui::BeginMenu(UI("Window")))
         {
-            ImGui::TextDisabled(UI("Painéis"));
+            ImGui::TextDisabled(UI("PainÃ©is"));
             ImGui::MenuItem(L("menu.view.hierarchy"), nullptr, &m_ShowHierarchy);
             ImGui::MenuItem(L("menu.view.inspector"), nullptr, &m_ShowInspector);
             ImGui::MenuItem(L("menu.view.ai"),        nullptr, &m_ShowAIPanel);
@@ -4752,7 +4150,7 @@ void Application::OnUpdate()
             ImGui::MenuItem(L("menu.tools.timeline"), nullptr, &m_ShowTimeline);
             ImGui::MenuItem(UI("Pixel Art / Texturas 2D"), nullptr, &m_ShowPixelArtEditor);
             if (Is2DWorldMode())
-                ImGui::MenuItem(UI("Laboratório de Lógica 2D"), nullptr, &m_ShowLogicCircuit);
+                ImGui::MenuItem(UI("LaboratÃ³rio de LÃ³gica 2D"), nullptr, &m_ShowLogicCircuit);
             ImGui::MenuItem(UI("Visualizar em celular (9:16)"), nullptr, &m_ShowMobilePreview);
 
             ImGui::Separator();
@@ -4768,31 +4166,31 @@ void Application::OnUpdate()
             ImGui::EndMenu();
         }
 
-        if (ImGui::BeginMenu(UI("Configurações")))
+        if (ImGui::BeginMenu(UI("ConfiguraÃ§Ãµes")))
         {
             ImGui::MenuItem(L("settings.preferences"), nullptr, &m_ShowGlobalEditorSettings);
             ImGui::MenuItem(L("settings.scene_settings"), nullptr, &m_ShowSceneSettings);
             ImGui::EndMenu();
         }
 
-        // ── Ajuda fica junto dos demais menus, não isolada no canto ───────
+        // â”€â”€ Ajuda fica junto dos demais menus, nÃ£o isolada no canto â”€â”€â”€â”€â”€â”€â”€
         if (ImGui::BeginMenu(L("menu.help")))
         {
-            ImGui::TextDisabled("Marae Engine  —  build 2026");
-            ImGui::TextDisabled("0%% Royalties  •  100%% Creator Ownership");
+            ImGui::TextDisabled("Marae Engine  â€”  build 2026");
+            ImGui::TextDisabled("0%% Royalties  â€¢  100%% Creator Ownership");
             ImGui::Separator();
             if (ImGui::MenuItem(L("menu.help.terms_dialog")))    m_ShowTermsModal = true;
             ImGui::Separator();
             if (ImGui::MenuItem(L("menu.help.copy_email")))      ImGui::SetClipboardText("maraeengine@gmail.com");
             ImGui::TextDisabled("Contato: maraeengine@gmail.com");
             ImGui::Separator();
-            ImGui::TextDisabled("© 2026 Marae Engine");
+            ImGui::TextDisabled("Â© 2026 Marae Engine");
             ImGui::TextDisabled("%s", L("menu.help.commercial_ready"));
             ImGui::EndMenu();
         }
 
         // Controles compactos no canto direito, como na titlebar do Visual
-        // Studio. Os ícones são desenhados geometricamente para permanecerem
+        // Studio. Os Ã­cones sÃ£o desenhados geometricamente para permanecerem
         // perfeitamente centralizados, independentemente da fonte instalada.
         const float controlW = 44.0f;
         const float controlsWidth = controlW * 3.0f;
@@ -4866,7 +4264,7 @@ void Application::OnUpdate()
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.78f, 0.12f, 0.12f, 1.0f));
         ImGui::PushStyleColor(ImGuiCol_ButtonActive,  ImVec4(0.55f, 0.06f, 0.06f, 1.0f));
         DrawWindowControl("##WindowClose", 2, ImVec4(0.78f, 0.12f, 0.12f, 1.0f));
-        if (ImGui::IsItemClicked()) m_Window.RequestClose();
+        if (ImGui::IsItemClicked()) RequestEditorClose();
         ImGui::PopStyleColor(3);
         ImGui::PopStyleVar(2);
 
@@ -4882,7 +4280,7 @@ void Application::OnUpdate()
     ImGui::PopStyleVar(2);
     ImGui::PopStyleColor(2);
 
-    // PainÃ©is vitais (sempre visÃ­veis se nÃ£o fechados)
+    // PainÃƒÂ©is vitais (sempre visÃƒÂ­veis se nÃƒÂ£o fechados)
     if (m_ShowHierarchy)
     {
         HierarchyPanel::Draw(*this);
@@ -4902,13 +4300,13 @@ void Application::OnUpdate()
 
     ViewportPanel::Draw(*this);
 
-    // Settings panel sÃ³ aparece se for solicitado via menu
+    // Settings panel sÃƒÂ³ aparece se for solicitado via menu
     if (m_ShowSceneSettings)
     {
         EditorSettingsPanel::Draw(*this);
     }
 
-    // Timeline panel só aparece se for solicitado via menu
+    // Timeline panel sÃ³ aparece se for solicitado via menu
     if (m_ShowTimeline)
     {
         TimelinePanel::Draw(*this);
@@ -4926,7 +4324,7 @@ void Application::OnUpdate()
     if (m_ShowMobilePreview)
         RenderMobilePreview();
 
-    // Atualiza transforms quando o gizmo está sendo usado sem duplicar o passe de renderização
+    // Atualiza transforms quando o gizmo estÃ¡ sendo usado sem duplicar o passe de renderizaÃ§Ã£o
     if (m_WasUsingGizmo)
     {
         m_Scene.UpdateTransforms();
@@ -4935,6 +4333,7 @@ void Application::OnUpdate()
     const DemoGameContext demoGameContext = MakeDemoGameContext();
     m_RaceGame.DrawHUD(demoGameContext);
     m_SurvivalGame.DrawHUD(demoGameContext);
+    m_FormulaGame.DrawHUD(demoGameContext);
     m_SceneManager.RenderTransitionOverlay(static_cast<float>(m_Window.GetWidth()), static_cast<float>(m_Window.GetHeight()));
     if (m_ShowTermsModal)  RenderTermsModal();
     if (m_ShowExportModal) RenderExportModal();
@@ -4942,19 +4341,19 @@ void Application::OnUpdate()
     // Render internal script editor UI if open
     RenderInternalEditorUI();
 
-    // ---- DiÃ¡logo "AlteraÃ§Ãµes nÃ£o salvas" ----
+    // ---- DiÃƒÂ¡logo "AlteraÃƒÂ§ÃƒÂµes nÃƒÂ£o salvas" ----
     RenderRecoveryDialog();
 
+    const std::string unsavedTitle = std::string(L("menu.unsaved_title")) + "###unsaved_dialog";
     if (m_ShowUnsavedDialog)
     {
-        ImGui::OpenPopup("##unsaved_dialog");
+        ImGui::OpenPopup(unsavedTitle.c_str());
         m_ShowUnsavedDialog = false;
     }
 
     ImGui::SetNextWindowSize({ 400.f, 0.f }, ImGuiCond_Always);
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(),
                             ImGuiCond_Always, { 0.5f, 0.5f });
-    const std::string unsavedTitle = std::string(L("menu.unsaved_title")) + "##unsaved_dialog";
     if (ImGui::BeginPopupModal(unsavedTitle.c_str(), nullptr,
             ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove))
     {
@@ -4964,7 +4363,7 @@ void Application::OnUpdate()
         ImGui::Separator();
         ImGui::Dummy({ 0.f, 8.f });
 
-        // BotÃ£o Salvar e Fechar
+        // BotÃƒÂ£o Salvar e Fechar
         ImGui::PushStyleColor(ImGuiCol_Button,        ImVec4(0.06f, 0.56f, 0.98f, 1.f));
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.04f, 0.42f, 0.74f, 1.f));
         ImGui::PushStyleColor(ImGuiCol_ButtonActive,  ImVec4(0.04f, 0.42f, 0.74f, 1.f));
@@ -4984,7 +4383,7 @@ void Application::OnUpdate()
 
         ImGui::SameLine(0.f, 8.f);
 
-        // BotÃ£o NÃ£o Salvar
+        // BotÃƒÂ£o NÃƒÂ£o Salvar
         if (ImGui::Button(L("menu.dont_save"), { 100.f, 32.f }))
         {
             m_SceneDirty = false;
@@ -4997,7 +4396,7 @@ void Application::OnUpdate()
 
         ImGui::SameLine(0.f, 8.f);
 
-        // BotÃ£o Cancelar
+        // BotÃƒÂ£o Cancelar
         ImGui::PushStyleColor(ImGuiCol_Button,        ImVec4(0.22f, 0.22f, 0.22f, 1.f));
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.30f, 0.30f, 0.30f, 1.f));
         ImGui::PushStyleColor(ImGuiCol_ButtonActive,  ImVec4(0.18f, 0.18f, 0.18f, 1.f));
@@ -5024,6 +4423,18 @@ void Application::OnUpdate()
 
     ImGui::Render();
 
+    // A builder request alone is not proof that ImGui accepted every panel.
+    // Persist the migration marker only after the actual window settings show a
+    // complete dock tree; otherwise the next frame retries the repair.
+    if (firstUseOfDockLayout && m_ProjectConfig.PersistEditorSettings &&
+        ImGui::GetIO().IniFilename && editorDockspaceId != 0 &&
+        HasCompleteDefaultDockLayout(editorDockspaceId))
+    {
+        ImGui::SaveIniSettingsToDisk(ImGui::GetIO().IniFilename);
+        m_EditorDockLayoutVersion = defaultDockLayoutVersion;
+        SaveEditorSettings();
+    }
+
     if (m_Window.GetGraphicsAPI() == GraphicsAPI::OpenGL)
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     else if (m_VulkanUIRenderer.IsInitialized())
@@ -5039,7 +4450,7 @@ void Application::PrintHierarchy()
 }
 
 // ---------------------------------------------------------------------------
-// MarkDirty â€” chame sempre que a cena for modificada pelo usuÃ¡rio
+// MarkDirty Ã¢â‚¬â€ chame sempre que a cena for modificada pelo usuÃƒÂ¡rio
 // ---------------------------------------------------------------------------
 void Application::MarkDirty()
 {
@@ -5053,8 +4464,19 @@ void Application::MarkDirty()
     }
 }
 
+void Application::RequestEditorClose()
+{
+    if (!m_ProjectConfig.RuntimeGame && m_SceneDirty)
+    {
+        m_ShowUnsavedDialog = true;
+        return;
+    }
+
+    m_Window.RequestClose();
+}
+
 // ---------------------------------------------------------------------------
-// UpdateWindowTitle â€” reflete o nome do projeto e o estado de modificaÃ§Ã£o
+// UpdateWindowTitle Ã¢â‚¬â€ reflete o nome do projeto e o estado de modificaÃƒÂ§ÃƒÂ£o
 // ---------------------------------------------------------------------------
 void Application::UpdateWindowTitle()
 {
@@ -5110,8 +4532,8 @@ void Application::MoveSelectedEntity(
 void Application::SetSelectedEntity(
     int index)
 {
-    // Uma seleÃ§Ã£o simples comeÃ§a uma nova seleÃ§Ã£o. O quadro de seleÃ§Ã£o chama
-    // SetMultiSelectedEntities depois para restaurar todos os Ã­ndices.
+    // Uma seleÃƒÂ§ÃƒÂ£o simples comeÃƒÂ§a uma nova seleÃƒÂ§ÃƒÂ£o. O quadro de seleÃƒÂ§ÃƒÂ£o chama
+    // SetMultiSelectedEntities depois para restaurar todos os ÃƒÂ­ndices.
     m_MultiSelectedEntities.clear();
     m_SelectedEntity = index;
     if (index >= 0 && index < (int)m_Scene.GetEntities().size())
@@ -5132,8 +4554,8 @@ uint64_t Application::GetSelectedID() const
 void Application::SetSelectedID(uint64_t id)
 {
     m_SelectedID = id;
-    // Componentes usam um ID virtual: preserve tambÃ©m a entidade dona para
-    // aÃ§Ãµes do Inspector (abrir script, remover componente etc.).
+    // Componentes usam um ID virtual: preserve tambÃƒÂ©m a entidade dona para
+    // aÃƒÂ§ÃƒÂµes do Inspector (abrir script, remover componente etc.).
     uint64_t mask = 0xFF0000000ULL;
     if ((id & mask) != 0)
     {
@@ -5271,7 +4693,7 @@ void Application::InitImGui()
     ImGui::GetStyle().ScaleAllSizes(uiScale);
 
     // Atlas fixo de fontes oficiais do Windows. Reservamos slot 0 para fallback
-    // e mantemos os seis índices estáveis para seleção por elemento da UI.
+    // e mantemos os seis Ã­ndices estÃ¡veis para seleÃ§Ã£o por elemento da UI.
     io.Fonts->Clear();
     io.Fonts->AddFontDefault();
     for (int i = 0; i < 6; ++i)
@@ -5296,7 +4718,7 @@ void Application::InitImGui()
         }
         if (!m_VulkanUIRenderer.IsInitialized() || !m_ImGuiPlatformBackendInitialized)
         {
-            std::cerr << "[Vulkan] Inicialização real da interface falhou; retornando ao OpenGL.\n";
+            std::cerr << "[Vulkan] InicializaÃ§Ã£o real da interface falhou; retornando ao OpenGL.\n";
             m_SessionResult.Action = ProjectSessionAction::RestartWithGraphicsAPI;
             m_SessionResult.NextProject = m_ProjectConfig;
             m_SessionResult.NextProject.Graphics = GraphicsAPI::OpenGL;
@@ -5384,7 +4806,7 @@ void Application::CreateCubeEntity()
         std::to_string(cubeCounter++)
     );
 
-    // Malha prÃ³pria: o modo Modelador altera os vÃ©rtices desta entidade.
+    // Malha prÃƒÂ³pria: o modo Modelador altera os vÃƒÂ©rtices desta entidade.
     cube.GetMeshComponent().PrimitiveType = "Cube";
     cube.GetMeshComponent().MeshData =
         MeshCache::CreateCubeInstance();
@@ -5412,7 +4834,7 @@ void Application::CreateCubeEntity()
     cube.GetMaterialComponent().MaterialData.Color[2] = 0.5f;
     cube.GetMaterialComponent().MaterialData.Color[3] = 1.0f;
 
-    // Start with no diffuse texture â€” neutral gray material
+    // Start with no diffuse texture Ã¢â‚¬â€ neutral gray material
     cube.GetMaterialComponent().MaterialData.DiffuseTexture = nullptr;
 
     cube.GetMaterialComponent().MaterialGUID = "";
@@ -5457,9 +4879,9 @@ void Application::CreateScriptForSelectedEntity()
         ? fs::current_path()
         : fs::path(m_ProjectConfig.ProjectPath);
 
-    // A compilação gerenciada procura scripts dentro da raiz do projeto
-    // (Assets/Scripts, ou Scripts em projetos antigos). Criá-los no CWD da
-    // engine deixava o componente anexado a um arquivo que o Play não compilava.
+    // A compilaÃ§Ã£o gerenciada procura scripts dentro da raiz do projeto
+    // (Assets/Scripts, ou Scripts em projetos antigos). CriÃ¡-los no CWD da
+    // engine deixava o componente anexado a um arquivo que o Play nÃ£o compilava.
     fs::path scriptsDirectory = projectRoot / "Assets" / "Scripts";
     if (!fs::is_directory(scriptsDirectory))
         scriptsDirectory = projectRoot / "Scripts";
@@ -5468,7 +4890,7 @@ void Application::CreateScriptForSelectedEntity()
     fs::create_directories(scriptsDirectory, directoryError);
     if (directoryError)
     {
-        std::cerr << "[Scripting] Não foi possível criar a pasta de scripts em "
+        std::cerr << "[Scripting] NÃ£o foi possÃ­vel criar a pasta de scripts em "
                   << scriptsDirectory.string() << ": "
                   << directoryError.message() << std::endl;
         return;
@@ -5508,7 +4930,7 @@ void Application::CreateScriptForSelectedEntity()
                 script << "using System;\n\n";
                 script << "/// <summary>\n";
                 script << "/// Global Script - Controlador central da cena (semelhante ao ServerScriptService do Roblox Studio).\n";
-                script << "/// Comanda o clima, céu, dia/noite e todas as entidades do mundo.\n";
+                script << "/// Comanda o clima, cÃ©u, dia/noite e todas as entidades do mundo.\n";
                 script << "/// </summary>\n";
                 script << "public class GlobalGameController : ScriptBehaviour\n";
                 script << "{\n";
@@ -5516,13 +4938,13 @@ void Application::CreateScriptForSelectedEntity()
                 script << "    private GlobalLightComponent? globalLight;\n\n";
                 script << "    public override void OnStart()\n";
                 script << "    {\n";
-                script << "        // Localiza a iluminação global para controlar o clima e o céu\n";
+                script << "        // Localiza a iluminaÃ§Ã£o global para controlar o clima e o cÃ©u\n";
                 script << "        globalLightEntity = GameObject.Find(\"Global Light\");\n";
                 script << "        globalLight = globalLightEntity?.GetComponent<GlobalLightComponent>();\n";
                 script << "    }\n\n";
                 script << "    public override void OnUpdate(float dt)\n";
                 script << "    {\n";
-                script << "        // 1. Exemplo de controle do clima / céu:\n";
+                script << "        // 1. Exemplo de controle do clima / cÃ©u:\n";
                 script << "        // if (globalLight != null)\n";
                 script << "        // {\n";
                 script << "        //     // globalLight.ambientIntensity = 0.5f;\n";
@@ -5556,7 +4978,7 @@ void Application::CreateScriptForSelectedEntity()
         }
         else
         {
-            std::cerr << "[Scripting] Não foi possível criar o script: "
+            std::cerr << "[Scripting] NÃ£o foi possÃ­vel criar o script: "
                       << absoluteScriptPath.string() << std::endl;
             return;
         }
@@ -5582,7 +5004,7 @@ void Application::OpenScriptInInternalEditor(const std::string& path)
                   << resolvedPath.string() << "\n";
         return;
     }
-    // CodeEditor jÃ¡ carregou e rodou diagnÃ³stico â€” nada mais a fazer aqui.
+    // CodeEditor jÃƒÂ¡ carregou e rodou diagnÃƒÂ³stico Ã¢â‚¬â€ nada mais a fazer aqui.
 }
 
 bool Application::IsInternalEditorOpen() const
@@ -5596,13 +5018,13 @@ void Application::CloseInternalEditor()
 }
 
 // ---------------------------------------------------------------------------
-// ReloadScripts - Hot-reload bÃ¡sico de scripts C#
+// ReloadScripts - Hot-reload bÃƒÂ¡sico de scripts C#
 // ---------------------------------------------------------------------------
 void Application::ReloadScripts()
 {
-    // Sistema bÃ¡sico de hot-reload: recarrega componentes ScriptComponent
-    // Nota: Este Ã© um sistema bÃ¡sico. Para um sistema completo, seria necessÃ¡rio
-    // integrar Runtime .NET real com nethost, que Ã© muito mais complexo.
+    // Sistema bÃƒÂ¡sico de hot-reload: recarrega componentes ScriptComponent
+    // Nota: Este ÃƒÂ© um sistema bÃƒÂ¡sico. Para um sistema completo, seria necessÃƒÂ¡rio
+    // integrar Runtime .NET real com nethost, que ÃƒÂ© muito mais complexo.
     
     std::cout << "[Application] Recarregando scripts C# (hot-reload)...\n";
     
@@ -5639,20 +5061,20 @@ void Application::RenderInternalEditorUI()
     const bool wasDirtyBeforeFrame = m_CodeEditor.IsDirty();
     m_CodeEditor.SetCompileCallback([this]() {
         if (m_EditorState != EditorState::Edit)
-            return std::string("ERRO: pare o Play antes de compilar scripts para evitar trocar o assembly em execução.");
+            return std::string("ERRO: pare o Play antes de compilar scripts para evitar trocar o assembly em execuÃ§Ã£o.");
         return ScriptingRuntime::Instance().CompileProjectScripts();
     });
     if (m_EditorState == EditorState::Play)
     {
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.55f, 0.85f, 0.65f, 1.0f));
-        ImGui::TextUnformatted(UI("Jogo em execução — edição de script permitida"));
+        ImGui::TextUnformatted(UI("Jogo em execuÃ§Ã£o â€” ediÃ§Ã£o de script permitida"));
         ImGui::PopStyleColor();
     }
     m_CodeEditor.RenderWindow("Script Editor##marae", &open);
 
-    // Salvar durante o Play não fecha o editor nem interrompe o jogo. O
-    // assembly é recarregado depois que o arquivo foi gravado, permitindo
-    // testar a alteração imediatamente.
+    // Salvar durante o Play nÃ£o fecha o editor nem interrompe o jogo. O
+    // assembly Ã© recarregado depois que o arquivo foi gravado, permitindo
+    // testar a alteraÃ§Ã£o imediatamente.
     if (wasDirtyBeforeFrame && !m_CodeEditor.IsDirty() &&
         m_EditorState == EditorState::Play)
     {
@@ -5666,7 +5088,7 @@ void Application::RenderInternalEditorUI()
         ReloadScripts();
     }
 
-    // Se o usuÃ¡rio fechou a janela (X), reseta o editor
+    // Se o usuÃƒÂ¡rio fechou a janela (X), reseta o editor
     if (!open)
         CloseInternalEditor();
 }
@@ -5807,8 +5229,8 @@ void Application::CreateCameraEntity()
     entity.SetName("Camera " + std::to_string(cameraCounter++));
     entity.AddCamera();
     entity.GetTransform().Position = SpawnPositionInFrontOfCamera(m_Camera);
-    // A câmera do editor olha para -Z; a orientação da entidade deve fazer
-    // esse mesmo eixo local apontar na direção do fly camera.
+    // A cÃ¢mera do editor olha para -Z; a orientaÃ§Ã£o da entidade deve fazer
+    // esse mesmo eixo local apontar na direÃ§Ã£o do fly camera.
     const Vector3 cameraEntityEuler(
         -m_Camera.Rotation.X,
         -m_Camera.Rotation.Y,
@@ -5891,8 +5313,8 @@ void Application::CreateQuadEntity()
     ent.SetEditorOnly(false);
     if (m_WorldMode == WorldMode::World2D)
     {
-        // Sprites são estáticos por padrão; o usuário habilita corpo dinâmico
-        // no Inspector quando realmente precisa de gravidade/movimento físico.
+        // Sprites sÃ£o estÃ¡ticos por padrÃ£o; o usuÃ¡rio habilita corpo dinÃ¢mico
+        // no Inspector quando realmente precisa de gravidade/movimento fÃ­sico.
         ent.PhysicsEnabled = false;
         ent.UseGravity = false;
         ent.IsStatic = true;
@@ -6259,6 +5681,20 @@ void Application::OpenSceneDialog()
         m_SceneDirty = false;
         UpdateWindowTitle();
     }
+#else
+    const std::string initialDir = m_ProjectConfig.ProjectPath.empty()
+        ? std::string{}
+        : (std::filesystem::path(m_ProjectConfig.ProjectPath) / "Assets" / "Scenes").string();
+    const std::string filename = MaraeLinux::SelectFile(
+        "Open Scene", "*.scene", initialDir);
+    if (!filename.empty())
+    {
+        if (m_SceneDirty) SaveScene();
+        m_SceneManager.LoadSceneAsync(*this, filename, SceneTransitionType::FadeBlack, 0.5f);
+        m_ProjectConfig.ScenePath = filename;
+        m_SceneDirty = false;
+        UpdateWindowTitle();
+    }
 #endif
 }
 
@@ -6282,6 +5718,17 @@ void Application::OpenAdditiveSceneDialog()
     }
 
     if (GetOpenFileNameA(&ofn))
+    {
+        m_SceneManager.LoadSceneAdditive(*this, filename);
+        MarkDirty();
+    }
+#else
+    const std::string initialDir = m_ProjectConfig.ProjectPath.empty()
+        ? std::string{}
+        : (std::filesystem::path(m_ProjectConfig.ProjectPath) / "Assets" / "Scenes").string();
+    const std::string filename = MaraeLinux::SelectFile(
+        "Add Scene", "*.scene", initialDir);
+    if (!filename.empty())
     {
         m_SceneManager.LoadSceneAdditive(*this, filename);
         MarkDirty();
@@ -6316,15 +5763,28 @@ void Application::SaveSceneAsDialog()
         m_SceneManager.RefreshProjectLevels(m_ProjectConfig.ProjectPath);
         UpdateWindowTitle();
     }
+#else
+    const std::string initialDir = m_ProjectConfig.ProjectPath.empty()
+        ? std::string{}
+        : (std::filesystem::path(m_ProjectConfig.ProjectPath) / "Assets" / "Scenes").string();
+    const std::string filename = MaraeLinux::SelectFile(
+        "Save Scene As", "*.scene", initialDir, true, "scene");
+    if (!filename.empty())
+    {
+        m_ProjectConfig.ScenePath = filename;
+        SaveScene();
+        m_SceneManager.RefreshProjectLevels(m_ProjectConfig.ProjectPath);
+        UpdateWindowTitle();
+    }
 #endif
 }
 
 bool Application::SaveScene()
 {
     // Determina o path de destino:
-    //   1. Se hÃ¡ uma cena aberta no projeto, salva nela
+    //   1. Se hÃƒÂ¡ uma cena aberta no projeto, salva nela
     //   2. Se tem pasta de projeto, salva em Assets/Scenes/Main.scene
-    //   3. Fallback: Scene.scene no diretÃ³rio corrente (legado)
+    //   3. Fallback: Scene.scene no diretÃƒÂ³rio corrente (legado)
     std::string savePath = m_ProjectConfig.ScenePath;
     if (savePath.empty() && !m_ProjectConfig.ProjectPath.empty())
     {
@@ -6408,6 +5868,8 @@ bool Application::SaveScene()
              << (entity.ContinuousCollision ? 1 : 0) << " "
              << (entity.FreezeRotation ? 1 : 0) << " "
              << (entity.IsTrigger ? 1 : 0) << "\n";
+        file << "@physics_filter " << std::clamp(entity.PhysicsLayer, 0, 31)
+             << " " << entity.PhysicsCollisionMask << "\n";
         file << "@material "
              << static_cast<int>(const_cast<Entity&>(entity).GetMaterialComponent().MaterialData.Type)
              << " " << (const_cast<Entity&>(entity).GetMaterialComponent().MaterialData.PBRParametersEnabled ? 1 : 0)
@@ -6658,7 +6120,7 @@ bool Application::SaveScene()
                 file << "@anim_param " << std::quoted(parameter) << " " << (value ? 1 : 0) << "\n";
         }
 
-        // VÃ­nculo de prefab â€” sÃ³ escrito quando a entidade Ã© instÃ¢ncia
+        // VÃƒÂ­nculo de prefab Ã¢â‚¬â€ sÃƒÂ³ escrito quando a entidade ÃƒÂ© instÃƒÂ¢ncia
         if (!entity.PrefabPath.empty())
         {
             file << "@prefab " << std::quoted(entity.PrefabPath) << "\n";
@@ -6676,8 +6138,8 @@ bool Application::SaveScene()
         file << "@entity_id " << entity.GetID() << "\n";
     }
 
-    // Global Light â€” apesar de EditorOnly, persiste os 22 campos no
-    // arquivo de cena para que o projeto seja portÃ¡til sem a pasta Library.
+    // Global Light Ã¢â‚¬â€ apesar de EditorOnly, persiste os 22 campos no
+    // arquivo de cena para que o projeto seja portÃƒÂ¡til sem a pasta Library.
     for (const auto& entity : entities)
     {
         if (entity.IsGlobalLight())
@@ -6738,7 +6200,7 @@ bool Application::SaveScene()
         }
     }
 
-    // Global Script — persiste o script e campos serializados
+    // Global Script â€” persiste o script e campos serializados
     for (const auto& entity : entities)
     {
         if (entity.IsGlobalScript())
@@ -6941,26 +6403,28 @@ void Application::CheckForRecoverySnapshot()
 
     m_RecoverySnapshotPath = snapshotPath.string();
     m_ShowRecoveryDialog = true;
-    std::cout << "[Recovery] Snapshot pendente de decisão: " << m_RecoverySnapshotPath << std::endl;
+    std::cout << "[Recovery] Snapshot pendente de decisÃ£o: " << m_RecoverySnapshotPath << std::endl;
 }
 
 void Application::RenderRecoveryDialog()
 {
+    const std::string recoveryTitle =
+        std::string(UI("Scene Recovery")) + "###scene_recovery";
     if (m_ShowRecoveryDialog)
     {
-        ImGui::OpenPopup("##scene_recovery");
+        ImGui::OpenPopup(recoveryTitle.c_str());
         m_ShowRecoveryDialog = false;
     }
 
     ImGui::SetNextWindowSize({ 440.f, 0.f }, ImGuiCond_Always);
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(),
                             ImGuiCond_Always, { 0.5f, 0.5f });
-    if (ImGui::BeginPopupModal(UI("Recuperação da cena##scene_recovery"), nullptr,
+    if (ImGui::BeginPopupModal(recoveryTitle.c_str(), nullptr,
             ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove))
     {
-        ImGui::TextWrapped(UI("Foi encontrada uma versão de recuperação da cena, diferente da última versão salva. Deseja restaurá-la?"));
+        ImGui::TextWrapped(UI("A different recovery copy of this scene was found. Would you like to restore it?"));
         ImGui::Spacing();
-        if (ImGui::Button(UI("Restaurar recuperação"), { 190.f, 32.f }))
+        if (ImGui::Button(UI("Restore Recovery"), { 190.f, 32.f }))
         {
             const std::string originalScenePath = m_ProjectConfig.ScenePath;
             const std::string recoveryPath = m_RecoverySnapshotPath;
@@ -6975,13 +6439,13 @@ void Application::RenderRecoveryDialog()
             {
                 MaraeDiagnostics::DiagnosticLog::Get().Add(
                     MaraeDiagnostics::LogLevel::Error,
-                    "Não foi possível abrir o snapshot de recuperação.",
+                    "NÃ£o foi possÃ­vel abrir o snapshot de recuperaÃ§Ã£o.",
                     "Recovery", recoveryPath, 0, 0, {}, originalScenePath,
                     "Mantenha a cena atual e verifique se o arquivo .recovery ainda existe e pode ser lido.");
             }
         }
         ImGui::SameLine();
-        if (ImGui::Button(UI("Descartar recuperação"), { 190.f, 32.f }))
+        if (ImGui::Button(UI("Discard Recovery"), { 190.f, 32.f }))
         {
             std::error_code error;
             std::filesystem::remove(m_RecoverySnapshotPath, error);
@@ -7048,7 +6512,7 @@ bool Application::LoadScene(const std::string& path, bool additive)
         }
 
         // --- Bloco @global_light (30 valores em 1 linha): aplica na entidade
-        //     Global Light jÃ¡ criada por CreateDefaultObjects acima. ---
+        //     Global Light jÃƒÂ¡ criada por CreateDefaultObjects acima. ---
         if (name.rfind("@lighting", 0) == 0)
         {
             if (additive)
@@ -7084,7 +6548,7 @@ bool Application::LoadScene(const std::string& path, bool additive)
             int directionalDistanceSoftening = 1;
             ss >> directionalDistanceSoftening;
             // Campo opcional no fim para manter compatibilidade com cenas
-            // salvas antes do controle de diâmetro angular.
+            // salvas antes do controle de diÃ¢metro angular.
             ss >> settings.DirectionalSourceAngularDiameterDegrees;
             settings.Enabled = enabled != 0;
             settings.DynamicShadows = dynamicShadows != 0;
@@ -7349,6 +6813,7 @@ bool Application::LoadScene(const std::string& path, bool additive)
         // Component metadata is optional so old five-line scenes remain valid.
         // Keep consuming metadata until the next entity name is found.
         std::string physicsLine;
+        std::string physicsFilterLine;
         std::string materialLine;
         std::string faceTexturesLine;
         std::string entityLine;
@@ -7398,6 +6863,11 @@ bool Application::LoadScene(const std::string& path, bool additive)
                 groupLine = metadataLine;
                 continue;
             }
+            if (metadataLine.rfind("@physics_filter", 0) == 0)
+            {
+                physicsFilterLine = metadataLine;
+                continue;
+            }
             if (metadataLine.rfind("@physics", 0) == 0)
             {
                 physicsLine = metadataLine;
@@ -7413,9 +6883,9 @@ bool Application::LoadScene(const std::string& path, bool additive)
                 faceTexturesLine = metadataLine;
                 continue;
             }
-            // @entity_id tambÃ©m comeÃ§a com "@entity". Ele precisa ser
-            // reconhecido antes, caso contrÃ¡rio o ID sobrescreve a linha
-            // @entity e os estados Active/Opacity/RaycastTarget sÃ£o perdidos.
+            // @entity_id tambÃƒÂ©m comeÃƒÂ§a com "@entity". Ele precisa ser
+            // reconhecido antes, caso contrÃƒÂ¡rio o ID sobrescreve a linha
+            // @entity e os estados Active/Opacity/RaycastTarget sÃƒÂ£o perdidos.
             if (metadataLine.rfind("@entity_id", 0) == 0)
             {
                 entityIdLine = metadataLine;
@@ -7575,7 +7045,7 @@ bool Application::LoadScene(const std::string& path, bool additive)
         }
         if (primitiveType.empty())
         {
-            // Compatibilidade com cenas antigas que ainda não tinham o campo.
+            // Compatibilidade com cenas antigas que ainda nÃ£o tinham o campo.
             std::string lowerName = name;
             std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),
                            [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
@@ -7609,7 +7079,7 @@ bool Application::LoadScene(const std::string& path, bool additive)
         else
         {
 
-        // Meshes built-in não possuem arquivo próprio: recria o primitivo
+        // Meshes built-in nÃ£o possuem arquivo prÃ³prio: recria o primitivo
         // original em vez de transformar toda entidade sem MeshPath em cubo.
         if (meshPath.empty())
         {
@@ -7642,7 +7112,7 @@ bool Application::LoadScene(const std::string& path, bool additive)
         else if (meshPath.find("builtin://") != std::string::npos)
         {
             // Primitivos internos antigos eram serializados como caminhos
-            // builtin://*. Eles não devem passar pelo importador de arquivos.
+            // builtin://*. Eles nÃ£o devem passar pelo importador de arquivos.
             const size_t builtinOffset = meshPath.find("builtin://") + 10;
             std::string builtinName = meshPath.substr(builtinOffset);
             while (!builtinName.empty() &&
@@ -7670,7 +7140,7 @@ bool Application::LoadScene(const std::string& path, bool additive)
                 entity.GetMeshComponent().MeshData = std::make_shared<Mesh>();
                 entity.GetMeshComponent().MeshData->Create(
                     builtinVertices, GL_TRIANGLES, "Application::LoadBuiltinPrimitive");
-                // O primitivo já foi reconstruído; não o trate como caminho
+                // O primitivo jÃ¡ foi reconstruÃ­do; nÃ£o o trate como caminho
                 // de asset externo no restante do carregamento.
                 entity.GetMeshComponent().MeshPath.clear();
                 meshPath.clear();
@@ -7679,11 +7149,11 @@ bool Application::LoadScene(const std::string& path, bool additive)
         else if (ModelImporter::IsSupportedModel(meshPath))
         {
             entity.GetMeshComponent().PrimitiveType = "External";
-            // MeshPath Ã© salvo relativo Ã  raiz do projeto. O diretÃ³rio de
-            // execuÃ§Ã£o pode ser outro (por exemplo, a pasta do executÃ¡vel),
-            // entÃ£o tentar apenas MeshCache::Load(meshPath) fazia meshes
-            // modelados em Library/Generated falharem e serem substituÃ­dos
-            // silenciosamente pelo cubo padrÃ£o.
+            // MeshPath ÃƒÂ© salvo relativo ÃƒÂ  raiz do projeto. O diretÃƒÂ³rio de
+            // execuÃƒÂ§ÃƒÂ£o pode ser outro (por exemplo, a pasta do executÃƒÂ¡vel),
+            // entÃƒÂ£o tentar apenas MeshCache::Load(meshPath) fazia meshes
+            // modelados em Library/Generated falharem e serem substituÃƒÂ­dos
+            // silenciosamente pelo cubo padrÃƒÂ£o.
             namespace fs = std::filesystem;
             const fs::path storedMeshPath(meshPath);
             std::vector<fs::path> candidates;
@@ -7717,7 +7187,7 @@ bool Application::LoadScene(const std::string& path, bool additive)
             entity.GetMeshComponent().MeshData = resolvedMeshPath.empty()
                 ? nullptr
                 : MeshCache::Load(resolvedMeshPath);
-            // MantÃ©m o caminho portÃ¡til original para o prÃ³ximo salvamento.
+            // MantÃƒÂ©m o caminho portÃƒÂ¡til original para o prÃƒÂ³ximo salvamento.
             entity.GetMeshComponent().MeshPath = meshPath;
         }
 
@@ -7736,9 +7206,9 @@ bool Application::LoadScene(const std::string& path, bool additive)
             }
             entity.GetMeshComponent().MeshData =
                 MeshCache::CreateCubeInstance();
-            // NÃ£o apagar o vÃ­nculo original: isso permite recuperar a malha
-            // quando o asset voltar a estar disponÃ­vel e evita que um
-            // salvamento posterior transforme o objeto em um cubo bÃ¡sico.
+            // NÃƒÂ£o apagar o vÃƒÂ­nculo original: isso permite recuperar a malha
+            // quando o asset voltar a estar disponÃƒÂ­vel e evita que um
+            // salvamento posterior transforme o objeto em um cubo bÃƒÂ¡sico.
             if (meshPath.empty())
                 entity.GetMeshComponent().MeshPath.clear();
         }
@@ -7783,7 +7253,7 @@ bool Application::LoadScene(const std::string& path, bool additive)
 
         // Cenas antigas salvavam a cor no ColorComponent, mas o renderer usa
         // MaterialData. Sincroniza os dois ao carregar para que o projeto
-        // aberto tenha as cores que o usuÃ¡rio salvou.
+        // aberto tenha as cores que o usuÃƒÂ¡rio salvou.
         entity.GetMaterialComponent().MaterialData.Color[0] = entity.GetColorComponent().Color.X;
         entity.GetMaterialComponent().MaterialData.Color[1] = entity.GetColorComponent().Color.Y;
         entity.GetMaterialComponent().MaterialData.Color[2] = entity.GetColorComponent().Color.Z;
@@ -7889,8 +7359,8 @@ bool Application::LoadScene(const std::string& path, bool additive)
                 >> loaded.EndColor.r >> loaded.EndColor.g >> loaded.EndColor.b >> loaded.EndColor.a;
             if (particleStream)
             {
-                // Campos de formato/brilho/textura são opcionais para cenas
-                // gravadas pela primeira versão do emissor.
+                // Campos de formato/brilho/textura sÃ£o opcionais para cenas
+                // gravadas pela primeira versÃ£o do emissor.
                 std::string texturePath;
                 if (particleStream >> loaded.Shape >> loaded.Glow >> std::quoted(texturePath))
                     loaded.TexturePath = std::move(texturePath);
@@ -8019,7 +7489,7 @@ bool Application::LoadScene(const std::string& path, bool additive)
                      >> loaded.TextColor[0] >> loaded.TextColor[1] >> loaded.TextColor[2] >> loaded.TextColor[3]
                      >> std::quoted(loaded.Text) >> std::quoted(loaded.ImagePath) >> std::quoted(loaded.Font);
             // Os campos novos ficam no fim para manter cenas antigas
-            // compatíveis. Quando ausentes, permanecem nos valores padrão.
+            // compatÃ­veis. Quando ausentes, permanecem nos valores padrÃ£o.
             int textAlignment = 0, clipsContent = 0;
             if (uiStream >> loaded.BorderColor[0] >> loaded.BorderColor[1] >> loaded.BorderColor[2] >> loaded.BorderColor[3]
                          >> loaded.BorderThickness >> textAlignment >> clipsContent)
@@ -8028,7 +7498,7 @@ bool Application::LoadScene(const std::string& path, bool additive)
                 loaded.ClipsContent = clipsContent != 0;
             }
             // FontSize foi acrescentado ao fim do registro para preservar a
-            // leitura de cenas antigas que ainda não serializavam esse campo.
+            // leitura de cenas antigas que ainda nÃ£o serializavam esse campo.
             if (float savedFontSize = 0.0f; uiStream >> savedFontSize)
                 loaded.FontSize = std::clamp(savedFontSize, 6.0f, 256.0f);
             int responsiveAnchors = 0;
@@ -8092,7 +7562,7 @@ bool Application::LoadScene(const std::string& path, bool additive)
                 }
             }
             restored = loaded;
-            // Nunca reintroduzir a malha Cube padrão em uma entidade de UI.
+            // Nunca reintroduzir a malha Cube padrÃ£o em uma entidade de UI.
             entity.GetMeshComponent().MeshData.reset();
             entity.GetMeshComponent().MeshPath.clear();
             entity.GetMeshComponent().PrimitiveType = "UI";
@@ -8197,10 +7667,22 @@ bool Application::LoadScene(const std::string& path, bool additive)
             entity.IsTrigger = trigger != 0;
 
         }
+
+        if (physicsFilterLine.rfind("@physics_filter", 0) == 0)
+        {
+            std::stringstream filterStream(physicsFilterLine.substr(15));
+            int layer = 0;
+            uint32_t mask = 0xFFFFFFFFu;
+            if (filterStream >> layer >> mask)
+            {
+                entity.PhysicsLayer = std::clamp(layer, 0, 31);
+                entity.PhysicsCollisionMask = mask;
+            }
+        }
         else
         {
-            // Cenas antigas sem metadados @physics devem ter objetos estÃ¡ticos
-            // para evitar colisores invisÃ­veis e fÃ­sica indesejada
+            // Cenas antigas sem metadados @physics devem ter objetos estÃƒÂ¡ticos
+            // para evitar colisores invisÃƒÂ­veis e fÃƒÂ­sica indesejada
             entity.PhysicsEnabled = false;
             entity.UseGravity = false;
             entity.IsStatic = true;
@@ -8275,7 +7757,7 @@ bool Application::LoadScene(const std::string& path, bool additive)
             audioStream >> enabled >> loop >> playOnStart
                         >> ac.Volume >> ac.Pitch
                         >> ac.MinDistance >> ac.MaxDistance;
-            // Campos opcionais â€” retrocompatÃ­veis
+            // Campos opcionais Ã¢â‚¬â€ retrocompatÃƒÂ­veis
             std::string optionalFields;
             std::getline(audioStream >> std::ws, optionalFields);
             std::stringstream optionalStream(optionalFields);
@@ -8299,7 +7781,7 @@ bool Application::LoadScene(const std::string& path, bool additive)
             }
             optionalStream.clear();
             optionalStream.str(optionalFields);
-            // LÃª o ClipPath no final (com aspas)
+            // LÃƒÂª o ClipPath no final (com aspas)
             while (optionalStream.peek() != '"' && optionalStream.peek() != EOF)
                 optionalStream.ignore();
             optionalStream >> std::quoted(clipPath);
@@ -8351,7 +7833,7 @@ bool Application::LoadScene(const std::string& path, bool additive)
             ac.AcousticUpdateInterval = std::clamp(ac.AcousticUpdateInterval, 0.01f, 1.0f);
         }
 
-        // VÃ­nculo de prefab
+        // VÃƒÂ­nculo de prefab
         if (prefabLine.rfind("@prefab", 0) == 0)
         {
             std::stringstream prefabStream(prefabLine.substr(7));
@@ -8360,7 +7842,7 @@ bool Application::LoadScene(const std::string& path, bool additive)
             entity.PrefabPath = prefabPath;
         }
 
-        // Script anexado Ã  entidade
+        // Script anexado ÃƒÂ  entidade
         if (scriptLine.rfind("@script", 0) == 0)
         {
             std::stringstream scriptStream(scriptLine.substr(7));
@@ -8529,9 +8011,9 @@ bool Application::LoadScene(const std::string& path, bool additive)
             }
         }
 
-        // Reassocia clipes esqueléticos ao asset GLB ao reabrir a cena. O
-        // arquivo de cena mantém somente o ID/nome do clipe; os canais e o
-        // esqueleto permanecem no asset importado e não são duplicados no .scene.
+        // Reassocia clipes esquelÃ©ticos ao asset GLB ao reabrir a cena. O
+        // arquivo de cena mantÃ©m somente o ID/nome do clipe; os canais e o
+        // esqueleto permanecem no asset importado e nÃ£o sÃ£o duplicados no .scene.
         const std::string importedMeshPath = entity.GetMeshComponent().MeshPath;
         const std::string importedExtension = std::filesystem::path(importedMeshPath).extension().string();
         if ((importedExtension == ".glb" || importedExtension == ".gltf" ||
@@ -8617,7 +8099,7 @@ void Application::PreviewAudioForSelectedEntity()
             preview.ClipPath = ResolveProjectFilePath(m_ProjectConfig, preview.ClipPath).string();
         if (!preview.ClipID.empty())
         {
-            // ClipID: resolve via library (path jÃ¡ absoluto)
+            // ClipID: resolve via library (path jÃƒÂ¡ absoluto)
         }
         m_AudioSystem.PlayPreview(preview);
     }
@@ -8635,10 +8117,10 @@ int Application::GetSelectedEntity() const
 
 Entity& Application::GetSelectedEntity()
 {
-    // VerificaÃ§Ã£o de seguranÃ§a para evitar crash quando nenhum componente Ã© selecionado
+    // VerificaÃƒÂ§ÃƒÂ£o de seguranÃƒÂ§a para evitar crash quando nenhum componente ÃƒÂ© selecionado
     if (m_SelectedEntity < 0 || m_SelectedEntity >= (int)m_Scene.GetEntities().size())
     {
-        // Retorna a primeira entidade como fallback se a seleÃ§Ã£o for invÃ¡lida
+        // Retorna a primeira entidade como fallback se a seleÃƒÂ§ÃƒÂ£o for invÃƒÂ¡lida
         static Entity dummyEntity;
         if (!m_Scene.GetEntities().empty())
         {
@@ -8689,9 +8171,9 @@ void Application::SimulatePhysics2DStep(float fixedDeltaTime)
 
 void Application::ExecuteAttachedScripts(float deltaTime)
 {
-    // Ponte de scripting incremental. O projeto ainda nÃ£o possui CLR/Mono
-    // incorporado; por isso interpretamos somente operaÃ§Ãµes seguras e
-    // explÃ­citas da API C# documentada nos scripts atuais.
+    // Ponte de scripting incremental. O projeto ainda nÃƒÂ£o possui CLR/Mono
+    // incorporado; por isso interpretamos somente operaÃƒÂ§ÃƒÂµes seguras e
+    // explÃƒÂ­citas da API C# documentada nos scripts atuais.
     if (deltaTime <= 0.0f)
         return;
 
@@ -8712,7 +8194,7 @@ void Application::ExecuteAttachedScripts(float deltaTime)
         std::ifstream file(scriptPath);
         if (!file.is_open())
         {
-            // NÃ£o interrompe o jogo por causa de um script ausente. O erro Ã©
+            // NÃƒÂ£o interrompe o jogo por causa de um script ausente. O erro ÃƒÂ©
             // emitido uma vez por entrada de Play pelo mapa de tempo.
             const uint64_t errorKey = entity.GetID() ^ 0x8000000000000000ULL;
             if (m_ScriptTimes.find(errorKey) == m_ScriptTimes.end())
@@ -8729,7 +8211,7 @@ void Application::ExecuteAttachedScripts(float deltaTime)
             std::istreambuf_iterator<char>());
         m_ScriptTimes[entity.GetID()] += safeDeltaTime;
 
-        // Suporte Ã  forma atual: transform.Rotate(rotacao, Space.Self) e Ã s
+        // Suporte ÃƒÂ  forma atual: transform.Rotate(rotacao, Space.Self) e ÃƒÂ s
         // variantes transform.Rotate(rotacao) / transform.Rotate(...).
         if (source.find("transform.Rotate") == std::string::npos)
             continue;
@@ -8820,7 +8302,7 @@ void Application::RestorePlaySnapshot()
     }
 
     // Entidades criadas durante o Play (por exemplo, o mundo procedural)
-    // pertencem Ã  sessÃ£o e nÃ£o devem contaminar a cena do editor.
+    // pertencem ÃƒÂ  sessÃƒÂ£o e nÃƒÂ£o devem contaminar a cena do editor.
     if (entities.size() > m_PlaySnapshotEntityCount)
     {
         entities.erase(
@@ -8867,6 +8349,7 @@ void Application::SetEditorState(
         m_ScriptTimes.clear();
         m_AudioSceneSync.Reset();
         m_PhysicsWorld.Reset();
+        m_PhysicsContactDebugInfo.clear();
         if (m_EditorState == EditorState::Edit)
         {
             m_ShowGridBeforePlay = m_ShowGrid;
@@ -8877,45 +8360,54 @@ void Application::SetEditorState(
         m_ShowAxis = false;
         m_WasUsingGizmo = false;
         m_AudioSystem.Stop();
-        // As fontes PlayOnStart são iniciadas pelo AudioSceneSync no primeiro
-        // frame de Play — caminho único, com os mesmos parâmetros efetivos.
+        // As fontes PlayOnStart sÃ£o iniciadas pelo AudioSceneSync no primeiro
+        // frame de Play â€” caminho Ãºnico, com os mesmos parÃ¢metros efetivos.
         m_RaceGame.Reset();
         // Ao retomar de Pause, preserva o mundo e o estado do jogador.
-        // Ao iniciar a partir do editor, começa uma sessão limpa.
+        // Ao iniciar a partir do editor, comeÃ§a uma sessÃ£o limpa.
         if (m_EditorState == EditorState::Edit)
         {
             m_SurvivalGame.Reset();
+            m_FormulaGame.Reset();
         }
 
-        // Preview é uma ação do Editor. No Runtime, os clips iniciam por
-        // padrão; PlayOnStart pode ser desativado no Inspector.
+        // Preview Ã© uma aÃ§Ã£o do Editor. No Runtime, os clips iniciam por
+        // padrÃ£o; PlayOnStart pode ser desativado no Inspector.
         AnimationSystem::BeginPlay(m_Scene);
         for (Entity& entity : m_Scene.GetEntities())
             if (entity.HasAI()) entity.GetAIComponent().ResetRuntime();
 
-        // Os modos demo são descobertos pela própria cena, sem configuração
+        // Os modos demo sÃ£o descobertos pela prÃ³pria cena, sem configuraÃ§Ã£o
         // escondida: PlayerCar/AI_Car_* ativam a corrida e SurvivalPlayer/
-        // Toolbox ativam a sobrevivência.
+        // Toolbox ativam a sobrevivÃªncia.
         m_RaceGame.ActivateFromScene(m_Scene);
         m_SurvivalGame.ActivateFromScene(m_Scene);
+        m_FormulaGame.ActivateFromScene(m_Scene);
 
         if (m_EditorState == EditorState::Edit)
         {
             CapturePlaySnapshot();
         }
 
-        // A geração acontece depois do snapshot para que o mundo procedural
-        // seja temporário e o editor não fique poluído ao sair do Play.
+        // A geraÃ§Ã£o acontece depois do snapshot para que o mundo procedural
+        // seja temporÃ¡rio e o editor nÃ£o fique poluÃ­do ao sair do Play.
         // Apenas gera se houver explicitamente um SurvivalPlayer na cena.
         if (m_SurvivalGame.IsActive())
         {
             m_SurvivalGame.GenerateWorld(MakeDemoGameContext());
         }
 
-        // Atualiza a montagem dos scripts antes de criar as instâncias de Play.
+        // O modo F1 gera pista, carros e chuva por codigo, tambem depois do
+        // snapshot, para que a cena do editor permaneca limpa ao sair do Play.
+        if (m_FormulaGame.IsActive())
+        {
+            m_FormulaGame.GenerateWorld(MakeDemoGameContext());
+        }
+
+        // Atualiza a montagem dos scripts antes de criar as instÃ¢ncias de Play.
         // Isso inclui arquivos .cs adicionados/editados em Assets enquanto o
-        // editor já estava aberto; sem isso o componente podia apontar para uma
-        // classe que ainda não existia na DLL gerenciada carregada.
+        // editor jÃ¡ estava aberto; sem isso o componente podia apontar para uma
+        // classe que ainda nÃ£o existia na DLL gerenciada carregada.
         ScriptingRuntime::Instance().ReloadAll();
         ScriptingRuntime::Instance().OnEnterPlay(&m_Scene);
     }
@@ -8930,6 +8422,7 @@ void Application::SetEditorState(
         m_ScriptTimes.clear();
         m_AudioSceneSync.Reset();
         m_PhysicsWorld.Reset();
+        m_PhysicsContactDebugInfo.clear();
         if (m_PlayEditorVisualsSnapshotValid)
         {
             m_ShowGrid = m_ShowGridBeforePlay;
@@ -8942,9 +8435,11 @@ void Application::SetEditorState(
             if (ent.HasAudio())
                 ent.GetAudioComponent().RuntimeVoiceID = AUDIO_INVALID_VOICE;
         m_SurvivalGame.OnExitPlay(MakeDemoGameContext());
+        m_FormulaGame.OnExitPlay(MakeDemoGameContext());
         RestorePlaySnapshot();
         m_RaceGame.Reset();
         m_SurvivalGame.Reset();
+        m_FormulaGame.Reset();
     }
 
     m_EditorState = state;
@@ -9090,9 +8585,9 @@ void Application::SetGraphicsQuality(GraphicsQuality quality)
 {
     m_GraphicsQuality = quality;
     m_ProjectConfig.Quality = quality;
-    // A escolha explícita de um perfil que não exige o fallback libera a
-    // qualidade normal para esta sessão. Chamadas internas com um preset alto
-    // mantêm a proteção ativa.
+    // A escolha explÃ­cita de um perfil que nÃ£o exige o fallback libera a
+    // qualidade normal para esta sessÃ£o. Chamadas internas com um preset alto
+    // mantÃªm a proteÃ§Ã£o ativa.
     if (m_GraphicsSafetyFallbackActive &&
         quality != GraphicsQuality::Ultra &&
         quality != GraphicsQuality::HighFidelity)
@@ -9277,8 +8772,8 @@ const Entity* Application::GetActiveSceneCamera() const
 
 Camera Application::GetViewportCamera() const
 {
-    // Durante Play 3D, overlays e picking precisam usar a mesma câmera da
-    // imagem renderizada, não a câmera livre de edição.
+    // Durante Play 3D, overlays e picking precisam usar a mesma cÃ¢mera da
+    // imagem renderizada, nÃ£o a cÃ¢mera livre de ediÃ§Ã£o.
     if (m_WorldMode != WorldMode::World2D &&
         m_EditorState == EditorState::Play &&
         FindActiveSceneCamera(m_Scene) != nullptr)
@@ -9307,8 +8802,8 @@ void Application::SetWorldMode(WorldMode mode)
     {
         m_CameraBefore2D = m_Camera;
         m_HasCameraBefore2D = true;
-        // DistÃ¢ncia 4 coloca os objetos criados "na frente da cÃ¢mera" no
-        // plano z=0, que Ã© o plano padrÃ£o do mundo 2D.
+        // DistÃƒÂ¢ncia 4 coloca os objetos criados "na frente da cÃƒÂ¢mera" no
+        // plano z=0, que ÃƒÂ© o plano padrÃƒÂ£o do mundo 2D.
         m_Camera.Position = Vector3(0.0f, 0.0f, 4.0f);
         m_Camera.Rotation = Vector3(0.0f, 0.0f, 0.0f);
         m_Camera.Orthographic = true;
@@ -9385,7 +8880,7 @@ void Application::AddKeyframeAtCurrentTime()
 
     if (!anim.Clip)
     {
-        // Cria o clip automaticamente quando o usuÃ¡rio comeÃ§a a editar.
+        // Cria o clip automaticamente quando o usuÃƒÂ¡rio comeÃƒÂ§a a editar.
         anim.Clip = std::make_shared<AnimationClip>();
         anim.Clip->Name = "New Animation";
         anim.Clip->Duration = 2.0f;
@@ -9396,7 +8891,7 @@ void Application::AddKeyframeAtCurrentTime()
     float currentTime = TimelinePanel::GetPlaybackTime();
 
     // Atualiza o keyframe no mesmo instante em vez de criar duplicatas a cada
-    // frame enquanto o gizmo estÃ¡ sendo arrastado.
+    // frame enquanto o gizmo estÃƒÂ¡ sendo arrastado.
     auto upsertVec3 = [](std::vector<KeyframeVec3>& keys, float time, const glm::vec3& value)
     {
         auto it = std::lower_bound(keys.begin(), keys.end(), time,
@@ -9479,7 +8974,7 @@ void Application::RenderMobilePreview()
         if (m_Window.GetGraphicsAPI() == GraphicsAPI::OpenGL)
             ImGui::Image((ImTextureID)(intptr_t)GetMobilePreviewTexture(), size);
         else
-            ImGui::TextDisabled(UI("Preview do jogo usa OpenGL e ainda não está disponível na apresentação Vulkan."));
+            ImGui::TextDisabled(UI("Preview do jogo usa OpenGL e ainda nÃ£o estÃ¡ disponÃ­vel na apresentaÃ§Ã£o Vulkan."));
     else
         ImGui::Text(UI("Preview indisponivel"));
     ImGui::EndChild();
@@ -9493,7 +8988,7 @@ void Application::RenderTermsModal()
 }
 
 // ---------------------------------------------------------------------------
-// RenderExportModal â€” janela de exportaÃ§Ã£o de jogo
+// RenderExportModal Ã¢â‚¬â€ janela de exportaÃƒÂ§ÃƒÂ£o de jogo
 // ---------------------------------------------------------------------------
 void Application::RenderExportModal()
 {
@@ -9527,7 +9022,7 @@ void Application::RenderExportModal()
     static std::string           s_ErrorMsg;
     static std::thread           s_ExportThread;
 
-    // Preenche o output path padrÃ£o na primeira abertura
+    // Preenche o output path padrÃƒÂ£o na primeira abertura
     if (s_OutputPath[0] == '\0' && !m_ProjectConfig.ProjectPath.empty())
     {
         std::string def = GameExporter::DefaultOutputPath(
@@ -9588,14 +9083,14 @@ void Application::RenderExportModal()
                                 ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove))
         return;
 
-    // ---- CabeÃ§alho --------------------------------------------------------
+    // ---- CabeÃƒÂ§alho --------------------------------------------------------
     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.55f, 0.85f, 1.0f, 1.0f));
-    ImGui::Text(UI("  Build & Export â€” Windows"));
+    ImGui::Text(UI("  Build & Export Ã¢â‚¬â€ Windows"));
     ImGui::PopStyleColor();
     ImGui::Separator();
     ImGui::Dummy({0.f, 4.f});
 
-    // ---- ConfiguraÃ§Ã£o (desabilitada durante export) -----------------------
+    // ---- ConfiguraÃƒÂ§ÃƒÂ£o (desabilitada durante export) -----------------------
     const bool busy = s_Exporting;
     if (busy) ImGui::BeginDisabled();
 
@@ -9610,9 +9105,9 @@ void Application::RenderExportModal()
     ImGui::SetNextItemWidth(240.f);
     ImGui::InputText(UI("Nome exibido no jogo##exptitle"), s_OfficialName, sizeof(s_OfficialName));
     ImGui::SetNextItemWidth(180.f);
-    ImGui::InputText(UI("Versão##expversion"), s_Version, sizeof(s_Version));
+    ImGui::InputText(UI("VersÃ£o##expversion"), s_Version, sizeof(s_Version));
 
-    // A Marae Platform está temporariamente oculta do exportador. O enum,
+    // A Marae Platform estÃ¡ temporariamente oculta do exportador. O enum,
     // metadados e empacotamento continuam preservados no backend.
     if (s_Platform == ExportPlatform::MaraePlatform)
         s_Platform = ExportPlatform::Desktop;
@@ -9632,7 +9127,7 @@ void Application::RenderExportModal()
     if (s_Platform == ExportPlatform::Desktop)
     {
         ImGui::Separator();
-        ImGui::Text(UI("Configuração do jogo Desktop"));
+        ImGui::Text(UI("ConfiguraÃ§Ã£o do jogo Desktop"));
         ImGui::SetNextItemWidth(210.f);
         ImGui::InputInt(UI("Largura##expwidth"), &s_WindowWidth);
         ImGui::SameLine();
@@ -9654,7 +9149,7 @@ void Application::RenderExportModal()
         ImGui::TextDisabled("%s", s_SceneChoices[static_cast<size_t>(s_StartSceneIndex)].second.c_str());
 
         ImGui::SetNextItemWidth(430.f);
-        ImGui::InputText(UI("Ícone da janela##expicon"), s_GameIconPath, sizeof(s_GameIconPath));
+        ImGui::InputText(UI("Ãcone da janela##expicon"), s_GameIconPath, sizeof(s_GameIconPath));
         ImGui::SameLine();
         if (ImGui::SmallButton(UI("Procurar...##expiconbrowse")))
         {
@@ -9671,28 +9166,28 @@ void Application::RenderExportModal()
                 strncpy_s(s_GameIconPath, filename, sizeof(s_GameIconPath) - 1);
 #endif
         }
-        ImGui::TextDisabled(UI("O ícone se aplica à janela e acompanha o pacote exportado."));
+        ImGui::TextDisabled(UI("O Ã­cone se aplica Ã  janela e acompanha o pacote exportado."));
     }
 
     if (s_Platform == ExportPlatform::MaraePlatform)
     {
         ImGui::Separator();
-        ImGui::Text(UI("Dados públicos da Marae Platform"));
+        ImGui::Text(UI("Dados pÃºblicos da Marae Platform"));
         ImGui::SetNextItemWidth(340.f);
         ImGui::InputText(UI("Nome oficial##exppublicname"), s_OfficialName, sizeof(s_OfficialName));
-        ImGui::InputTextMultiline(UI("Descrição##expdescription"), s_Description, sizeof(s_Description),
+        ImGui::InputTextMultiline(UI("DescriÃ§Ã£o##expdescription"), s_Description, sizeof(s_Description),
                                   ImVec2(340.f, 70.f));
         ImGui::SetNextItemWidth(340.f);
         ImGui::InputText(UI("Capa##expcover"), s_CoverImage, sizeof(s_CoverImage));
-        ImGui::TextDisabled(UI("Imagens extras: caminhos separados por ponto e vírgula"));
+        ImGui::TextDisabled(UI("Imagens extras: caminhos separados por ponto e vÃ­rgula"));
         ImGui::SetNextItemWidth(340.f);
-        ImGui::InputText(UI("Apresentação##expgallery"), s_PresentationImages, sizeof(s_PresentationImages));
+        ImGui::InputText(UI("ApresentaÃ§Ã£o##expgallery"), s_PresentationImages, sizeof(s_PresentationImages));
     }
 
     ImGui::SetNextItemWidth(340.f);
     if (ImGui::InputText(UI("Pasta de Saida##expout"), s_OutputPath, sizeof(s_OutputPath)))
     {
-        // usuÃ¡rio editou manualmente â€” ok
+        // usuÃƒÂ¡rio editou manualmente Ã¢â‚¬â€ ok
     }
     ImGui::SameLine();
     if (ImGui::SmallButton(UI("...##browseexp")))
@@ -9721,7 +9216,7 @@ void Application::RenderExportModal()
         ImGui::TextWrapped(UI("%s"), s_StatusMsg.c_str());
         ImGui::Dummy({0.f, 4.f});
 
-        // Log scrollÃ¡vel
+        // Log scrollÃƒÂ¡vel
         ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.08f, 0.08f, 0.08f, 1.f));
         ImGui::BeginChild("##explog", ImVec2(0.f, 160.f), false);
         for (const auto& line : s_Log)
@@ -9771,13 +9266,13 @@ void Application::RenderExportModal()
         }
     }
 
-    // ---- BotÃµes -----------------------------------------------------------
+    // ---- BotÃƒÂµes -----------------------------------------------------------
     ImGui::Separator();
     ImGui::Dummy({0.f, 4.f});
 
     if (!s_Exporting)
     {
-        // BotÃ£o Exportar
+        // BotÃƒÂ£o Exportar
         ImGui::PushStyleColor(ImGuiCol_Button,        ImVec4(0.06f, 0.46f, 0.80f, 1.f));
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.10f, 0.60f, 1.00f, 1.f));
         ImGui::PushStyleColor(ImGuiCol_ButtonActive,  ImVec4(0.04f, 0.35f, 0.65f, 1.f));
@@ -9795,7 +9290,7 @@ void Application::RenderExportModal()
             s_ErrorMsg.clear();
             s_Exporting = true;
 
-            // Captura cÃ³pias dos configs para a thread
+            // Captura cÃƒÂ³pias dos configs para a thread
             ExportConfig cfg;
             cfg.ProjectPath    = m_ProjectConfig.ProjectPath;
             cfg.OutputPath     = s_OutputPath;
@@ -9821,7 +9316,7 @@ void Application::RenderExportModal()
             cfg.OverwriteOutput = s_OverwriteOutput;
             cfg.Platform        = s_Platform;
 
-            // LanÃ§a em thread separada
+            // LanÃƒÂ§a em thread separada
             if (s_ExportThread.joinable()) s_ExportThread.join();
             s_ExportThread = std::thread([cfg]()
             {
@@ -9829,7 +9324,7 @@ void Application::RenderExportModal()
                     [](const std::string& msg, float pct)
                     {
                         // Atualiza estado compartilhado (acesso seguro pois
-                        // sÃ³ a thread de export escreve e o render sÃ³ lÃª)
+                        // sÃƒÂ³ a thread de export escreve e o render sÃƒÂ³ lÃƒÂª)
                         s_Progress  = pct;
                         s_StatusMsg = msg;
                         s_Log.push_back(msg);
@@ -9846,7 +9341,7 @@ void Application::RenderExportModal()
     }
     else
     {
-        // BotÃ£o desabilitado enquanto exporta
+        // BotÃƒÂ£o desabilitado enquanto exporta
         ImGui::BeginDisabled();
         ImGui::Button(UI("  Exportando...  "), ImVec2(140.f, 28.f));
         ImGui::EndDisabled();

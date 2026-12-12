@@ -3,9 +3,9 @@
 // ---------------------------------------------------------------------------
 // VulkanDynamicLoader
 //
-// Carregamento dinâmico de todas as funções Vulkan necessárias.
+// Carregamento din?mico de todas as fun??es Vulkan necess?rias.
 // Usa VK_NO_PROTOTYPES para evitar linkar com vulkan-1.lib estático.
-// Carrega funções em tempo de execução via vkGetInstanceProcAddr.
+// Carrega fun??es em tempo de execução via vkGetInstanceProcAddr.
 // ---------------------------------------------------------------------------
 
 #define VK_NO_PROTOTYPES

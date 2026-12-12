@@ -169,7 +169,7 @@ void VoxelWorld::Generate(int seed, int chunkRadius)
                     SetBlockUnchecked(chunk, localX, y, localZ, type);
                 }
 
-                // Árvores são parte do dado voxel, não entidades soltas.
+                // árvores são parte do dado voxel, não entidades soltas.
                 if (height + 5 < ChunkHeight &&
                     localX >= 3 && localX <= 12 && localZ >= 3 && localZ <= 12 &&
                     Hash(worldX + 991, worldZ - 431, m_Seed) % 37u == 0u)

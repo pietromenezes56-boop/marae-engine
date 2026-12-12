@@ -32,15 +32,15 @@ public:
     ProjectHub();
     ~ProjectHub();
 
-    // Executa o loop da tela inicial e retorna a decisão do usuário
+    // Executa o loop da tela inicial e retorna a decisão do usu?rio
     HubResult Run();
 
 private:
-    // Inicialização / shutdown
+    // Inicializa??o / shutdown
     bool Init();
     void Shutdown();
 
-    // Loop de renderização
+    // Loop de renderiza??o
     void BeginFrame();
     void EndFrame();
 
@@ -59,7 +59,8 @@ private:
     void LoadFonts(float dpiScale);
     void OpenProject(const ProjectInfo& project);
     void LaunchProject(const ProjectInfo& project, bool hardwareRiskAccepted = false);
-    void RenderHardwareWarningModal();
+    // Hardware check desativado - modal não mais exibido
+    // void RenderHardwareWarningModal();
 
     // Fontes do sistema
     ImFont*                   m_FontRegular     = nullptr;
@@ -70,7 +71,7 @@ private:
     // Filtro de busca na lista de projetos
     char                      m_SearchFilter[128] = "";
     bool                      m_SettingsSavedFeedback = false;
-    std::string BrowseFolder();   // abre dialog nativo de seleção de pasta
+    std::string BrowseFolder();   // abre dialog nativo de sele??o de pasta
 
     // Estado
     GLFWwindow*               m_Window        = nullptr;
@@ -84,10 +85,11 @@ private:
     int                       m_SelectedProject = -1;
     bool                      m_ShowRenameModal = false;
     bool                      m_ShowDeleteModal = false;
-    bool                      m_ShowHardwareWarning = false;
-    bool                      m_HardwareDriverRisk = false;
-    ProjectInfo               m_PendingHardwareProject;
-    std::string               m_HardwareWarningDetails;
+    // Hardware check desativado - vari?veis não mais usadas
+    // bool                      m_ShowHardwareWarning = false;
+    // bool                      m_HardwareDriverRisk = false;
+    // ProjectInfo               m_PendingHardwareProject;
+    // std::string               m_HardwareWarningDetails;
     bool                      m_DeleteProjectFiles = false;
     char                      m_RenameBuffer[256] = "";
 
@@ -98,7 +100,7 @@ private:
     ProjectWorldType m_NewWorldType = ProjectWorldType::World3D;
     std::string     m_NewModalError;
 
-    // Configurações persistentes do editor (não do projeto)
+    // Configura??es persistentes do editor (não do projeto)
     struct EditorSettings
     {
         bool  AutoSave          = false;

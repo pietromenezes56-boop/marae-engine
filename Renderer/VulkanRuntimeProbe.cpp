@@ -2,7 +2,11 @@
 #include <vulkan/vulkan.h>
 
 #define WIN32_LEAN_AND_MEAN
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
 
 #include "VulkanRuntimeProbe.h"
 
@@ -43,6 +47,7 @@ namespace
 
 bool VulkanRuntimeProbe::RunDiagnostics(std::ostream& output)
 {
+#ifdef _WIN32
     wchar_t systemDirectory[MAX_PATH + 1]{};
     const UINT systemDirectoryLength = GetSystemDirectoryW(
         systemDirectory, static_cast<UINT>(std::size(systemDirectory)));
@@ -246,4 +251,76 @@ bool VulkanRuntimeProbe::RunDiagnostics(std::ostream& output)
         destroyInstance(instance, nullptr);
     FreeLibrary(loader);
     return succeeded;
+#else
+    void* loader = dlopen("libvulkan.so.1", RTLD_NOW | RTLD_LOCAL);
+    if (!loader)
+    {
+        output << "[Vulkan] System loader libvulkan.so.1 was not found: " << dlerror() << "\n";
+        return false;
+    }
+    auto getProcAddr = reinterpret_cast<PFN_vkGetInstanceProcAddr>(
+        dlsym(loader, "vkGetInstanceProcAddr"));
+    if (!getProcAddr)
+    {
+        output << "[Vulkan] Loader does not expose vkGetInstanceProcAddr.\n";
+        dlclose(loader);
+        return false;
+    }
+
+    const auto createInstance = LoadInstanceFunction<PFN_vkCreateInstance>(
+        getProcAddr, VK_NULL_HANDLE, "vkCreateInstance");
+    if (!createInstance)
+    {
+        output << "[Vulkan] Loader does not expose vkCreateInstance.\n";
+        dlclose(loader);
+        return false;
+    }
+    VkApplicationInfo app{};
+    app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
+    app.pApplicationName = "Marae Engine Vulkan Probe";
+    app.apiVersion = VK_API_VERSION_1_0;
+    VkInstanceCreateInfo createInfo{};
+    createInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+    createInfo.pApplicationInfo = &app;
+    VkInstance instance = VK_NULL_HANDLE;
+    const VkResult createResult = createInstance(&createInfo, nullptr, &instance);
+    if (createResult != VK_SUCCESS || !instance)
+    {
+        output << "[Vulkan] Instance creation failed (VkResult "
+               << static_cast<int>(createResult) << ").\n";
+        dlclose(loader);
+        return false;
+    }
+
+    const auto destroyInstance = LoadInstanceFunction<PFN_vkDestroyInstance>(
+        getProcAddr, instance, "vkDestroyInstance");
+    const auto enumerateDevices = LoadInstanceFunction<PFN_vkEnumeratePhysicalDevices>(
+        getProcAddr, instance, "vkEnumeratePhysicalDevices");
+    const auto getProperties = LoadInstanceFunction<PFN_vkGetPhysicalDeviceProperties>(
+        getProcAddr, instance, "vkGetPhysicalDeviceProperties");
+    bool succeeded = false;
+    uint32_t count = 0;
+    if (enumerateDevices && getProperties &&
+        enumerateDevices(instance, &count, nullptr) == VK_SUCCESS)
+    {
+        std::vector<VkPhysicalDevice> devices(count, VK_NULL_HANDLE);
+        if (count == 0 || enumerateDevices(instance, &count, devices.data()) == VK_SUCCESS)
+        {
+            output << "[Vulkan] Found " << count << " physical device(s):\n";
+            for (VkPhysicalDevice device : devices)
+            {
+                VkPhysicalDeviceProperties properties{};
+                getProperties(device, &properties);
+                output << "  - " << properties.deviceName << " ("
+                       << DeviceTypeName(properties.deviceType) << ", API "
+                       << ApiVersionString(properties.apiVersion) << ")\n";
+            }
+            succeeded = count > 0;
+        }
+    }
+    else output << "[Vulkan] Could not enumerate physical devices.\n";
+    if (destroyInstance) destroyInstance(instance, nullptr);
+    dlclose(loader);
+    return succeeded;
+#endif
 }

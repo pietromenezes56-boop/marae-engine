@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// AudioSystem.cpp — implementação completa com miniaudio nativo
+// AudioSystem.cpp - implementa??o completa com miniaudio nativo
 // ---------------------------------------------------------------------------
 
 #include "AudioSystem.h"
@@ -369,7 +369,7 @@ AudioVoiceID AudioSystem::Play(const AudioSourceParams& params)
         return AUDIO_INVALID_VOICE;
     }
 
-    // Cada voice 3D recebe um LPF leve para tornar a oclusão audível também
+    // Cada voice 3D recebe um LPF leve para tornar a oclusão aud?vel tamb?m
     // pela perda de altas frequências. O filtro é inserido no grafo antes do
     // grupo de mixagem e seu cutoff é atualizado quando a geometria muda.
     if (params.SpatialBlend > 0.01f && group)
@@ -403,12 +403,12 @@ AudioVoiceID AudioSystem::Play(const AudioSourceParams& params)
         else delete filter;
     }
 
-    // ---- Configuração básica ----------------------------------------
+    // ---- Configura??o b?sica ----------------------------------------
     ma_sound_set_looping(v->Sound, params.Loop ? MA_TRUE : MA_FALSE);
     ma_sound_set_pitch  (v->Sound, params.Pitch);
     ma_sound_set_volume (v->Sound, params.Volume);
 
-    // ---- Espacialização 3D nativa ------------------------------------
+    // ---- Espacializa??o 3D nativa ------------------------------------
     if (params.SpatialBlend > 0.01f)
     {
         ma_sound_set_spatialization_enabled(v->Sound, MA_TRUE);
@@ -419,7 +419,7 @@ AudioVoiceID AudioSystem::Play(const AudioSourceParams& params)
         ma_sound_set_doppler_factor(v->Sound, params.DopplerFactor);
         ma_sound_set_rolloff (v->Sound, 1.f);
 
-        // Modelo de atenuação
+        // Modelo de atenua??o
         ma_attenuation_model atModel = ma_attenuation_model_inverse;
         switch (params.AttenuationModel)
         {
@@ -430,7 +430,7 @@ AudioVoiceID AudioSystem::Play(const AudioSourceParams& params)
         }
         ma_sound_set_attenuation_model(v->Sound, atModel);
 
-        // Cone de direção
+        // Cone de dire??o
         if (params.ConeInnerDeg < 359.f)
         {
             ma_sound_set_cone(v->Sound,

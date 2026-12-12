@@ -133,7 +133,7 @@ Window::Window(int width, int height, const char* title, GraphicsAPI graphicsAPI
         {
             // Alguns ambientes Windows restauram o estado maximizado anterior
             // após criar a janela. Runtime windowed/borderless deve respeitar
-            // a resolução explícita do manifesto, sem herdar o estado do editor.
+            // a resolu??o expl?cita do manifesto, sem herdar o estado do editor.
             if (glfwGetWindowAttrib(m_Window, GLFW_MAXIMIZED) == GLFW_TRUE)
                 glfwRestoreWindow(m_Window);
             glfwSetWindowSize(m_Window, width, height);

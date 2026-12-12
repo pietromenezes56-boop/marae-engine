@@ -1,7 +1,7 @@
 #pragma once
 // ---------------------------------------------------------------------------
 // UIInputBridge — ponte entre a entrada do editor (ImGui IO) e o sistema de
-// interação da UI 2D (UIInteraction).
+// intera??o da UI 2D (UIInteraction).
 //
 // Converte o estado do mouse/teclado do ImGui em um UIInputState no espaço do
 // canvas de referência (960x540) e executa MaraeUI::UpdateInteraction.
@@ -17,12 +17,12 @@ namespace MaraeUI
 {
     struct UIInputBridgeParams
     {
-        // Interação só roda em Play ou no modo jogo empacotado. No editor
-        // (modo Edit) o overlay do viewport cuida de seleção/arraste.
+        // Intera??o s? roda em Play ou no modo jogo empacotado. No editor
+        // (modo Edit) o overlay do viewport cuida de sele??o/arraste.
         bool InteractionEnabled = false;
         bool RuntimeGame = false;
 
-        // Retângulo (em pixels de tela) onde a imagem do jogo é exibida no
+        // Ret?ngulo (em pixels de tela) onde a imagem do jogo ? exibida no
         // modo runtime; usado para mapear o ponteiro para o canvas da UI.
         float GameImageMinX = 0.0f;
         float GameImageMinY = 0.0f;
@@ -38,7 +38,7 @@ namespace MaraeUI
         bool ViewportPointerValid = false;
     };
 
-    // Retorna true quando a interação foi processada neste frame e o resultado
+    // Retorna true quando a intera??o foi processada neste frame e o resultado
     // está preenchido. Retorna false (resultado zerado) quando desabilitada ou
     // sem contexto ImGui.
     bool UpdateInteractionFromImGui(Scene& scene,

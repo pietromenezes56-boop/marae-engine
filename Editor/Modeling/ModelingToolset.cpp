@@ -345,7 +345,7 @@ namespace ModelingToolset
     void Knife(MeshTopology& mesh, const ModelingSelection& selection)
     {
         // No modo integrado, Knife começa por dividir a face sob o cursor. A
-        // seleção atual representa a prévia do corte e usa o mesmo domínio de
+        // sele??o atual representa a pr?via do corte e usa o mesmo dom?nio de
         // topologia do Loop Cut.
         LoopCut(mesh, selection);
     }
@@ -613,7 +613,7 @@ namespace ModelingToolset
                 currentFaceCount - removedFaces < targetFaces)
                 continue;
 
-            // Link condition: impede que o colapso crie buracos ou uma junção
+            // Link condition: impede que o colapso crie buracos ou uma jun??o
             // não-manifold em malhas triangulares comuns.
             std::unordered_set<uint32_t> commonNeighbors;
             for (uint32_t neighbor : neighborsA)
@@ -804,7 +804,7 @@ namespace ModelingToolset
             else if (axis == 2) pos.z = center.z;
             else
             {
-                // Se nenhum eixo especificado, aplana no eixo Y por padrão
+                // Se nenhum eixo especificado, aplana no eixo Y por padr?o
                 pos.y = center.y;
             }
             SetPosition(mesh.Vertices[idx], pos);

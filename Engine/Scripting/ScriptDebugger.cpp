@@ -200,7 +200,7 @@ namespace MaraeScripting
         check(debugger.IsPaused(), "estado pausado visível");
         debugger.Continue();
         check(!debugger.IsPaused(), "continue libera o runtime");
-        check(!debugger.ShouldBreak(7, "TestController", "OnUpdate"), "continue ignora a repetição imediata");
+        check(!debugger.ShouldBreak(7, "TestController", "OnUpdate"), "continue ignora a repeti??o imediata");
         check(debugger.ShouldBreak(7, "TestController", "OnUpdate"), "breakpoint volta no próximo ciclo");
 
         debugger.ClearSession();
@@ -227,7 +227,7 @@ namespace MaraeScripting
         debugger.ReportException(9, "BrokenController", "Update", "erro de teste",
                                  "BrokenController.Update()", "{\"Speed\":5}");
         const ScriptDebugSnapshot snapshot = debugger.GetSnapshot();
-        check(debugger.IsPaused() && snapshot.Message == "erro de teste", "exceção pausa com diagnóstico");
+        check(debugger.IsPaused() && snapshot.Message == "erro de teste", "exce??o pausa com diagn?stico");
         check(snapshot.VariablesJson.find("Speed") != std::string::npos, "variáveis capturadas");
 
         debugger.ClearSession();

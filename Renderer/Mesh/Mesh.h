@@ -15,6 +15,17 @@ public:
         unsigned int VertexCount = 0;
     };
 
+    // Nível de detalhe (LOD). Cada nível aponta para um intervalo de vértices
+    // dentro do mesmo VBO. O LOD 0 ? a malha original; n?veis > 0 são
+    // simplificações geradas por meshoptimizer.
+    struct LodLevel
+    {
+        unsigned int FirstVertex = 0;
+        unsigned int VertexCount = 0;
+        // Raz?o de tri?ngulos em rela??o ao LOD 0 (1.0 = original).
+        float TriangleRatio = 1.0f;
+    };
+
     Mesh();
     ~Mesh();
     // Prevent copying to avoid duplicate GPU resource ownership
@@ -34,10 +45,41 @@ public:
 
     void Draw();
     void DrawRange(unsigned int firstVertex, unsigned int vertexCount);
+
+    // Desenha o mesmo mesh 'instanceCount' vezes em uma única chamada,
+    // recebendo uma matriz de modelo por inst?ncia. Reutiliza um VBO interno
+    // de inst?ncias (GL_DYNAMIC_DRAW) e usa os atributos 5..8 do vertex
+    // shader. Não ?ndice o mesh: usa glDrawArraysInstanced.
+    void DrawInstanced(const glm::mat4* modelMatrices, unsigned int instanceCount);
+
+    // -----------------------------------------------------------------------
+    // LOD (Level of Detail)
+    // -----------------------------------------------------------------------
+    // Gera níveis de detalhe simplificados usando meshoptimizer.
+    // lodCount inclui o LOD 0 (original). Ex.: lodCount=4 gera razões
+    // {1.0, 0.5, 0.25, 0.125}. Retorna true se os LODs foram gerados.
+    // S? funciona para malhas de tri?ngulos (GL_TRIANGLES) com geometria CPU.
+    bool GenerateLods(int lodCount = 4);
+
+    // Desenha um nível de LOD específico. lodIndex fora do intervalo cai para
+    // o LOD 0 (original). Usa DrawRange internamente.
+    void DrawLod(int lodIndex);
+
+    // Número de níveis de LOD disponíveis (inclui o LOD 0).
+    int GetLodCount() const { return static_cast<int>(m_LodLevels.size()); }
+
+    // Retorna o nível de LOD no índice solicitado.
+    const LodLevel& GetLodLevel(int index) const;
+
+    // Seleciona o ?ndice de LOD com base na dist?ncia da c?mera ao centro da
+    // malha e no raio da bounding sphere. Dist?ncias menores usam LODs mais
+    // detalhados. Retorna 0 se não houver LODs gerados.
+    int SelectLod(float cameraDistance, float boundingRadius) const;
+
     const std::vector<FaceRange>& GetFaceRanges() const;
 
     // Cópia CPU usada pelo modo Modelador. O renderer continua desenhando o
-    // VBO normalmente, mas o editor pode reconstruí-lo depois de uma edição.
+    // VBO normalmente, mas o editor pode reconstru?-lo depois de uma edi??o.
     const std::vector<Vertex>& GetVertices() const { return m_Vertices; }
     unsigned int GetPrimitiveType() const { return m_PrimitiveType; }
     void UpdateVertices(const std::vector<Vertex>& vertices, const char* debugTag = nullptr)
@@ -51,6 +93,19 @@ public:
             m_VBO != 0 &&
             m_VertexCount > 0;
     }
+
+    bool HasCpuGeometry() const
+    {
+        return m_VertexCount > 0 && !m_Vertices.empty();
+    }
+
+    // Libera a cópia de geometria em CPU mantendo o VBO na GPU. Usado apenas
+    // quando a malha ? puramente render-only (sem f?sica/edi??o/picking) para
+    // reduzir a RAM em cenas com muitos assets. Irrevers?vel para a inst?ncia
+    // atual; Create()/UpdateVertices() reconstroem a geometria.
+    bool ReleaseCpuGeometry();
+
+    bool IsCpuGeometryReleased() const { return m_CpuGeometryReleased; }
 
     unsigned int GetVertexCount() const
     {
@@ -80,10 +135,21 @@ public:
 private:
     unsigned int m_VAO;
     unsigned int m_VBO;
+    // Vértices do LOD 0 (malha original). É o que Draw()/GetVertexCount()
+    // reportam; os n?veis de LOD adicionais não entram nesta contagem.
     unsigned int m_VertexCount;
+    // Total de vértices efetivamente no VBO (LOD 0 + níveis de LOD extras).
+    unsigned int m_UploadedVertexCount = 0;
+
+    // Buffer de matrizes por inst?ncia (mat4), criado sob demanda em
+    // DrawInstanced. Capacidade em bytes medida em mat4 para evitar
+    // realloc a cada frame.
+    unsigned int m_InstanceVBO = 0;
+    size_t m_InstanceBufferCapacity = 0;
 
     unsigned int m_PrimitiveType;
     std::vector<Vertex> m_Vertices;
+    bool m_CpuGeometryReleased = false;
     float m_BoundingRadius = 0.0f;
     glm::vec3 m_BoundingCenter{ 0.0f };
     glm::vec3 m_BoundingHalfExtents{ 0.5f };
@@ -94,4 +160,8 @@ private:
     // em rebuild/move).
     size_t m_RegisteredGpuBytes = 0;
     void SyncGpuMemoryRegistration();
+
+    // Níveis de detalhe. LOD 0 é a malha original (já no VBO). Os níveis
+    // adicionais são concatenados no mesmo VBO ap?s o LOD 0.
+    std::vector<LodLevel> m_LodLevels;
 };

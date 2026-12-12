@@ -10,6 +10,7 @@
 #include "../../../Engine/Scripting/ScriptingRuntime.h"
 #include "../../../Assets/AssetDatabase/AssetDatabase.h"
 #include "../../../Renderer/Texture/TextureCache.h"
+#include "../../../Renderer/Mesh/MeshCache.h"
 #include "../../Modeling/ModelingOperations.h"
 #include "../../Modeling/ModelingSelection.h"
 #include "../../Modeling/MeshTopology.h"
@@ -151,7 +152,7 @@ namespace
             s.ProviderIndex = j.value("provider", (int)APIProvider::Gemini);
 
             // Migra configurações antigas salvas pela engine. Esses modelos
-            // podem retornar 404 ou não estar disponíveis para novas contas.
+            // podem retornar 404 ou não estar dispon?veis para novas contas.
             if (s.ProviderIndex == (int)APIProvider::Gemini &&
                 (std::string(s.Model) == "gemini-1.0-pro" ||
                  std::string(s.Model) == "gemini-2.5-flash" ||
@@ -413,16 +414,16 @@ namespace
         out << "model_mirror_topology (axis=0|1|2, plane), model_mirror (axis), model_radial_resolution (sectors=3..128), model_increase_resolution (levels), model_reduce_resolution (strength), model_optimize\n";
         out << "model_flip_normals, model_recalculate_normals, model_smooth_normals (strength), model_flat_shading, model_smooth_shading. Operacoes de face usam toda a malha se nenhuma face for selecionada.\n";
         out << "ACADEMIA DO MODELADOR: voce conhece o significado das ferramentas e deve combina-las em etapas, como um modelador 3D.\n";
-        out << "- model_transform move/escala/gira a selecao; use tx/ty/tz, sx/sy/sz e rx/ry/rz em graus.\n";
+        out << "- model_transform move/escala/gira a seleção; use tx/ty/tz, sx/sy/sz e rx/ry/rz em graus.\n";
         out << "- model_extrude cria volume a partir de faces; model_inset cria uma borda interna; model_bevel arredonda/biseliza quinas.\n";
         out << "- model_loop_cut adiciona cortes para controlar forma; model_slide desloca cortes; model_fill fecha buracos; model_bridge_edges conecta bordas.\n";
-        out << "- model_array repete uma peça; model_duplicate duplica selecao; model_mirror_topology espelha a topologia; model_solidify da espessura a superficies.\n";
-        out << "- model_smooth_shading melhora a aparencia; model_recalculate_normals corrige a iluminacao; model_optimize limpa a malha.\n";
-        out << "REGRA DE CONSTRUCAO: para casa, lanterna ou objeto complexo, crie varias pecas primitivas, de nomes claros, ajuste escala/posicao/material, crie um create_model e use set_parent para agrupar todas as pecas. Nao tente fazer tudo em uma unica malha se pecas separadas forem mais robustas.\n";
-        out << "RECEITA CASA: create_model Casa; cubo para paredes; cone/piramide para telhado; cubos para porta e janelas; set_parent em todas as pecas; materiais coerentes.\n";
+        out << "- model_array repete uma peça; model_duplicate duplica seleção; model_mirror_topology espelha a topologia; model_solidify dá espessura a superfícies.\n";
+        out << "- model_smooth_shading melhora a aparencia; model_recalculate_normals corrige a iluminação; model_optimize limpa a malha.\n";
+        out << "REGRA DE CONSTRUCAO: para casa, lanterna ou objeto complexo, crie varias peças primitivas, de nomes claros, ajuste escala/posicao/material, crie um create_model e use set_parent para agrupar todas as peças. Nao tente fazer tudo em uma unica malha se peças separadas forem mais robustas.\n";
+        out << "RECEITA CASA: create_model Casa; cubo para paredes; cone/piramide para telhado; cubos para porta e janelas; set_parent em todas as peças; materiais coerentes.\n";
         out << "RECEITA LANTERNA: create_model Lanterna; cylinder para corpo; torus para aros; sphere/cylinder para luz e tampa; create_point_light; agrupe tudo e configure emissao/material.\n";
-        out << "RECEITA OBJETO MODELADO: create_cube, model_mode enabled, model_select em faces, model_extrude + model_inset + model_bevel + model_smooth_shading; salve e nomeie a peca.\n";
-        out << "Sempre use nomes unicos, posicoes que mantenham as pecas proximas, selecione o alvo pelo campo name e finalize com model_recalculate_normals.\n";
+        out << "RECEITA OBJETO MODELADO: create_cube, model_mode enabled, model_select em faces, model_extrude + model_inset + model_bevel + model_smooth_shading; salve e nomeie a peça.\n";
+        out << "Sempre use nomes unicos, posicoes que mantenham as peças proximas, selecione o alvo pelo campo name e finalize com model_recalculate_normals.\n";
         out << "Se nao alterar nada, actions=[]. Nao invente entidades.\n\n";
         out << BuildMaraeApiManual() << "\n";
 
@@ -613,7 +614,7 @@ namespace
         json parsed = json::parse(response, nullptr, false);
         if (parsed.is_discarded())
         {
-            error = "A API devolveu uma resposta que nao e JSON.";
+            error = "A API devolveu uma resposta que não ? JSON.";
             return {};
         }
 
@@ -684,7 +685,7 @@ namespace
                 return joined;
         }
 
-        error = "A resposta da API nao contem texto.";
+        error = "A resposta da API não cont?m texto.";
         return {};
     }
 
@@ -962,6 +963,9 @@ namespace
         }
 
         if (!changed || result.empty()) return false;
+        // A IA edita a malha da entidade; clona se ela for compartilhada
+        // (cubo default) para não alterar os demais objetos da cena.
+        MeshCache::EnsureUniqueMesh(meshData);
         meshData->UpdateVertices(result, "AI Modeler Operation");
         // A IA pode executar várias operações em sequência; persistir aqui
         // evita que a malha volte ao estado anterior ao recarregar a cena.
@@ -1571,7 +1575,7 @@ namespace
         catch (const std::exception& error)
         {
             s.RequestInFlight = false;
-            s.Messages.push_back({ false, std::string("Nao foi possivel preparar a requisicao da IA: ") + error.what() });
+            s.Messages.push_back({ false, std::string("Não foi possível preparar a requisicao da IA: ") + error.what() });
             return;
         }
 
@@ -1596,7 +1600,7 @@ namespace
                 if (!retryable || attempt == 2)
                     break;
 
-                // Backoff: 1,5 s e 3 s. 503/429 normalmente são transitórios.
+                // Backoff: 1,5 s e 3 s. 503/429 normalmente são transit?rios.
                 std::this_thread::sleep_for(
                     std::chrono::milliseconds(1500 * (1 << attempt)));
             }
@@ -1645,26 +1649,26 @@ namespace
             if (result.Error.find("503") != std::string::npos || result.Error.find("high demand") != std::string::npos || result.Error.find("UNAVAILABLE") != std::string::npos)
             {
                 userMsg = "[Aviso dos Servidores do Google]\n"
-                          "O modelo da IA esta temporariamente com alta demanda (Erro 503). "
+                          "O modelo da IA está temporariamente com alta demanda (Erro 503). "
                           "Os servidores do Google costumam normalizar em poucos segundos.\n"
                           "Por favor, aguarde cerca de 5 a 10 segundos e tente enviar novamente!";
             }
             else if (result.Error.find("429") != std::string::npos || result.Error.find("RESOURCE_EXHAUSTED") != std::string::npos)
             {
-                userMsg = "[Limite de Requisicoes Atingido (Erro 429)]\n"
+                userMsg = "[Limite de Requisições Atingido (Erro 429)]\n"
                           "O limite gratuito por minuto da sua chave foi temporariamente excedido. "
                           "Aguarde cerca de 30 segundos antes de enviar uma nova mensagem.";
             }
             else if (result.Error.find("404") != std::string::npos || result.Error.find("NOT_FOUND") != std::string::npos)
             {
                 userMsg = "[Modelo Nao Encontrado (Erro 404)]\n"
-                          "O modelo configurado nao foi encontrado na API. "
+                          "O modelo configurado não foi encontrado na API. "
                           "Verifique se o nome do modelo esta correto (ex: gemini-2.5-flash ou gemini-1.5-flash).";
             }
             else if (result.Error.find("400") != std::string::npos && result.Error.find("API_KEY_INVALID") != std::string::npos)
             {
                 userMsg = "[Chave de API Invalida]\n"
-                          "A chave de API informada nao e valida. Verifique a chave no menu de configuracao da IA.";
+                          "A chave de API informada não ? v?lida. Verifique a chave no menu de configuracao da IA.";
             }
 
             s.Messages.push_back({ false, userMsg });
@@ -1681,7 +1685,8 @@ void AIPanel::Draw(Application& app)
     LoadSettings();
     ConsumeResult(app);
 
-    ImGui::Begin(L("ai.title"), nullptr, ImGuiWindowFlags_NoCollapse);
+    const std::string title = std::string(L("ai.title")) + "###AIPanel";
+    ImGui::Begin(title.c_str(), nullptr, ImGuiWindowFlags_NoCollapse);
     app.SetInspectorWidth(ImGui::GetWindowWidth());
 
     if (State().Messages.empty())

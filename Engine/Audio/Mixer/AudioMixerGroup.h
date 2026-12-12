@@ -13,7 +13,7 @@
 #include <cstdint>
 #include <algorithm>
 
-// IDs pré-definidos para os grupos padrão
+// IDs pr?-definidos para os grupos padr?o
 namespace MixerGroupID
 {
     constexpr const char* Master   = "master";
@@ -36,7 +36,7 @@ struct MixerFade
     bool  Active       = false;
 };
 
-// Configuração de ducking automático
+// Configura??o de ducking autom?tico
 struct DuckingConfig
 {
     bool  Enabled      = false;

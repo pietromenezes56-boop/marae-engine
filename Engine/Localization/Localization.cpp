@@ -19,7 +19,7 @@ namespace fs = std::filesystem;
 
 // ─── Caminho dos arquivos de idioma ─────────────────────────────────────────
 // Os arquivos ficam em Engine/Localization/langs/ relativo ao diretório do exe.
-// Em tempo de execução, usamos a localização do executável como base.
+// Em tempo de execução, usamos a localiza??o do execut?vel como base.
 static std::string GetLangsDir()
 {
     // 1. Relativo ao arquivo fonte (em tempo de desenvolvimento)
@@ -88,7 +88,7 @@ Localization::Localization()
     // 1) Carrega PT (sempre disponível – é o arquivo base incluído no projeto)
     LoadLangFile("pt");
 
-    // 2) Lê configuração salva (idioma escolhido pelo usuário)
+    // 2) L? configura??o salva (idioma escolhido pelo usu?rio)
     Load();
 
     // English is the default and the fallback for incomplete locale catalogs.
@@ -103,7 +103,7 @@ Localization::Localization()
             GenerateLangFileAsync(code); // Primeira vez: gera e salva
     }
 
-    // 4) Worker de tradução de UI em tempo real (TranslateUI para strings avulsas)
+    // 4) Worker de tradu??o de UI em tempo real (TranslateUI para strings avulsas)
     LoadAutoTranslationCache();
     m_TranslationThread = std::thread(&Localization::TranslationWorker, this);
 }
@@ -155,7 +155,7 @@ void Localization::SetLanguage(EditorLanguage lang)
     const EditorLanguage resolved = GetResolvedLanguage();
     const std::string code = LangCodeFromEnum(resolved);
 
-    // Carrega o arquivo do idioma escolhido (se ainda não tiver em memória)
+    // Carrega o arquivo do idioma escolhido (se ainda não tiver em mem?ria)
     if (m_Tables.find(code) == m_Tables.end() || m_Tables[code].empty())
     {
         if (!LoadLangFile(code))
@@ -261,7 +261,7 @@ bool Localization::LoadLangFile(const std::string& langCode)
     catch (...) { return false; }
 }
 
-// ─── Geração assíncrona de arquivo de idioma ─────────────────────────────────
+// ??? Gera??o ass?ncrona de arquivo de idioma ?????????????????????????????????
 void Localization::RequestLangGeneration(const std::string& langCode)
 {
     GenerateLangFileAsync(langCode);
@@ -387,7 +387,7 @@ const char* Localization::TranslateUI(const char* sourceText) const
 
     const EditorLanguage resolved = GetResolvedLanguage();
     const std::string target = LangCodeFromEnum(resolved);
-    if (target == "pt") return sourceText; // PT é o idioma base, não traduz
+    if (target == "pt") return sourceText; // PT ? o idioma base, não traduz
 
     const std::string cacheKey = target + "\n" + visible;
     {

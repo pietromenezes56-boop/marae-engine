@@ -30,7 +30,7 @@ struct AudioClipMetadata
     float    DurationSeconds  = 0.f;
     uint32_t SampleRate       = 0;
     uint8_t  Channels         = 0;
-    uint32_t BitRate          = 0;   // kbps; 0 se não disponível
+    uint32_t BitRate          = 0;   // kbps; 0 se não dispon?vel
     AudioFormat Format        = AudioFormat::Unknown;
     bool     Valid            = false;
     std::string ErrorMessage;
@@ -52,7 +52,7 @@ public:
     const AudioClipMetadata& GetMetadata() const { return m_Meta; }
     void SetMetadata(const AudioClipMetadata& meta) { m_Meta = meta; }
 
-    // --- Configuração de playback -----------------------------------------
+    // --- Configura??o de playback -----------------------------------------
     AudioLoadMode         GetLoadMode()         const { return m_LoadMode; }
     void                  SetLoadMode(AudioLoadMode m) { m_LoadMode = m; }
 

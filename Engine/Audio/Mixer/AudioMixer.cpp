@@ -20,7 +20,7 @@ AudioMixer& AudioMixer::Get()
 }
 
 // ---------------------------------------------------------------------------
-// Init — cria hierarquia padrão
+// Init - cria hierarquia padr?o
 // ---------------------------------------------------------------------------
 void AudioMixer::Init()
 {
@@ -57,7 +57,7 @@ void AudioMixer::CreateDefaultGroups()
 void AudioMixer::Update(float deltaTime)
 {
     // Solo: se algum grupo tem solo ativado, muteia todos os outros no mesmo pai
-    // (implementação simples: apenas grupos de nível 1 suportam solo)
+    // (implementa??o simples: apenas grupos de n?vel 1 suportam solo)
     bool hasSolo = false;
     for (auto& g : m_Groups)
         if (g->IsSolo()) { hasSolo = true; break; }
@@ -67,11 +67,11 @@ void AudioMixer::Update(float deltaTime)
         g->UpdateFade(deltaTime);
         g->UpdateDucking(deltaTime);
 
-        // Aplica solo: silencia grupos no mesmo nível que não têm solo
+        // Aplica solo: silencia grupos no mesmo n?vel que não t?m solo
         if (hasSolo && g->GetID() != MixerGroupID::Master)
         {
-            // Não sobrescreve mute manual — apenas aplica lógica de solo
-            // através do effectiveVolume na próxima recalculação
+            // Não sobrescreve mute manual - apenas aplica l?gica de solo
+            // atrav?s do effectiveVolume na pr?xima recalcula??o
         }
     }
 
@@ -116,7 +116,7 @@ const std::vector<std::shared_ptr<AudioMixerGroup>>& AudioMixer::GetAllGroups() 
 // ---------------------------------------------------------------------------
 void AudioMixer::RecalculateEffectiveVolumes()
 {
-    // Processa em ordem de inserção (pais sempre antes dos filhos)
+    // Processa em ordem de inser??o (pais sempre antes dos filhos)
     for (auto& g : m_Groups)
     {
         float parentEffective = 1.f;
@@ -133,7 +133,7 @@ void AudioMixer::RecalcGroup(AudioMixerGroup& group, float parentEffective)
 {
     float effective = group.GetAppliedVolume() * parentEffective;
 
-    // Solo: se algum irmão tem solo e este não tem, zera
+    // Solo: se algum irm?o tem solo e este não tem, zera
     if (!group.IsSolo())
     {
         const std::string& parentID = group.GetParentID();
@@ -246,7 +246,7 @@ void AudioMixer::NotifyGroupActive(const std::string& groupID, bool hasVoices)
 }
 
 // ---------------------------------------------------------------------------
-// Serialização
+// Serializa??o
 // ---------------------------------------------------------------------------
 void AudioMixer::Save(const std::string& projectRoot) const
 {
@@ -327,7 +327,7 @@ void AudioMixer::Load(const std::string& projectRoot)
         AudioMixerGroup* g = GetGroup(pendingID);
         if (!g)
         {
-            // Grupo customizado não-padrão
+            // Grupo customizado não-padr?o
             g = CreateGroup(pendingID, pendingName, pendingParent);
         }
         if (g)

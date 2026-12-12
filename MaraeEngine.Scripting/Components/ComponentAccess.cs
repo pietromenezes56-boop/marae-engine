@@ -67,7 +67,7 @@ namespace MaraeEngine
     {
         internal const int Enabled = 0, UseGravity = 1, IsStatic = 2, ColliderEnabled = 3;
         internal const int ContinuousCollision = 4, FreezeRotation = 5, IsTrigger = 6;
-        internal const int ColliderShape = 0;
+        internal const int ColliderShape = 0, Layer = 1, CollisionMask = 2;
         internal const int Mass = 0, Restitution = 1, Friction = 2;
         internal const int Velocity = 0, AngularVelocity = 1;
         internal const int ApplyImpulse = 0;

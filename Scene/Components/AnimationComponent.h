@@ -33,8 +33,8 @@ struct AnimationComponent
 	std::shared_ptr<AnimationClip> Clip;
 	std::shared_ptr<SkeletalAnimationAsset> ImportedAsset;
 	std::vector<glm::mat4> SkinMatrices;
-	// Cache de runtime para evitar recalcular a mesma pose quando a animação
-	// está parada/pausada. Não é serializado como dado do projeto.
+	// Cache de runtime para evitar recalcular a mesma pose quando a anima??o
+	// est? parada/pausada. Não ? serializado como dado do projeto.
 	const SkeletalAnimationAsset* CachedSkinAsset = nullptr;
 	const AnimationClip* CachedSkinClip = nullptr;
 	float CachedSkinSampleTime = -1.0f;
@@ -44,8 +44,8 @@ struct AnimationComponent
 	float Weight = 1.0f; // for blending
 	bool Playing = false;
 	bool Enabled = true;
-	// Clips começam automaticamente no Play por padrão; o usuário ainda pode
-	// desligar esta opção no Inspector para animações acionadas por script.
+	// Clips come?am automaticamente no Play por padr?o; o usu?rio ainda pode
+	// desligar esta op??o no Inspector para anima??es acionadas por script.
 	bool PlayOnStart = true;
 
 	// New smoothing / easing / blend options
@@ -71,6 +71,9 @@ struct AnimationComponent
 	glm::vec3 TransitionSourcePosition{ 0.0f };
 	glm::quat TransitionSourceRotation{ 1.0f, 0.0f, 0.0f, 0.0f };
 	glm::vec3 TransitionSourceScale{ 1.0f };
+	std::vector<glm::vec3> TransitionSourceNodeTranslations;
+	std::vector<glm::quat> TransitionSourceNodeRotations;
+	std::vector<glm::vec3> TransitionSourceNodeScales;
 
 	void Play() { Playing = true; }
 	void Pause() { Playing = false; }
@@ -80,5 +83,6 @@ struct AnimationComponent
 	{
 		Clip = clip;
 		Time = 0.0f;
+		CachedSkinSampleTime = -1.0f;
 	}
 };

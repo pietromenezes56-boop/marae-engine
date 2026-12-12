@@ -21,8 +21,8 @@ namespace MaraeScripting
         std::vector<std::string> CallStack;
     };
 
-    // Debugger leve do runtime C#: não interrompe a engine por padrão.
-    // Os breakpoints atuais são por tipo/método de ciclo de vida; o suporte
+    // Debugger leve do runtime C#: não interrompe a engine por padr?o.
+    // Os breakpoints atuais são por tipo/m?todo de ciclo de vida; o suporte
     // a linha de código depende de um protocolo de debugger futuro.
     class ScriptDebugger
     {
