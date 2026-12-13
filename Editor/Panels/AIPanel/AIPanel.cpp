@@ -234,7 +234,7 @@ namespace
 
             const std::string ext = entry.extension().string();
             static const char* allowed[] = {
-                ".cpp", ".h", ".hpp", ".cs", ".json", ".scene", ".mat", ".txt", ".md",
+                ".cpp", ".h", ".hpp", ".cs", ".liodas", ".json", ".scene", ".mat", ".txt", ".md",
                 ".obj", ".gltf", ".glb", ".fbx", ".wav", ".mp3", ".ogg", ".png", ".jpg"
             };
             bool ok = false;

@@ -153,7 +153,8 @@ public:
     void CreateTorusEntity();
     void CreateCapsuleEntity();
     void CreateCameraEntity();
-    void CreateScriptForSelectedEntity();
+    // useLiodas=false cria um script C# (.cs); true cria um script Liodas (.liodas)
+    void CreateScriptForSelectedEntity(bool useLiodas = false);
     void OpenSelectedScriptInVSCode();
     void OpenScriptsFolderInVSCode();
     // Internal script editor support

@@ -775,18 +775,23 @@ static void DrawAddComponentPopup(Application& app, Entity& entity)
 
     ImGui::Dummy({0.f, 4.f});
 
-    // ---- Script C# ----
+    // ---- Script ----
     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.4f, 1.0f, 0.6f, 1.0f));
-    MaraeUI::DrawIconLabel(MaraeUI::EditorIcon::Script, "Script C#", ImVec4(0.4f, 1.0f, 0.6f, 1.0f));
+    MaraeUI::DrawIconLabel(MaraeUI::EditorIcon::Script, "Script", ImVec4(0.4f, 1.0f, 0.6f, 1.0f));
     ImGui::PopStyleColor();
     ImGui::Separator();
 
     ScriptComponent& script = entity.GetScriptComponent();
     if (script.ScriptPath.empty())
     {
-        if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Script, L("component.new_script")))
+        if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Script, UI("Novo script C# (.cs)")))
         {
-            app.CreateScriptForSelectedEntity();
+            app.CreateScriptForSelectedEntity(false);
+            ImGui::CloseCurrentPopup();
+        }
+        if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Script, UI("Novo script Liodas (.liodas)")))
+        {
+            app.CreateScriptForSelectedEntity(true);
             ImGui::CloseCurrentPopup();
         }
         if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Script, L("component.open_vscode")))
@@ -2344,7 +2349,7 @@ void HierarchyPanel::Draw(
         std::string extension = std::filesystem::path(assetPath).extension().string();
         std::transform(extension.begin(), extension.end(), extension.begin(),
             [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        if (extension == ".cs")
+        if (extension == ".cs" || extension == ".liodas")
         {
             Entity* parent = app.GetScene().FindEntityByID(parentID);
             if (parent && parent->GetScriptComponent().ScriptPath.empty())

@@ -163,7 +163,7 @@ namespace
         std::string filename;
 #ifdef _WIN32
         const char* dialogFilter =
-            "Todos suportados\0*.png;*.jpg;*.jpeg;*.bmp;*.tga;*.hdr;*.dds;*.webp;*.obj;*.fbx;*.gltf;*.glb;*.mesh2d;*.mat;*.material;*.wav;*.mp3;*.ogg;*.flac;*.scene;*.prefab;*.cs;*.lua;*.py\0"
+            "Todos suportados\0*.png;*.jpg;*.jpeg;*.bmp;*.tga;*.hdr;*.dds;*.webp;*.obj;*.fbx;*.gltf;*.glb;*.mesh2d;*.mat;*.material;*.wav;*.mp3;*.ogg;*.flac;*.scene;*.prefab;*.cs;*.liodas;*.lua;*.py\0"
             "Todos os arquivos\0*.*\0\0";
         switch (filter)
         {
@@ -174,7 +174,7 @@ namespace
         case AssetFilter::Audio: dialogFilter = "Áudio\0*.wav;*.mp3;*.ogg;*.flac\0\0"; break;
         case AssetFilter::Scene: dialogFilter = "Cenas\0*.scene\0\0"; break;
         case AssetFilter::Prefab: dialogFilter = "Prefabs\0*.prefab\0\0"; break;
-        case AssetFilter::Script: dialogFilter = "Scripts\0*.cs;*.lua;*.py\0\0"; break;
+        case AssetFilter::Script: dialogFilter = "Scripts\0*.cs;*.liodas;*.lua;*.py\0\0"; break;
         default: break;
         }
 
@@ -199,8 +199,8 @@ namespace
         case AssetFilter::Audio: patterns = "*.wav *.mp3 *.ogg *.flac"; break;
         case AssetFilter::Scene: patterns = "*.scene"; break;
         case AssetFilter::Prefab: patterns = "*.prefab"; break;
-        case AssetFilter::Script: patterns = "*.cs *.lua *.py"; break;
-        default: patterns = "*.png *.jpg *.jpeg *.bmp *.tga *.hdr *.dds *.webp *.obj *.fbx *.gltf *.glb *.mesh2d *.mat *.material *.wav *.mp3 *.ogg *.flac *.scene *.prefab *.cs *.lua *.py"; break;
+        case AssetFilter::Script: patterns = "*.cs *.liodas *.lua *.py"; break;
+        default: patterns = "*.png *.jpg *.jpeg *.bmp *.tga *.hdr *.dds *.webp *.obj *.fbx *.gltf *.glb *.mesh2d *.mat *.material *.wav *.mp3 *.ogg *.flac *.scene *.prefab *.cs *.liodas *.lua *.py"; break;
         }
         filename = MaraeLinux::SelectFile("Import asset", patterns,
             (root / "Assets").string());
@@ -380,6 +380,48 @@ void AssetBrowserPanel::Draw(Application& app)
                     << "        if (steering != 0f)\n"
                     << "            transform.Rotate(0f, steering * TurnSpeed * deltaTime, 0f, Space.World);\n"
                     << "    }\n"
+                    << "}\n";
+                if (scriptFile)
+                {
+                    refreshRequested = true;
+                    const fs::path relativePath = fs::relative(scriptPath, fs::path(projectRoot), createError);
+                    app.OpenScriptInInternalEditor(createError ? scriptPath.string() : relativePath.generic_string());
+                }
+            }
+        }
+        if (createError)
+            ImGui::SetTooltip(UI("Não foi possível criar Assets/Scripts: %s"), createError.message().c_str());
+    }
+    ImGui::SameLine();
+    if (ImGui::Button(UI("Novo script Liodas##AssetNewLiodasScript")))
+    {
+        const fs::path scriptFolder = projectRoot.empty()
+            ? fs::path("Assets") / "Scripts"
+            : fs::path(projectRoot) / "Assets" / "Scripts";
+        std::error_code createError;
+        fs::create_directories(scriptFolder, createError);
+        if (!createError)
+        {
+            std::string baseName = "NewScript";
+            fs::path scriptPath = scriptFolder / (baseName + ".liodas");
+            for (int suffix = 1; fs::exists(scriptPath); ++suffix)
+            {
+                baseName = "NewScript_" + std::to_string(suffix);
+                scriptPath = scriptFolder / (baseName + ".liodas");
+            }
+
+            std::ofstream scriptFile(scriptPath, std::ios::binary);
+            if (scriptFile)
+            {
+                scriptFile << "import \"marae\" for Engine\n\n"
+                    << "// Script Liodas - documentacao completa em Docs/Scripting/LIODAS.md\n\n"
+                    << "var speed = 4.0\n\n"
+                    << "var onStart = fn() {\n"
+                    << "  Engine.log(\"onStart\")\n"
+                    << "}\n\n"
+                    << "var onUpdate = fn(dt) {\n"
+                    << "  var pos = Engine.getPosition(Engine.entityId)\n"
+                    << "  Engine.setPosition(Engine.entityId, pos[0], pos[1] + speed * dt, pos[2])\n"
                     << "}\n";
                 if (scriptFile)
                 {

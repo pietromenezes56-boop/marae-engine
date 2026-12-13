@@ -28,7 +28,7 @@ namespace fs = std::filesystem;
 namespace
 {
     // Extensões necessárias fora da árvore Assets.
-    const std::vector<std::string> k_ScriptExts   = { ".cs" };
+    const std::vector<std::string> k_ScriptExts   = { ".cs", ".liodas" };
     const std::vector<std::string> k_DllExts      = {
 #ifdef _WIN32
         ".dll"

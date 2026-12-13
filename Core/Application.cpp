@@ -1649,7 +1649,8 @@ Application::Application(const ProjectConfig& config)
             if (scriptScanError)
                 break;
             if (entry.is_regular_file(scriptScanError) &&
-                entry.path().extension() == ".cs")
+                (entry.path().extension() == ".cs" ||
+                 entry.path().extension() == ".liodas"))
             {
                 projectHasScripts = true;
                 break;
@@ -4860,7 +4861,7 @@ void Application::ImportModelEntity(const std::string& filepath)
     }
 }
 
-void Application::CreateScriptForSelectedEntity()
+void Application::CreateScriptForSelectedEntity(bool useLiodas)
 {
     auto& entities = m_Scene.GetEntities();
     if (entities.empty() || m_SelectedEntity < 0 || m_SelectedEntity >= (int)entities.size())
@@ -4917,14 +4918,48 @@ void Application::CreateScriptForSelectedEntity()
         }
     }
 
-    const fs::path absoluteScriptPath = scriptsDirectory / (className + ".cs");
+    const std::string extension = useLiodas ? ".liodas" : ".cs";
+    const fs::path absoluteScriptPath = scriptsDirectory / (className + extension);
 
     if (!fs::exists(absoluteScriptPath))
     {
         std::ofstream script(absoluteScriptPath);
         if (script.is_open())
         {
-            if (entity.IsGlobalScript())
+            if (useLiodas)
+            {
+                if (entity.IsGlobalScript())
+                {
+                    script << "import \"marae\" for Engine\n\n";
+                    script << "// Script global (Liodas) - controlador central da cena.\n";
+                    script << "// Equivalente ao GlobalGameController em C#.\n";
+                    script << "// Documentacao: Docs/Scripting/LIODAS.md\n\n";
+                    script << "var onStart = fn() {\n";
+                    script << "  Engine.log(\"GlobalGameController (Liodas) iniciado\")\n";
+                    script << "}\n\n";
+                    script << "var onUpdate = fn(dt) {\n";
+                    script << "  // Comande a cena inteira aqui. Ex.:\n";
+                    script << "  // Engine.setProp(id, \"mass\", 2.5)\n";
+                    script << "}\n";
+                }
+                else
+                {
+                    script << "import \"marae\" for Engine\n\n";
+                    script << "// Script da entidade " << entity.GetName() << " (Liodas).\n";
+                    script << "// Documentacao: Docs/Scripting/LIODAS.md\n\n";
+                    script << "var speed = 4.0\n\n";
+                    script << "var onStart = fn() {\n";
+                    script << "  Engine.log(\"onStart\")\n";
+                    script << "}\n\n";
+                    script << "var onUpdate = fn(dt) {\n";
+                    script << "  // Ex.: mover para cima continuamente\n";
+                    script << "  var pos = Engine.getPosition(Engine.entityId)\n";
+                    script << "  Engine.setPosition(Engine.entityId, pos[0], pos[1] + speed * dt, pos[2])\n";
+                    script << "  // Ex.: input - Engine.inputActionDown(\"Jump\"), Engine.inputAxis(\"Horizontal\")\n";
+                    script << "}\n";
+                }
+            }
+            else if (entity.IsGlobalScript())
             {
                 script << "using MaraeEngine;\n";
                 script << "using System;\n\n";
@@ -4990,7 +5025,7 @@ void Application::CreateScriptForSelectedEntity()
     entity.GetScriptComponent().ScriptPath = relativeError
         ? absoluteScriptPath.string()
         : relativeScriptPath.generic_string();
-    entity.GetScriptComponent().ScriptAssemblyQualifiedTypeName = className;
+    entity.GetScriptComponent().ScriptAssemblyQualifiedTypeName = useLiodas ? std::string() : className;
     MarkDirty();
     // Do not automatically open editor here; caller will decide whether to open VS Code or internal editor
 }

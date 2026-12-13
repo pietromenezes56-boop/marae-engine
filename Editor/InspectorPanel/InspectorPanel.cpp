@@ -2044,7 +2044,7 @@ void InspectorPanel::DrawScriptInspector(
 
     if (script.ScriptPath.empty())
     {
-        ImGui::Button(UI("Arraste um script .cs de Assets para cá##ScriptDrop"), ImVec2(-1.0f, 38.0f));
+        ImGui::Button(UI("Arraste um script .cs ou .liodas de Assets para cá##ScriptDrop"), ImVec2(-1.0f, 38.0f));
         if (ImGui::BeginDragDropTarget())
         {
             if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("ASSET_PATH"))
@@ -2056,7 +2056,7 @@ void InspectorPanel::DrawScriptInspector(
                     std::string extension = assetPath.extension().string();
                     std::transform(extension.begin(), extension.end(), extension.begin(),
                         [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-                    if (extension == ".cs")
+                    if (extension == ".cs" || extension == ".liodas")
                     {
                         script.ScriptPath = assetPath.lexically_normal().generic_string();
                         // The managed compiler resolves the ScriptBehaviour declared in
@@ -2077,7 +2077,7 @@ void InspectorPanel::DrawScriptInspector(
                     }
                     else
                     {
-                        ImGui::SetTooltip(UI("O componente Script C# aceita somente arquivos .cs."));
+                        ImGui::SetTooltip(UI("O componente Script aceita arquivos .cs (C#) ou .liodas (Liodas)."));
                     }
                 }
             }
@@ -2093,27 +2093,53 @@ void InspectorPanel::DrawScriptInspector(
         if (ImGui::BeginPopupModal(L(UI("inspector.script_options")), NULL, ImGuiWindowFlags_AlwaysAutoResize))
         {
             ImGui::TextWrapped(UI("%s %s"), L("inspector.new_script_for"), entity.GetName().c_str());
-            ImGui::TextWrapped(UI("A Marae cria e vincula o arquivo e a classe automaticamente."));
+            ImGui::TextWrapped(UI("Escolha a linguagem. A Marae cria e vincula o arquivo automaticamente."));
             ImGui::Separator();
-            ImGui::TextWrapped(UI("%s"), L("inspector.choose_script_editor"));
-            ImGui::Spacing();
-            if (ImGui::Button(L("component.open_vscode")))
+
+            // ---- C# ----
+            ImGui::TextColored(ImVec4(0.4f, 1.0f, 0.6f, 1.0f), "C#");
+            ImGui::TextWrapped(UI("Linguagem principal da engine. Compilada, com a API completa (física, renderização, UI, áudio, cenas). Melhor escolha para jogos completos e projetos sérios."));
+            if (ImGui::Button(UI("VS Code##ScriptCS_VSCode"), ImVec2(110.0f, 0.0f)))
             {
-                app.CreateScriptForSelectedEntity();
+                app.CreateScriptForSelectedEntity(false);
                 app.OpenSelectedScriptInVSCode();
                 ImGui::CloseCurrentPopup();
             }
             ImGui::SameLine();
-            if (ImGui::Button(L("inspector.internal_editor")))
+            if (ImGui::Button(UI("Editor Interno##ScriptCS_Internal"), ImVec2(110.0f, 0.0f)))
             {
-                app.CreateScriptForSelectedEntity();
+                app.CreateScriptForSelectedEntity(false);
                 std::string p = entity.GetScriptComponent().ScriptPath;
                 if (!p.empty())
                     app.OpenScriptInInternalEditor(p);
                 ImGui::CloseCurrentPopup();
             }
+
+            ImGui::Spacing();
+            ImGui::Separator();
+            ImGui::Spacing();
+
+            // ---- Liodas ----
+            ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "Liodas");
+            ImGui::TextWrapped(UI("Linguagem leve de scripting (fork do Wren). Não precisa compilar — iteração instantânea. Ideal para protótipos, lógica simples, UI e gameplay casual. Menos performática que C# em cenas grandes."));
+            if (ImGui::Button(UI("VS Code##ScriptLiodas_VSCode"), ImVec2(110.0f, 0.0f)))
+            {
+                app.CreateScriptForSelectedEntity(true);
+                app.OpenSelectedScriptInVSCode();
+                ImGui::CloseCurrentPopup();
+            }
             ImGui::SameLine();
-            if (ImGui::Button(L("common.cancel")))
+            if (ImGui::Button(UI("Editor Interno##ScriptLiodas_Internal"), ImVec2(110.0f, 0.0f)))
+            {
+                app.CreateScriptForSelectedEntity(true);
+                std::string p = entity.GetScriptComponent().ScriptPath;
+                if (!p.empty())
+                    app.OpenScriptInInternalEditor(p);
+                ImGui::CloseCurrentPopup();
+            }
+
+            ImGui::Spacing();
+            if (ImGui::Button(L("common.cancel"), ImVec2(-1.0f, 0.0f)))
             {
                 ImGui::CloseCurrentPopup();
             }
@@ -4834,13 +4860,14 @@ void InspectorPanel::Draw(Application& app)
             ImGui::Dummy({0.f, 4.f});
             ImGui::Separator();
 
-            // Script C#
-            MaraeUI::DrawIconLabel(MaraeUI::EditorIcon::Script, "Script C#", ImVec4(0.4f, 1.0f, 0.6f, 1.0f));
+            // Script
+            MaraeUI::DrawIconLabel(MaraeUI::EditorIcon::Script, "Script", ImVec4(0.4f, 1.0f, 0.6f, 1.0f));
             ImGui::Separator();
             ScriptComponent& sc = entity.GetScriptComponent();
             if (sc.ScriptPath.empty())
             {
-                if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Script, UI("Criar novo script"))) { app.CreateScriptForSelectedEntity(); ImGui::CloseCurrentPopup(); }
+                if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Script, UI("Novo script C#"))) { app.CreateScriptForSelectedEntity(false); ImGui::CloseCurrentPopup(); }
+                if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Script, UI("Novo script Liodas"))) { app.CreateScriptForSelectedEntity(true); ImGui::CloseCurrentPopup(); }
                 if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Script, UI("Abrir no VS Code"))) { app.CreateScriptForSelectedEntity(); app.OpenSelectedScriptInVSCode(); ImGui::CloseCurrentPopup(); }
             }
             else
@@ -6434,7 +6461,7 @@ void InspectorPanel::DrawGlobalScriptInspector(Application& app, Entity& entity)
                         std::string extension = assetPath.extension().string();
                         std::transform(extension.begin(), extension.end(), extension.begin(),
                             [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-                        if (extension == ".cs")
+                        if (extension == ".cs" || extension == ".liodas")
                         {
                             script.ScriptPath = assetPath.lexically_normal().generic_string();
                             script.ScriptAssemblyQualifiedTypeName.clear();
@@ -6446,7 +6473,7 @@ void InspectorPanel::DrawGlobalScriptInspector(Application& app, Entity& entity)
                         }
                         else
                         {
-                            ImGui::SetTooltip(UI("O componente Script aceita somente arquivos .cs."));
+                            ImGui::SetTooltip(UI("O componente Script aceita arquivos .cs (C#) ou .liodas (Liodas)."));
                         }
                     }
                 }

@@ -211,6 +211,7 @@ void AssetDatabase::ScanAssets(const std::string& projectRoot)
             asset.Type = AssetType::Audio;
         }
         else if (extension == ".cs" ||
+            extension == ".liodas" ||
             extension == ".lua" ||
             extension == ".py")
         {
