@@ -537,7 +537,7 @@ int main(int argc, char** argv)
             return 1;
         }
 
-        const std::string testScript = R"(
+        const std::string testScript = R"LIODAS(
 System.print("=== Liodas Test ===")
 var x = 10
 var y = 20
@@ -563,7 +563,7 @@ System.print("Fibonacci sequence:")
 for (i in 0..5) {
     System.print(fib.next())
 }
-)";
+)LIODAS";
 
         if (!runtime.ExecuteCode(testScript))
         {
