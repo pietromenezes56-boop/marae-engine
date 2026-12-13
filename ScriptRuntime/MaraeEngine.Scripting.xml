@@ -1415,6 +1415,12 @@
         <member name="P:MaraeEngine.Rigidbody.isTrigger">
             <summary>Detecta sobreposições sem aplicar resposta física e dispara OnTrigger callbacks.</summary>
         </member>
+        <member name="P:MaraeEngine.Rigidbody.layer">
+            <summary>Physics collision layer, from 0 to 31. Independent from render sorting layers.</summary>
+        </member>
+        <member name="P:MaraeEngine.Rigidbody.collisionMask">
+            <summary>Bit mask for physics layers this body can contact.</summary>
+        </member>
         <member name="M:MaraeEngine.Rigidbody.AddImpulse(MaraeEngine.Vector3)">
             <summary>Aplica um impulso instantâneo; altera a velocidade conforme a massa.</summary>
         </member>
@@ -1873,6 +1879,25 @@
         </member>
         <member name="T:MaraeEngine.UIElement">
             <summary>Ponte gerenciada para o UIComponent nativo da Marae.</summary>
+        </member>
+        <member name="M:MaraeEngine.UIElement.Create(System.String,MaraeEngine.UIElementType,MaraeEngine.UIElement)">
+            <summary>Cria um elemento UI real na cena durante o Play.</summary>
+            <param name="name">Nome usado para localizar o elemento por script.</param>
+            <param name="type">Tipo do widget a criar.</param>
+            <param name="parent">Contêiner UI opcional para organizar e alinhar o elemento.</param>
+            <returns>O novo elemento ou null se a cena/tipo/pai não forem válidos.</returns>
+            <example>
+            <code>
+            UIElement? hud = UIElement.Create("HUD", UIElementType.ScreenGui);
+            UIElement? health = UIElement.Create("Health", UIElementType.ProgressBar, hud);
+            if (health != null)
+            {
+                health.rect = new Vector4(24, 24, 240, 24);
+                health.maxValue = 100;
+                health.value = 75;
+            }
+            </code>
+            </example>
         </member>
         <member name="P:MaraeEngine.UIElement.useResponsiveAnchors">
             <summary>Ativa layout relativo ao canvas (960×540) com âncoras e offsets responsivos.</summary>

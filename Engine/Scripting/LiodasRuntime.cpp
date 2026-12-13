@@ -314,9 +314,9 @@ static void EngineGetPosition(LiodasVM* vm)
     liodasSetSlotDouble(vm, 1, (double)p.X);
     liodasSetSlotDouble(vm, 2, (double)p.Y);
     liodasSetSlotDouble(vm, 3, (double)p.Z);
-    liodasSetListElement(vm, 0, 0, 1);
-    liodasSetListElement(vm, 0, 1, 2);
-    liodasSetListElement(vm, 0, 2, 3);
+    liodasInsertInList(vm, 0, 0, 1);
+    liodasInsertInList(vm, 0, 1, 2);
+    liodasInsertInList(vm, 0, 2, 3);
   }
 }
 
@@ -404,9 +404,9 @@ static void EngineGetEuler(LiodasVM* vm)
   if (e)
   {
     SetVec3Slots(vm, 1, e->GetTransform().EulerRotation);
-    liodasSetListElement(vm, 0, 0, 1);
-    liodasSetListElement(vm, 0, 1, 2);
-    liodasSetListElement(vm, 0, 2, 3);
+    liodasInsertInList(vm, 0, 0, 1);
+    liodasInsertInList(vm, 0, 1, 2);
+    liodasInsertInList(vm, 0, 2, 3);
   }
 }
 
@@ -437,9 +437,9 @@ static void EngineGetScale(LiodasVM* vm)
   if (e)
   {
     SetVec3Slots(vm, 1, e->GetTransform().Scale);
-    liodasSetListElement(vm, 0, 0, 1);
-    liodasSetListElement(vm, 0, 1, 2);
-    liodasSetListElement(vm, 0, 2, 3);
+    liodasInsertInList(vm, 0, 0, 1);
+    liodasInsertInList(vm, 0, 1, 2);
+    liodasInsertInList(vm, 0, 2, 3);
   }
 }
 
@@ -505,7 +505,7 @@ static void EngineRaycast(LiodasVM* vm)
   liodasSetSlotDouble(vm, 7, (double)hit.Normal.Z);
   liodasSetSlotDouble(vm, 8, (double)hit.Distance);
   for (int i = 0; i < 8; ++i)
-    liodasSetListElement(vm, 0, i, i + 1);
+    liodasInsertInList(vm, 0, i, i + 1);
 }
 
 static void EngineGetVelocity(LiodasVM* vm)
@@ -516,9 +516,9 @@ static void EngineGetVelocity(LiodasVM* vm)
   if (e)
   {
     SetVec3Slots(vm, 1, e->Velocity);
-    liodasSetListElement(vm, 0, 0, 1);
-    liodasSetListElement(vm, 0, 1, 2);
-    liodasSetListElement(vm, 0, 2, 3);
+    liodasInsertInList(vm, 0, 0, 1);
+    liodasInsertInList(vm, 0, 1, 2);
+    liodasInsertInList(vm, 0, 2, 3);
   }
 }
 
@@ -1051,7 +1051,7 @@ static void WritePropVec(LiodasVM* vm, int n, const float* f)
   for (int i = 0; i < n; ++i)
   {
     liodasSetSlotDouble(vm, s_PropDst + i + 1, (double)f[i]);
-    liodasSetListElement(vm, s_PropDst, i, s_PropDst + i + 1);
+    liodasInsertInList(vm, s_PropDst, i, s_PropDst + i + 1);
   }
 }
 

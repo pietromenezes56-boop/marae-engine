@@ -45,7 +45,20 @@ namespace MaraeEngine.Internal
                 return scriptingAssembly;
             if (_resolver == null) return null;
             string? path = _resolver.ResolveAssemblyToPath(assemblyName);
-            return path != null ? LoadFromAssemblyPath(path) : null;
+            if (path != null) return LoadFromAssemblyPath(path);
+
+            // Fallback: dependências copiadas ao lado da assembly do runtime
+            // (ex.: Microsoft.CodeAnalysis*.dll) mas ausentes do deps.json.
+            string? dir = null;
+            try { dir = Path.GetDirectoryName(typeof(ScriptBehaviour).Assembly.Location); }
+            catch { }
+            if (!string.IsNullOrEmpty(dir))
+            {
+                string candidate = Path.Combine(dir, assemblyName.Name + ".dll");
+                if (File.Exists(candidate))
+                    return LoadFromAssemblyPath(candidate);
+            }
+            return null;
         }
 
         /// <inheritdoc/>

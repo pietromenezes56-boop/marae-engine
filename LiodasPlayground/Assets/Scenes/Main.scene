@@ -1,0 +1,97 @@
+Sun
+0 10 0
+0 0 0 1
+1 1 1
+1 0.95 0.85
+
+@primitive "None"
+@physics 0 0 1 0 0 1 0.05 0.6 0 0 0 0 1 0 0
+@physics_filter 0 4294967295
+@entity 1 1 1 0 "Light" 1 0
+@light 1 2 1 0.95 0.85 1.4 60 -0.3 -1 -0.2 40 60
+@entity_id 1
+Ground
+0 -0.25 0
+0 0 0 1
+24 0.5 24
+0.28 0.32 0.3
+
+@primitive "Cube"
+@physics 1 0 1 1 0 1 0.05 0.85 0.5 0 0 0 1 0 0
+@physics_filter 0 4294967295
+@entity 1 1 1 0 "Ground" 1 0
+@entity_id 2
+Player
+0 1.2 4
+0 0 0 1
+0.649999976 0.85 0.649999976
+0.2 0.6 1
+
+@primitive "Capsule"
+@physics 1 1 0 1 2 1 0.1 0.4 0.5 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@entity 1 1 1 0 "Player" 1 0
+@script 1 "Assets/Scripts/PlayerController.liodas"
+@entity_id 3
+ColorCube
+-4 1 2
+0 0 0 1
+1.4 1.4 1.4
+1 1 1
+
+@primitive "Cube"
+@physics 0 0 1 0 0 1 0.05 0.6 0 0 0 0 1 0 0
+@physics_filter 0 4294967295
+@entity 1 1 1 0 "Cube" 1 0
+@script 1 "Assets/Scripts/ColorCycler.liodas"
+@entity_id 4
+Spinner
+4 1.5 -2
+0 0 0 1
+1.3 1.3 1.3
+0.9 0.5 0.2
+
+@primitive "Torus"
+@physics 0 0 1 0 0 1 0.05 0.6 0 0 0 0 1 0 0
+@physics_filter 0 4294967295
+@entity 1 1 1 0 "Spinner" 1 0
+@script 1 "Assets/Scripts/Spinner.liodas"
+@entity_id 5
+BlinkingLight
+0 3 -4
+0 0 0 1
+0.6 0.6 0.6
+1 0.7 0.3
+
+@primitive "Sphere"
+@physics 0 0 1 0 0 1 0.05 0.6 0 0 0 0 1 0 0
+@physics_filter 0 4294967295
+@entity 1 1 1 0 "Light" 1 0
+@light 1 0 1 0.7 0.3 2.5 18 0 0 0 30 45
+@script 1 "Assets/Scripts/LightController.liodas"
+@entity_id 6
+PhysicsBall
+3 3 3
+0 0 0 1
+0.8 0.8 0.8
+0.3 0.9 0.4
+
+@primitive "Sphere"
+@physics 1 1 0 1 1 0.5 0.6 0.5 0.5 0 0 0 1 1 0
+@physics_filter 0 4294967295
+@entity 1 1 1 0 "Ball" 1 0
+@script 1 "Assets/Scripts/PhysicsBall.liodas"
+@entity_id 7
+MainCamera
+0 6 12
+-0.261 0 0 0.965
+1 1 1
+1 1 1
+
+@primitive "None"
+@physics 0 0 1 0 0 1 0.05 0.6 0 0 0 0 1 0 0
+@physics_filter 0 4294967295
+@entity 1 1 1 0 "Camera" 0 0
+@camera 1 1 0 60 0.1 600 10 1
+@script 1 "Assets/Scripts/OrbitCamera.liodas"
+@entity_id 8

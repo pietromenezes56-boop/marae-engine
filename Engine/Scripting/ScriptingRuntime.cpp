@@ -3639,6 +3639,33 @@ void ScriptingRuntime::CreateScriptInstancesForScene()
         ScriptComponent& sc = entity.GetScriptComponent();
         if (!sc.Enabled) continue;
 
+        // Scripts .liodas são processados exclusivamente pelo LiodasManager;
+        // o runtime gerenciado não deve tentar instanciá-los como C#.
+        if (sc.ScriptPath.size() >= 7 &&
+            sc.ScriptPath.compare(sc.ScriptPath.size() - 7, 7, ".liodas") == 0)
+        {
+            if (m_LiodasManager)
+            {
+                std::filesystem::path liodasPath(sc.ScriptPath);
+                if (liodasPath.is_relative())
+                {
+                    const std::filesystem::path projectRoot(m_ProjectRoot);
+                    const std::filesystem::path direct = projectRoot / liodasPath;
+                    const std::filesystem::path assets = projectRoot / "Assets" / liodasPath;
+                    const std::filesystem::path scripts = projectRoot / "Scripts" / liodasPath;
+                    std::error_code ec;
+                    if (std::filesystem::exists(direct, ec) && !ec) liodasPath = direct;
+                    else if (std::filesystem::exists(assets, ec) && !ec) liodasPath = assets;
+                    else if (std::filesystem::exists(scripts, ec) && !ec) liodasPath = scripts;
+                    else liodasPath = direct; // OnStart reporta o erro de arquivo
+                }
+                m_LiodasManager->RegisterScriptFile(entity.GetID(),
+                    liodasPath.lexically_normal().generic_string(),
+                    sc.SerializedFields);
+            }
+            continue;
+        }
+
         std::string typeName = sc.ScriptAssemblyQualifiedTypeName;
         if (typeName.empty() && !sc.ScriptPath.empty())
         {
@@ -3707,30 +3734,6 @@ void ScriptingRuntime::CreateScriptInstancesForScene()
                       << std::endl;
         }
 
-        // Scripts .liodas são processados pelo LiodasManager
-        if (sc.ScriptPath.size() >= 7 &&
-            sc.ScriptPath.compare(sc.ScriptPath.size() - 7, 7, ".liodas") == 0)
-        {
-            if (m_LiodasManager)
-            {
-                std::filesystem::path liodasPath(sc.ScriptPath);
-                if (liodasPath.is_relative())
-                {
-                    const std::filesystem::path projectRoot(m_ProjectRoot);
-                    const std::filesystem::path direct = projectRoot / liodasPath;
-                    const std::filesystem::path assets = projectRoot / "Assets" / liodasPath;
-                    const std::filesystem::path scripts = projectRoot / "Scripts" / liodasPath;
-                    std::error_code ec;
-                    if (std::filesystem::exists(direct, ec) && !ec) liodasPath = direct;
-                    else if (std::filesystem::exists(assets, ec) && !ec) liodasPath = assets;
-                    else if (std::filesystem::exists(scripts, ec) && !ec) liodasPath = scripts;
-                    else liodasPath = direct; // OnStart reporta o erro de arquivo
-                }
-                m_LiodasManager->RegisterScriptFile(entity.GetID(),
-                    liodasPath.lexically_normal().generic_string(),
-                    sc.SerializedFields);
-            }
-        }
     }
 }
 
