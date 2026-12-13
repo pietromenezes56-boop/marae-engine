@@ -1,0 +1,86 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build test runner
+        run: |
+          mkdir -p bin obj/ci
+          gcc -O2 -DNDEBUG -D_GNU_SOURCE -Wall \
+            -I src/include -I src/vm -I src/optional \
+            src/vm/*.c src/optional/*.c \
+            test/main.c test/test.c test/api/*.c \
+            -lm -o bin/liodas_test
+
+      - name: Run test suite
+        run: python3 util/test.py
+
+      - name: Build CLI + plugins
+        run: ./build_linux.sh
+
+      - name: Smoke test C++ plugin
+        run: ./bin/liodas demo/plugin_cpp.liodas
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Build test runner
+        run: >
+          msbuild projects/vs2019/liodas_test.vcxproj
+          /p:Configuration="Release 64bit" /p:Platform=x64
+          /p:PlatformToolset=v143 /v:m /nologo
+
+      - name: Run test suite
+        run: python util/test.py
+
+      - name: Build CLI
+        run: build_cli.bat
+
+      - name: Smoke test plugins
+        run: |
+          build_plugin_cpp.bat
+          .\bin\liodas.exe demo\plugin_cpp.liodas
+
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.61
+
+      - name: Build WASM
+        run: ./build_wasm.sh
+
+      - name: Smoke test in Node
+        run: |
+          node -e "
+            let out = '';
+            globalThis.liodasWrite = (t) => { out += t; };
+            globalThis.liodasError = (type, mod, line, msg) => {
+              console.error('wasm error:', type, mod, line, msg);
+            };
+            const createLiodas = require('./web/liodas.js');
+            createLiodas().then(m => {
+              const rc = m.ccall('liodasWasmRun', 'number', ['string'],
+                ['System.print(6*7)']);
+              if (rc !== 0 || !out.includes('42')) {
+                console.error('FAIL rc=' + rc + ' out=' + JSON.stringify(out));
+                process.exit(1);
+              }
+              console.log('wasm ok:', JSON.stringify(out));
+            }).catch(e => { console.error(e); process.exit(1); });
+          "

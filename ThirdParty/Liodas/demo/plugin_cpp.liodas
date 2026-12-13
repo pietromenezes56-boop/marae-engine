@@ -1,0 +1,29 @@
+// Demo of the C++ plugin tier: Particles is a std::vector-backed class in
+// engine_cpp.dll. Liodas handles the loop and printing; C++ does the math.
+
+import "engine_cpp" for Particles
+
+var ps = Particles.new_(1000)
+
+// Seed a spiral of particles.
+for (i in 0...1000) {
+  var angle = i * 0.1
+  var speed = 1.0 + (i % 10) * 0.5
+  ps.add(
+    (i % 50) - 25.0,
+    ((i / 50).floor - 10.0),
+    speed * angle.cos,
+    speed * angle.sin)
+}
+
+System.print(ps)                        // Particles(count=1000, t=0.00)
+
+// "Battery deploy": run 500 physics steps natively.
+for (i in 0...500) {
+  ps.step(0.016)
+}
+
+System.print("count = %(ps.count())")
+System.print("time  = %(ps.time())")
+System.print("energy = %(ps.kineticEnergy())")
+System.print(ps)

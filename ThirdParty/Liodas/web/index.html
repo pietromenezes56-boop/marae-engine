@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Liodas Playground</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #1e1e2e; color: #cdd6f4; }
+  #wrap { display: flex; height: 100vh; }
+  #editor { flex: 1; display: flex; flex-direction: column; }
+  textarea {
+    flex: 1; background: #181825; color: #cdd6f4; border: none;
+    font-family: "Cascadia Code", Consolas, monospace; font-size: 14px;
+    padding: 12px; resize: none; outline: none; tab-size: 2;
+  }
+  #bar { padding: 8px 12px; background: #313244; display: flex; gap: 8px; align-items: center; }
+  button {
+    background: #89b4fa; color: #1e1e2e; border: none; border-radius: 6px;
+    padding: 6px 18px; font-weight: 600; cursor: pointer;
+  }
+  button:hover { background: #b4befe; }
+  #status { font-size: 12px; color: #a6adc8; margin-left: auto; }
+  #output {
+    width: 45%; overflow-y: auto; background: #11111b;
+    font-family: "Cascadia Code", Consolas, monospace; font-size: 13px;
+    padding: 12px; white-space: pre-wrap; border-left: 1px solid #313244;
+  }
+  .err { color: #f38ba8; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="editor">
+    <textarea id="src" spellcheck="false">// Liodas running in WebAssembly
+import "random" for Random
+
+var rng = Random.new()
+System.print("Hello from WASM! \\(1 + 2)")
+System.print("random: %(rng.int)")
+</textarea>
+    <div id="bar">
+      <button id="run">Run (Ctrl+Enter)</button>
+      <span id="status">loading…</span>
+    </div>
+  </div>
+  <pre id="output"></pre>
+</div>
+<script src="liodas.js"></script>
+<script>
+let runLiodas = null;
+const output = document.getElementById('output');
+const status = document.getElementById('status');
+const src = document.getElementById('src');
+
+window.liodasWrite = (text) => { output.textContent += text; output.scrollTop = output.scrollHeight; };
+window.liodasError = (type, module, line, msg) => {
+  const el = document.createElement('span');
+  el.className = 'err';
+  el.textContent = type === 0
+    ? `[${module} line ${line}] ${msg}\n`
+    : type === 2 ? `${msg}\n` : `  [${module} line ${line}] ${msg}\n`;
+  output.appendChild(el);
+  output.scrollTop = output.scrollHeight;
+};
+
+function run() {
+  output.textContent = '';
+  status.textContent = 'running…';
+  const result = runLiodas(src.value);
+  status.textContent = result === 0 ? 'ok' : `error (${result})`;
+}
+
+document.getElementById('run').onclick = run;
+src.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); run(); }
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    const s = src.selectionStart;
+    src.setRangeText('  ', s, src.selectionEnd, 'end');
+  }
+});
+
+createLiodas().then((Module) => {
+  const runPtr = Module.cwrap('liodasWasmRun', 'number', ['string']);
+  runLiodas = runPtr;
+  Module._liodasWasmInit();
+  status.textContent = 'ready';
+  run();
+}).catch((e) => { status.textContent = 'failed to load wasm: ' + e; });
+</script>
+</body>
+</html>

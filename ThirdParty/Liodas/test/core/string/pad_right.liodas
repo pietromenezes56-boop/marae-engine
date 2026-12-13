@@ -1,0 +1,4 @@
+System.print("5".padRight(3, "0")) // expect: 500
+System.print("abc".padRight(5)) // expect: abc  
+System.print("abc".padRight(2)) // expect: abc
+System.print("ab".padRight(5, "xyz")) // expect: abxyz

@@ -1,0 +1,4 @@
+var l = [1, 2, 3]
+System.print(l.shift) // expect: 1
+System.print(l) // expect: [2, 3]
+[].shift // expect runtime error: Can't shift from an empty list.

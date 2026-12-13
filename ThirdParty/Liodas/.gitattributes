@@ -1,0 +1,10 @@
+# Liodas is a Wren fork; until Linguist knows the language natively, count
+# .liodas sources as Wren so they show up in repository language stats.
+*.liodas linguist-language=Wren
+
+# Generated artifacts — excluded from language statistics.
+*.liodas.inc linguist-generated
+web/liodas.js linguist-generated
+
+# Vendored third-party code.
+deps/** linguist-vendored

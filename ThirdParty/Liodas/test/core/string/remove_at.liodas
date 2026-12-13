@@ -1,0 +1,4 @@
+System.print("hello".removeAt(1)) // expect: hllo
+System.print("hello".removeAt(-1)) // expect: hell
+System.print("abc".removeAt(0)) // expect: bc
+System.print("abc".removeAt(2)) // expect: ab

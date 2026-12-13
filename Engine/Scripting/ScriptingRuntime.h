@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ScriptingAPI.h"
+#include "LiodasRuntime.h"
 #include "../Navigation/NavigationSystem.h"
 #include <string>
 #include <unordered_map>
@@ -110,4 +111,10 @@ private:
     void* m_NetHostModule = nullptr;
     void* m_HostFxrModule = nullptr;
     void* m_HostFxrContext = nullptr;
+
+    // Liodas scripting support (experimental)
+    std::unique_ptr<LiodasScriptManager> m_LiodasManager;
+
+public:
+    LiodasScriptManager* GetLiodasManager() { return m_LiodasManager.get(); }
 };

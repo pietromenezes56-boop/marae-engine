@@ -1,0 +1,4 @@
+System.print("hello".capitalize) // expect: Hello
+System.print("hELLO".capitalize) // expect: Hello
+System.print("".capitalize) // expect:
+System.print("a".capitalize) // expect: A

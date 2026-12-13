@@ -1,0 +1,3 @@
+System.print("abc".reverse) // expect: cba
+System.print("".reverse) // expect:
+System.print("héllo".reverse) // expect: olléh

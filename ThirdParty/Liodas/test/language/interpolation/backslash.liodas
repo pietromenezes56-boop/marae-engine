@@ -1,0 +1,12 @@
+// `\(...)` is an alternative interpolation syntax to `%(`.
+var name = "liodas"
+System.print("hello \(name)!") // expect: hello liodas!
+
+var x = 21
+System.print("double: \(x * 2)") // expect: double: 42
+
+// Nested interpolation works too.
+System.print("nested \("a \(1 + 1)")") // expect: nested a 2
+
+// Both syntaxes can mix.
+System.print("%(name) \(name)") // expect: liodas liodas

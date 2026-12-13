@@ -1,0 +1,5 @@
+var a = {"x": 1}
+System.print(a.merge({"y": 2})) // expect: {y: 2, x: 1}
+System.print(a) // expect: {y: 2, x: 1}
+a.merge({"x": 9})
+System.print(a["x"]) // expect: 9

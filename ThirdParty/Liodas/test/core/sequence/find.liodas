@@ -1,0 +1,4 @@
+var s = [1, 2, 3, 4]
+System.print(s.find {|x| x > 2 }) // expect: 3
+System.print(s.find {|x| x > 10 }) // expect: null
+System.print([].find {|x| true }) // expect: null

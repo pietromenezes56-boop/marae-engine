@@ -1,0 +1,19 @@
+// Methods can declare a return type, checked at runtime.
+class Calc {
+  construct new() {}
+
+  answer(): Num { 42 }
+  name(): String { "liodas" }
+
+  explicit(): Num {
+    return 21 * 2
+  }
+
+  getter: Num { 7 }
+}
+
+var c = Calc.new()
+System.print(c.answer()) // expect: 42
+System.print(c.name()) // expect: liodas
+System.print(c.explicit()) // expect: 42
+System.print(c.getter) // expect: 7

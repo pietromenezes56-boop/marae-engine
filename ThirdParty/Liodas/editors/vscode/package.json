@@ -1,0 +1,51 @@
+{
+  "name": "liodas",
+  "displayName": "Liodas",
+  "description": "Syntax highlighting and snippets for the Liodas programming language",
+  "version": "0.1.0",
+  "publisher": "liodas",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "keywords": [
+    "liodas",
+    "wren",
+    "scripting"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "liodas",
+        "aliases": [
+          "Liodas",
+          "liodas"
+        ],
+        "extensions": [
+          ".liodas"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "liodas",
+        "scopeName": "source.liodas",
+        "path": "./syntaxes/liodas.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "liodas",
+        "path": "./snippets/liodas.json"
+      }
+    ]
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pietromenezes56-boop/Liodas"
+  },
+  "license": "MIT"
+}

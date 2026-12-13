@@ -1,0 +1,3 @@
+System.print([1, 2, 3, 4, 5].chunked(2)) // expect: [[1, 2], [3, 4], [5]]
+System.print([1, 2].chunked(5)) // expect: [[1, 2]]
+System.print([].chunked(2)) // expect: []

@@ -1,0 +1,9 @@
+var start = System.clock
+
+var sb = StringBuilder.new()
+for (i in 0...200000) sb.add(i)
+
+var s = sb.join(",")
+
+System.print(s.count)
+System.print("elapsed: %(System.clock - start)")

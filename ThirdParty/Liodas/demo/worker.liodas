@@ -1,0 +1,41 @@
+import "worker" for Worker
+
+// Workers run Liodas code on separate OS threads, each with its own VM.
+// They communicate by sending serialized values (null, bool, num, string,
+// list, map) through Worker.send / Worker.recv.
+
+// --- Echo worker ---------------------------------------------------------
+
+var echoCode = "while (true) {\n" +
+  "  var msg = Worker.recvMessage()\n" +
+  "  if (msg == null) break\n" +
+  "  Worker.sendMessage(msg)\n" +
+  "}\n"
+
+var echo = Worker.spawn(echoCode)
+echo.send("ping")
+System.print(echo.recv()) // expect: ping
+
+// --- Parallel computation -------------------------------------------------
+
+// Each worker computes fib(30) independently, on its own core.
+var fibCode = "var fib\n" +
+  "fib = Fn.new {|n|\n" +
+  "  if (n < 2) return n\n" +
+  "  return fib.call(n - 1) + fib.call(n - 2)\n" +
+  "}\n" +
+  "Worker.sendMessage(fib.call(30))\n"
+
+var start = System.clock
+var workers = []
+for (i in 0...4) workers.add(Worker.spawn(fibCode))
+
+var total = 0
+for (w in workers) total = total + w.recv()
+
+System.print("4 x fib(30) = %(total)")
+System.print("took %(System.clock - start)s")
+
+// --- Worker from file ------------------------------------------------------
+
+// Worker.spawnFile("path/to/worker.liodas") does the same with a .liodas file.

@@ -1,0 +1,7 @@
+var l = [1, 2, 3, 4]
+l.fill(0)
+System.print(l) // expect: [0, 0, 0, 0]
+l.fill(9, 1, 2)
+System.print(l) // expect: [0, 9, 9, 0]
+l.fill(7, -2, -1)
+System.print(l) // expect: [0, 9, 7, 7]

@@ -1,0 +1,16 @@
+// Demo of the native plugin system: Vec3 lives in engine.dll, a C shared
+// library loaded on demand by the CLI. This is the same mechanism a C++
+// game engine would use to expose its API to Liodas scripts.
+
+import "engine" for Vec3
+
+var a = Vec3.new_(1, 2, 3)
+var b = Vec3.new_(4, 5, 6)
+
+System.print(a)                          // Vec3(1.00, 2.00, 3.00)
+System.print("dot = %(a.dot(b))")        // 32
+System.print("len = %(a.length())")      // ~3.74
+System.print("dist = %(Vec3.distance_(a, b))")
+
+a.x = 10
+System.print("a.x = %(a.x)")             // 10

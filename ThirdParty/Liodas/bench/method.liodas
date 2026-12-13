@@ -1,0 +1,8 @@
+class Counter {
+  construct new() { _n = 0 }
+  inc() { _n = _n + 1 }
+  value { _n }
+}
+var c = Counter.new()
+for (i in 0...5000000) c.inc()
+System.print(c.value)

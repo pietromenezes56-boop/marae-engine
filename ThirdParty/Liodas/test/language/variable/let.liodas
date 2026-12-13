@@ -1,0 +1,13 @@
+// 'let' declares an immutable variable, like 'const'.
+let a = "let"
+System.print(a) // expect: let
+
+let b
+System.print(b) // expect: null
+
+// 'let' works in local scopes too.
+var f = Fn.new {
+  let c = 40 + 2
+  return c
+}
+System.print(f.call()) // expect: 42

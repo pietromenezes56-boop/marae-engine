@@ -1,0 +1,2 @@
+System.print([1, 2, 3].last) // expect: 3
+System.print([].last) // expect: null

@@ -1,0 +1,119 @@
+{
+  "class": {
+    "prefix": "class",
+    "body": [
+      "class ${1:Name} is ${2:Object} {",
+      "  construct new(${3:}) {",
+      "    ${4:_field} = ${5:value}",
+      "  }",
+      "  $0",
+      "}"
+    ],
+    "description": "Class definition"
+  },
+  "foreign class": {
+    "prefix": "foreign",
+    "body": [
+      "foreign class ${1:Name} is ${2:Object} {",
+      "  foreign construct ${3:new}(${4:})",
+      "  foreign ${5:method}(${6:})",
+      "  $0",
+      "}"
+    ],
+    "description": "Foreign (native) class"
+  },
+  "function": {
+    "prefix": "fn",
+    "body": [
+      "fn ${1:name}(${2:params}) {",
+      "  ${3:return}",
+      "  $0",
+      "}"
+    ],
+    "description": "Named function"
+  },
+  "lambda": {
+    "prefix": "=>",
+    "body": "(${1:params}) => ${2:expr}",
+    "description": "Expression lambda"
+  },
+  "for": {
+    "prefix": "for",
+    "body": [
+      "for (${1:item} in ${2:seq}) {",
+      "  ${3:body}",
+      "  $0",
+      "}"
+    ],
+    "description": "For loop"
+  },
+  "while": {
+    "prefix": "while",
+    "body": [
+      "while ${1:cond} {",
+      "  ${2:body}",
+      "  $0",
+      "}"
+    ],
+    "description": "While loop"
+  },
+  "repeat": {
+    "prefix": "repeat",
+    "body": [
+      "repeat {",
+      "  ${1:body}",
+      "  $0",
+      "} until ${2:cond}"
+    ],
+    "description": "Repeat-until loop"
+  },
+  "if": {
+    "prefix": "if",
+    "body": [
+      "if ${1:cond} {",
+      "  ${2:then}",
+      "} elif ${3:cond2} {",
+      "  ${4:elif}",
+      "} else {",
+      "  ${5:else}",
+      "  $0",
+      "}"
+    ],
+    "description": "If / elif / else"
+  },
+  "import": {
+    "prefix": "import",
+    "body": "import \"${1:module}\" for ${2:Name}",
+    "description": "Module import"
+  },
+  "fiber": {
+    "prefix": "fiber",
+    "body": [
+      "var ${1:fiber} = Fiber.new {",
+      "  ${2:Fiber.yield(value)}",
+      "  $0",
+      "}"
+    ],
+    "description": "Fiber (coroutine)"
+  },
+  "stringbuilder": {
+    "prefix": "sb",
+    "body": [
+      "var ${1:sb} = StringBuilder.new()",
+      "${1:sb}.add(${2:value})",
+      "System.print(${1:sb}.toString)",
+      "$0"
+    ],
+    "description": "StringBuilder usage"
+  },
+  "guard": {
+    "prefix": "if",
+    "body": "if !(${1:cond}) return ${2:}",
+    "description": "Early return guard"
+  },
+  "main": {
+    "prefix": "main",
+    "body": "// ${1:Description}\n\n$0",
+    "description": "File header comment"
+  }
+}

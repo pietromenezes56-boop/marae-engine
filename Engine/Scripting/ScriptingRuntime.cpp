@@ -1,4 +1,5 @@
 #include "ScriptingRuntime.h"
+#include "LiodasRuntime.h"
 #include "../Navigation/NavigationSystem.h"
 #include "../Physics/PhysicsWorld.h"
 #include "ScriptingAPI.h"
@@ -660,6 +661,8 @@ static void FlushPendingDestroy()
         {
             if (entities[i].GetID() == id)
             {
+                if (auto* lm = ScriptingRuntime::Instance().GetLiodasManager())
+                    lm->OnEntityDestroyed(id);
                 g_Scene->DeleteEntity(static_cast<int>(i));
                 break;
             }
@@ -2767,6 +2770,10 @@ bool ScriptingRuntime::Initialize(const std::string& projectRoot)
     MaraeInput::InputMap::Instance().Load(projectRoot);
     PopulateNativeAPI();
 
+    // Inicializa Liodas scripting (experimental)
+    m_LiodasManager = std::make_unique<LiodasScriptManager>();
+    m_LiodasManager->Initialize(projectRoot);
+
     if (!InitializeHostFxr(projectRoot))
     {
         std::cerr << "[Scripting] HostFxr nao disponivel; scripting managed desativado." << std::endl;
@@ -2788,6 +2795,14 @@ void ScriptingRuntime::Shutdown()
     if (!m_Initialized) return;
     MaraeScripting::ScriptDebugger::Instance().ClearSession();
     DestroyAllScriptInstances();
+
+    // Descarrega Liodas scripting
+    if (m_LiodasManager)
+    {
+        m_LiodasManager->Shutdown();
+        m_LiodasManager.reset();
+    }
+
 #ifdef _WIN32
     auto close_fn = m_HostFxrModule
         ? (hostfxr_close_fn)GetProcAddress((HMODULE)m_HostFxrModule, "hostfxr_close")
@@ -2896,6 +2911,11 @@ void ScriptingRuntime::OnFixedUpdate(float fixedDt)
 {
     if (MaraeScripting::ScriptDebugger::Instance().IsPaused())
         return;
+
+    // Scripts Liodas rodam independente do scripting managed
+    if (m_LiodasManager)
+        m_LiodasManager->FixedUpdate(fixedDt);
+
     if (!m_CurrentScene || !m_ManagedAPI.CallOnFixedUpdate)
         return;
 
@@ -3009,6 +3029,12 @@ void ScriptingRuntime::OnUpdate(float dt)
                           << entityId << "; script ignorado ap?s exce??o gerenciada.\n";
             }
         }
+    }
+
+    // Atualiza scripts Liodas (experimental)
+    if (m_LiodasManager)
+    {
+        m_LiodasManager->Update(dt);
     }
 
     FlushPendingDestroy();
@@ -3602,7 +3628,8 @@ int ScriptingRuntime::RunComponentApiRegressionTests(Scene& scene, bool world2D)
 
 void ScriptingRuntime::CreateScriptInstancesForScene()
 {
-    if (!m_CurrentScene || !m_ManagedAPI.CreateScriptInstance) return;
+    if (!m_CurrentScene) return;
+    if (!m_ManagedAPI.CreateScriptInstance && !m_LiodasManager) return;
 
     for (Entity& entity : m_CurrentScene->GetEntities())
     {
@@ -3678,6 +3705,31 @@ void ScriptingRuntime::CreateScriptInstancesForScene()
                       << "' na entidade '" << entity.GetName()
                       << "'. A classe deve herdar de ScriptBehaviour; confira tamb?m os erros de compila??o."
                       << std::endl;
+        }
+
+        // Scripts .liodas são processados pelo LiodasManager
+        if (sc.ScriptPath.size() >= 7 &&
+            sc.ScriptPath.compare(sc.ScriptPath.size() - 7, 7, ".liodas") == 0)
+        {
+            if (m_LiodasManager)
+            {
+                std::filesystem::path liodasPath(sc.ScriptPath);
+                if (liodasPath.is_relative())
+                {
+                    const std::filesystem::path projectRoot(m_ProjectRoot);
+                    const std::filesystem::path direct = projectRoot / liodasPath;
+                    const std::filesystem::path assets = projectRoot / "Assets" / liodasPath;
+                    const std::filesystem::path scripts = projectRoot / "Scripts" / liodasPath;
+                    std::error_code ec;
+                    if (std::filesystem::exists(direct, ec) && !ec) liodasPath = direct;
+                    else if (std::filesystem::exists(assets, ec) && !ec) liodasPath = assets;
+                    else if (std::filesystem::exists(scripts, ec) && !ec) liodasPath = scripts;
+                    else liodasPath = direct; // OnStart reporta o erro de arquivo
+                }
+                m_LiodasManager->RegisterScriptFile(entity.GetID(),
+                    liodasPath.lexically_normal().generic_string(),
+                    sc.SerializedFields);
+            }
         }
     }
 }
@@ -3884,6 +3936,14 @@ void ScriptingRuntime::FireCollisionEvent(uint64_t entityA, uint64_t entityB, in
                                           float cx, float cy, float cz,
                                           float nx, float ny, float nz, float impulse)
 {
+    // Eventos de colisão para scripts Liodas (tipos 0-2 = enter/stay/exit)
+    if (m_LiodasManager && eventType >= 0 && eventType <= 2)
+    {
+        if (eventType == 0)      m_LiodasManager->OnCollisionEnter(entityA, entityB);
+        else if (eventType == 1) m_LiodasManager->OnCollisionStay(entityA, entityB);
+        else                     m_LiodasManager->OnCollisionExit(entityA, entityB);
+    }
+
     auto itA = m_EntityToInstance.find(entityA);
     if (itA != m_EntityToInstance.end() && itA->second != 0)
     {

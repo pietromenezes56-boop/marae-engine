@@ -1,0 +1,342 @@
+{
+    "name": "Liodas",
+    "scopeName": "source.liodas",
+    "fileTypes": [ "liodas" ],
+
+    "patterns": [
+        { "include": "#code" },
+        { "include": "#class" }
+    ],
+    "repository": {
+        "comment": {
+            "name": "comment.line.liodas",
+            "match": "//.*"
+        },
+        "blockComment": {
+            "name": "comment.block.liodas",
+            "begin": "/\\*",
+            "end": "\\*/",
+            "patterns": [ { "include": "#blockComment" } ]
+        },
+        "block": {
+            "begin": "{",
+            "beginCaptures": {
+                "0": {
+                    "name": "punctuation.section.block.begin.liodas"
+                }
+            },
+            "end": "}",
+            "endCaptures": {
+                "0": {
+                    "name": "punctuation.section.block.end.liodas"
+                }
+            },
+            "name": "meta.block.liodas",
+            "patterns": [
+                { "include": "#code" },
+                {
+                    "name": "meta.block.parameters.liodas",
+                    "begin": "\\|",
+                    "end": "\\|",
+                    "patterns": [
+                        {
+                            "name": "variable.parameter.function.liodas",
+                            "match": "\\w+"
+                        }
+                    ]
+                }
+            ]
+        },
+        "keyword": {
+            "patterns": [
+                {
+                    "name": "keyword.control.liodas",
+                    "match": "\\b(?:break|continue|elif|else|for|if|import|in|pass|repeat|return|until|var|let|const|while)\\b"
+                },
+                {
+                    "name": "keyword.declaration.liodas",
+                    "match": "\\b(?:class|construct|static|foreign|fn|func|as)\\b"
+                },
+                {
+                    "name": "keyword.operator.liodas",
+                    "match": "\\b(?:is|and|or|not)\\b"
+                },
+                {
+                    "name": "keyword.operator.logical.liodas",
+                    "match": "&&|\\|\\||!"
+                },
+                {
+                    "name": "keyword.operator.fatarrow.liodas",
+                    "match": "=>"
+                },
+                {
+                    "name": "keyword.operator.ternary.liodas",
+                    "match": "\\?"
+                },
+                {
+                    "name": "keyword.operator.range.liodas",
+                    "match": "(\\.\\.\\.?)"
+                },
+                {
+                    "name": "keyword.operator.arithmetic.liodas",
+                    "match": "(\\-|\\+|\\*|\\/|%)"
+                },
+                {
+                    "name": "keyword.operator.bitwise.liodas",
+                    "match": "(<<|>>|&|\\||\\^|~)"
+                },
+                {
+                    "name": "keyword.operator.comparison.liodas",
+                    "match": "(==|!=|<=|>=|<|>)"
+                },
+                {
+                    "name": "keyword.operator.assignment.liodas",
+                    "match": "(=)"
+                },
+                {
+                    "name": "keyword.operator.attribute.liodas",
+                    "match": "#"
+                }
+            ]
+        },
+        "constant": {
+            "patterns": [
+                {
+                    "name": "constant.language.liodas",
+                    "match": "\\b(?:true|false|null|True|False|None)\\b"
+                },
+                {
+                    "name": "constant.numeric.liodas",
+                    "match": "\\b(?:0x[0-9a-fA-F]+|[0-9]+(?:\\.?[0-9]*)?(?:[eE](?:\\+|-)?[0-9]+)?)\\b"
+                }
+            ]
+        },
+        "variable": {
+            "patterns": [
+                {
+                    "name": "variable.language.liodas",
+                    "match": "\\b(?:this|super)\\b"
+                },
+                {
+                    "name": "variable.other.class.liodas",
+                    "match": "\\b__\\w*"
+                },
+                {
+                    "name": "variable.other.instance.liodas",
+                    "match": "\\b_\\w*"
+                }
+            ]
+        },
+        "string": {
+            "patterns": [
+                {
+                    "name": "string.quoted.raw.liodas",
+                    "begin": "\"\"\"",
+                    "end": "\"\"\""
+                },
+                {
+                    "name": "string.quoted.double.liodas",
+                    "begin": "\"",
+                    "end": "\"",
+                    "patterns": [
+                        { "include": "#stringEscapes" }
+                    ]
+                }
+            ]
+        },
+        "stringEscapes": {
+            "patterns": [
+                {
+                    "name": "constant.character.escape.liodas",
+                    "match": "\\\\(?:[0\"\\\\abfnrtv%]|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{4}|.)"
+                },
+                {
+                    "name": "constant.character.interpolation.liodas",
+                    "match": "(?:%|\\\\)\\([^)]*\\)"
+                }
+            ]
+        },
+        "typeAnnotation": {
+            "name": "meta.type-annotation.liodas",
+            "match": "(:\\s*)([A-Z]\\w*)",
+            "captures": {
+                "1": { "name": "punctuation.definition.annotation.liodas" },
+                "2": { "name": "entity.name.type.liodas" }
+            }
+        },
+        "function": {
+            "name": "meta.function.liodas",
+            "match": "(?:[.]|\\b)(\\w+)\\(",
+            "captures": {
+                "1": { "name": "entity.name.function.liodas" }
+            }
+        },
+        "static_function": {
+            "name": "meta.static_function.liodas",
+            "match": "\\b([A-Z]\\w*)[.](\\w+)\\(",
+            "captures": {
+                "1": { "name": "entity.name.type.liodas" },
+                "2": { "name": "entity.name.function.class.liodas" }
+            }
+        },
+        "static_constant": {
+            "name": "meta.static_constant.liodas",
+            "match": "\\b([A-Z]\\w*)[.](\\w+)\\b",
+            "captures": {
+                "1": { "name": "entity.name.type.liodas" },
+                "2": { "name": "variable.other.constant.liodas" }
+            }
+        },
+        "code": {
+            "patterns": [
+                { "include": "#blockComment" },
+                { "include": "#comment" },
+                { "include": "#block" },
+                { "include": "#keyword" },
+                { "include": "#constant" },
+                { "include": "#variable" },
+                { "include": "#string" },
+                { "include": "#typeAnnotation" },
+                { "include": "#function" },
+                { "include": "#static_function" },
+                { "include": "#static_constant" }
+            ]
+        },
+        "method": {
+            "name": "meta.method.liodas",
+            "begin": "(?:\\b(?:construct|static)\\s+)?(\\w+=|\\w+|\\+|-|\\*|\\/|%|<=?|>=?|==|!=?|&|\\||~|\\[)",
+            "beginCaptures": {
+                "1": { "name": "entity.name.function.liodas" }
+            },
+            "end": "}",
+            "patterns": [
+                {
+                    "name": "meta.method.identifier.liodas",
+                    "begin": "\\(",
+                    "end": "\\)",
+                    "patterns": [
+                        {
+                            "name": "variable.parameter.function.liodas",
+                            "match": "\\w+"
+                        }
+                    ]
+                },
+                {
+                    "name": "meta.method.body.liodas",
+                    "begin": "{",
+                    "end": "(?=})",
+                    "patterns": [
+                        { "include": "#code" }
+                    ]
+                }
+            ]
+        },
+        "foreignMethod": {
+            "name": "meta.method.liodas",
+            "begin": "\\b(foreign)\\s+(?:\\b(?:construct|static)\\s+)?(\\w+=|\\w+|\\+|-|\\*|\\/|%|<=?|>=?|==|!=?|&|\\||~)",
+            "beginCaptures": {
+                "1": { "name": "storage.modifier.liodas" },
+                "2": { "name": "storage.modifier.liodas" },
+                "3": { "name": "entity.name.function.liodas" }
+            },
+            "end": "\\n",
+            "patterns": [
+                { "include": "#comment" },
+                {
+                    "name": "meta.method.identifier.liodas",
+                    "begin": "\\(",
+                    "end": "\\)",
+                    "patterns": [
+                        {
+                            "name": "variable.parameter.function.liodas",
+                            "match": "\\w+"
+                        }
+                    ]
+                }
+            ]
+        },
+        "fieldDecl": {
+            "name": "meta.field.liodas",
+            "match": "(\\b_+\\w*)(\\s*:\\s*[A-Z]\\w*)?",
+            "captures": {
+                "1": { "name": "variable.other.instance.liodas" },
+                "2": { "name": "entity.name.type.liodas" }
+            }
+        },
+        "subscriptOperator": {
+            "name": "meta.method.liodas",
+            "begin": "\\[",
+            "beginCaptures": {
+                "0": {
+                    "name": "entity.name.function.liodas"
+                }
+            },
+            "end": "}",
+            "patterns": [
+                {
+                    "name": "meta.method.identifier.liodas",
+                    "begin": "\\w",
+                    "beginCaptures": {
+                        "0": {
+                            "name": "variable.parameter.function.liodas"
+                        }
+                    },
+                    "end": "\\]",
+                    "endCaptures": {
+                        "0": {
+                            "name": "entity.name.function.liodas"
+                        }
+                    },
+                    "patterns": [
+                        {
+                            "name": "variable.parameter.function.liodas",
+                            "match": "\\w+"
+                        }
+                    ]
+                },
+                {
+                    "name": "meta.method.body.liodas",
+                    "begin": "{",
+                    "end": "(?=})",
+                    "patterns": [
+                        { "include": "#code" }
+                    ]
+                }
+            ]
+        },
+        "class": {
+            "name": "meta.class.liodas",
+            "begin": "(?:\\b(foreign)\\s+)?(\\bclass)\\s+(\\w+)\\s+(?:(\\bis)\\s+(\\w+))?",
+            "beginCaptures": {
+                "1": { "name": "storage.modifier.liodas" },
+                "2": { "name": "storage.modifier.liodas" },
+                "3": { "name": "entity.name.class.liodas" },
+                "4": { "name": "storage.modifier.liodas" },
+                "5": { "name": "entity.name.class.liodas" }
+            },
+            "end": "}",
+            "endCaptures": {
+                "0": { "name": "punctuation.section.class.end.liodas" }
+            },
+            "patterns": [
+                {
+                    "name": "meta.class.body.liodas",
+                    "begin": "{",
+                    "beginCaptures": {
+                        "0": { "name": "punctuation.section.class.begin.liodas" }
+                    },
+                    "patterns": [
+                        { "include": "#comment" },
+                        { "include": "#blockComment" },
+                        { "include": "#fieldDecl" },
+                        { "include": "#foreignMethod" },
+                        { "include": "#subscriptOperator" },
+                        { "include": "#method" }
+                    ],
+                    "end": "(?=})"
+                }
+            ]
+        }
+    },
+    "uuid": "b7f3e2a1-4c5d-4e6f-9a8b-0c1d2e3f4a5b"
+}

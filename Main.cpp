@@ -5,6 +5,7 @@
 #include "Editor/Exporter/WebSceneExport.h"
 #include "Engine/Scripting/ScriptingRuntime.h"
 #include "Engine/Scripting/ScriptDebugger.h"
+#include "Engine/Scripting/LiodasRuntime.h"
 #include "Engine/Input/InputMap.h"
 #include "Scene/Prefab/Prefab.h"
 #include "Core/Diagnostics/DiagnosticLog.h"
@@ -520,6 +521,60 @@ int main(int argc, char** argv)
 
         std::cout << "[Export] SUCESSO: " << config.OutputPath << std::endl;
         std::cout << "[Export] Arquivos: " << result.FilesCopied << " copiados, " << result.FilesSkipped << " ignorados" << std::endl;
+        glfwTerminate();
+        return 0;
+    }
+
+    // Teste de Liodas: executa um script Liodas simples
+    if (argc >= 2 && std::string(argv[1]) == "--liodas-test")
+    {
+        LiodasRuntime runtime;
+        const std::string projectRoot = std::filesystem::current_path().string();
+        if (!runtime.Initialize(projectRoot))
+        {
+            std::cerr << "[LiodasTest] Falha ao inicializar Liodas VM" << std::endl;
+            glfwTerminate();
+            return 1;
+        }
+
+        const std::string testScript = R"(
+System.print("=== Liodas Test ===")
+var x = 10
+var y = 20
+System.print("x + y = %(x + y)")
+
+class Fibonacci {
+    construct new() {
+        _a = 0
+        _b = 1
+    }
+
+    next() {
+        var result = _a
+        var temp = _a + _b
+        _a = _b
+        _b = temp
+        return result
+    }
+}
+
+var fib = Fibonacci.new()
+System.print("Fibonacci sequence:")
+for (i in 0..5) {
+    System.print(fib.next())
+}
+)";
+
+        if (!runtime.ExecuteCode(testScript))
+        {
+            std::cerr << "[LiodasTest] Falha ao executar script" << std::endl;
+            runtime.Shutdown();
+            glfwTerminate();
+            return 1;
+        }
+
+        runtime.Shutdown();
+        std::cout << "[LiodasTest] SUCESSO" << std::endl;
         glfwTerminate();
         return 0;
     }

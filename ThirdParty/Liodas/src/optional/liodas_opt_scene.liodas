@@ -1,0 +1,1221 @@
+// scene.liodas — a self-contained entity/scene system written in pure
+// Liodas, mirroring the `Engine` API exposed by the Marae Engine host.
+//
+// Usage:
+//   import "scene" for Engine
+//
+//   var onUpdate = fn(dt) { ... }   // or pass lambdas to Engine.setScript
+//   Engine.setScript(playerId, {"onUpdate": onUpdate})
+//   Engine.update(0.016)
+//
+// Everything runs in software: transforms, velocities, gravity, sphere
+// colliders with enter/stay/exit events, raycasts, animation state,
+// particle/UI/light/camera property bags, input mocking, and audio voice
+// tracking. There is no renderer — this is for game logic, tests, and
+// headless simulation.
+
+class Entity {
+  construct new(id, name) {
+    _id = id
+    _name = name
+    _data = {
+      "active": true,
+      "type": "",
+      "parent": null,
+      "children": [],
+      "pos": [0.0, 0.0, 0.0],
+      "euler": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "quat": [0.0, 0.0, 0.0, 1.0],
+      "vel": [0.0, 0.0, 0.0],
+      "mass": 1.0,
+      "useGravity": false,
+      "collider": true,
+      "radius": 0.5,
+      "light": null,
+      "fx": {
+        "enabled": false, "rate": 10.0, "lifetime": 1.0, "speed": 1.0,
+        "startSize": 0.1, "endSize": 0.0, "maxParticles": 100.0,
+        "burst": 0.0, "glow": false, "spread": 0.0, "drag": 0.0,
+        "startColor": [1.0, 1.0, 1.0, 1.0], "endColor": [1.0, 1.0, 1.0, 0.0]
+      },
+      "ui": null,
+      "cam": null,
+      "anim": {"playing": false, "paused": false, "speed": 1.0, "time": 0.0},
+      "props": {},
+      "script": {},
+      "fields": {},
+      "started": false,
+      "prevCollisions": {},
+      "uiState": {"hovered": false, "pressed": false, "focused": false}
+    }
+  }
+
+  id { _id }
+  name { _name }
+  setName(n) { _name = n }
+
+  // The mutable state bag. Engine methods read/write through this map so
+  // callers never touch underscore fields directly.
+  data { _data }
+}
+
+class EngineImpl {
+  construct new() {
+    _entities = {}
+    _order = []
+    _nextId = 1
+    _time = 0.0
+    _dt = 0.016
+    _activeId = 0
+    _input = {}
+    _axes = {}
+    _inputDown = {}
+    _inputUp = {}
+    _masterVolume = 1.0
+    _groupVolumes = {}
+    _sounds = {}
+    _nextVoice = 1
+    _gravity = -9.8
+  }
+
+  // ------------------------------------------------------------------
+  // Core / logging / time
+  // ------------------------------------------------------------------
+
+  log(msg) { System.print(msg) }
+
+  time { _time }
+  deltaTime { _dt }
+  entityId { _activeId }
+
+  entityCount() { _order.count }
+  entityIds() {
+    var result = []
+    for (id in _order) result.add(id)
+    return result
+  }
+
+  hasEntity(id) { id in _entities }
+
+  // ------------------------------------------------------------------
+  // Entity lookup / creation / destruction
+  // ------------------------------------------------------------------
+
+  ent_(id) {
+    if (id in _entities) return _entities[id]
+    return null
+  }
+
+  spawn_(name, type, x, y, z) {
+    var id = _nextId
+    _nextId = _nextId + 1
+    var e = Entity.new(id, name)
+    _entities[id] = e
+    _order.add(id)
+    var d = e.data
+    d["type"] = type
+    d["pos"] = [x, y, z]
+    return id
+  }
+
+  createEntity() { spawn_("Entity", "", 0.0, 0.0, 0.0) }
+
+  spawn(type, x, y, z) { spawn_(type, type, x, y, z) }
+
+  destroy(id) {
+    var e = ent_(id)
+    if (e == null) return false
+    var d = e.data
+
+    // Detach from parent.
+    var p = d["parent"]
+    if (p != null && p in _entities) {
+      var pe = _entities[p]
+      var siblings = pe.data["children"]
+      var i = siblings.indexOf(id)
+      if (i != -1) siblings.removeAt(i)
+    }
+
+    // Destroy children recursively (matches engine hierarchy semantics).
+    // Copy first: destroy() removes each child from this list.
+    var kids = []
+    for (k in d["children"]) kids.add(k)
+    for (k in kids) {
+      if (k in _entities) destroy(k)
+    }
+
+    // Fire onDestroy with this entity as the active context.
+    var script = d["script"]
+    _activeId = id
+    if (script.containsKey("onDestroy")) script["onDestroy"].call(null)
+    _activeId = 0
+
+    _entities.remove(id)
+    var oi = _order.indexOf(id)
+    if (oi != -1) _order.removeAt(oi)
+    return true
+  }
+
+  reset() {
+    for (id in _order) {
+      var e = _entities[id]
+      if (e == null) continue
+      var script = e.data["script"]
+      _activeId = id
+      if (script.containsKey("onDestroy")) script["onDestroy"].call(null)
+    }
+    _entities = {}
+    _order = []
+    _nextId = 1
+    _activeId = 0
+    _sounds = {}
+    _nextVoice = 1
+  }
+
+  // ------------------------------------------------------------------
+  // Transform
+  // ------------------------------------------------------------------
+
+  getPosition(id) {
+    var e = ent_(id)
+    if (e == null) return []
+    return e.data["pos"]
+  }
+
+  setPosition(id, x, y, z) {
+    var e = ent_(id)
+    if (e == null) return false
+    e.data["pos"] = [x, y, z]
+    return true
+  }
+
+  getEuler(id) {
+    var e = ent_(id)
+    if (e == null) return []
+    return e.data["euler"]
+  }
+
+  setEuler(id, x, y, z) {
+    var e = ent_(id)
+    if (e == null) return false
+    e.data["euler"] = [x, y, z]
+    e.data["quat"] = eulerToQuat_(x, y, z)
+    return true
+  }
+
+  getRotation(id) {
+    var e = ent_(id)
+    if (e == null) return []
+    return e.data["quat"]
+  }
+
+  setRotation(id, x, y, z, w) {
+    var e = ent_(id)
+    if (e == null) return false
+    e.data["quat"] = [x, y, z, w]
+    e.data["euler"] = quatToEuler_(x, y, z, w)
+    return true
+  }
+
+  getScale(id) {
+    var e = ent_(id)
+    if (e == null) return []
+    return e.data["scale"]
+  }
+
+  setScale(id, x, y, z) {
+    var e = ent_(id)
+    if (e == null) return false
+    e.data["scale"] = [x, y, z]
+    return true
+  }
+
+  getActive(id) {
+    var e = ent_(id)
+    if (e == null) return false
+    return e.data["active"]
+  }
+
+  setActive(id, active) {
+    var e = ent_(id)
+    if (e == null) return false
+    e.data["active"] = active
+    return true
+  }
+
+  getName(id) {
+    var e = ent_(id)
+    if (e == null) return ""
+    return e.name
+  }
+
+  setName(id, name) {
+    var e = ent_(id)
+    if (e == null) return false
+    e.setName(name)
+    return true
+  }
+
+  getParent(id) {
+    var e = ent_(id)
+    if (e == null) return null
+    return e.data["parent"]
+  }
+
+  // Euler angles are degrees, applied in X then Y then Z order (intrinsic).
+  eulerToQuat_(xDeg, yDeg, zDeg) {
+    var toRad = 0.017453292519943295
+    var hx = xDeg * toRad * 0.5
+    var hy = yDeg * toRad * 0.5
+    var hz = zDeg * toRad * 0.5
+    var cx = hx.cos
+    var sx = hx.sin
+    var cy = hy.cos
+    var sy = hy.sin
+    var cz = hz.cos
+    var sz = hz.sin
+    return [
+      sx * cy * cz + cx * sy * sz,
+      cx * sy * cz - sx * cy * sz,
+      cx * cy * sz + sx * sy * cz,
+      cx * cy * cz - sx * sy * sz
+    ]
+  }
+
+  quatToEuler_(x, y, z, w) {
+    // Returns degrees, XYZ order. Gimbal lock guarded.
+    var m02 = 2.0 * (x * z + w * y)
+    var m12 = 2.0 * (y * z - w * x)
+    var m22 = 1.0 - 2.0 * (x * x + y * y)
+    var m01 = 2.0 * (x * y + w * z)
+    var m11 = 1.0 - 2.0 * (x * x + z * z)
+    var ex = m12.atan(m22) * 57.29577951308232
+    var ey = (-m02).atan((1.0 - m02 * m02).max(0.0).sqrt) * 57.29577951308232
+    var ez = m01.atan(m11) * 57.29577951308232
+    return [ex, ey, ez]
+  }
+
+  // ------------------------------------------------------------------
+  // Hierarchy
+  // ------------------------------------------------------------------
+
+  setParent(child, parent) {
+    var ce = ent_(child)
+    var pe = ent_(parent)
+    if (ce == null || pe == null) return false
+    if (child == parent) return false
+
+    // Reject cycles: walk up from parent; child must not appear.
+    var cur = parent
+    while (cur != null) {
+      if (cur == child) return false
+      var ce2 = _entities[cur]
+      if (ce2 == null) break
+      cur = ce2.data["parent"]
+    }
+
+    var oldParent = ce.data["parent"]
+    if (oldParent != null && oldParent in _entities) {
+      var oe = _entities[oldParent]
+      var sibs = oe.data["children"]
+      var i = sibs.indexOf(child)
+      if (i != -1) sibs.removeAt(i)
+    }
+
+    ce.data["parent"] = parent
+    pe.data["children"].add(child)
+    return true
+  }
+
+  // ------------------------------------------------------------------
+  // Physics
+  // ------------------------------------------------------------------
+
+  getVelocity(id) {
+    var e = ent_(id)
+    if (e == null) return []
+    return e.data["vel"]
+  }
+
+  setVelocity(id, x, y, z) {
+    var e = ent_(id)
+    if (e == null) return false
+    e.data["vel"] = [x, y, z]
+    return true
+  }
+
+  addVelocity(id, x, y, z) {
+    var e = ent_(id)
+    if (e == null) return false
+    var v = e.data["vel"]
+    v[0] = v[0] + x
+    v[1] = v[1] + y
+    v[2] = v[2] + z
+    return true
+  }
+
+  getMass(id) {
+    var e = ent_(id)
+    if (e == null) return 0.0
+    return e.data["mass"]
+  }
+
+  setMass(id, mass) {
+    var e = ent_(id)
+    if (e == null) return false
+    e.data["mass"] = mass
+    return true
+  }
+
+  getUseGravity(id) {
+    var e = ent_(id)
+    if (e == null) return false
+    return e.data["useGravity"]
+  }
+
+  setUseGravity(id, use) {
+    var e = ent_(id)
+    if (e == null) return false
+    e.data["useGravity"] = use
+    return true
+  }
+
+  getCollider(id) {
+    var e = ent_(id)
+    if (e == null) return false
+    return e.data["collider"]
+  }
+
+  setCollider(id, enabled) {
+    var e = ent_(id)
+    if (e == null) return false
+    e.data["collider"] = enabled
+    return true
+  }
+
+  getRadius(id) {
+    var e = ent_(id)
+    if (e == null) return 0.0
+    return e.data["radius"]
+  }
+
+  setRadius(id, radius) {
+    var e = ent_(id)
+    if (e == null) return false
+    e.data["radius"] = radius
+    return true
+  }
+
+  // Ray vs bounding sphere of each active collider. Returns
+  // [id, [px,py,pz], [nx,ny,nz], distance] for the nearest hit, or [].
+  raycast(ox, oy, oz, dx, dy, dz, maxDist) {
+    var len = (dx * dx + dy * dy + dz * dz).sqrt
+    if (len == 0.0) return []
+    var ux = dx / len
+    var uy = dy / len
+    var uz = dz / len
+
+    var bestT = maxDist
+    var bestId = null
+    var bestNx = 0.0
+    var bestNy = 0.0
+    var bestNz = 0.0
+
+    for (id in _order) {
+      var e = _entities[id]
+      if (e == null) continue
+      var d = e.data
+      if (!d["active"] || !d["collider"]) continue
+
+      var p = d["pos"]
+      var r = d["radius"]
+      var ocx = ox - p[0]
+      var ocy = oy - p[1]
+      var ocz = oz - p[2]
+
+      var b = ocx * ux + ocy * uy + ocz * uz
+      var c = ocx * ocx + ocy * ocy + ocz * ocz - r * r
+      var disc = b * b - c
+      if (disc < 0.0) continue
+
+      var t = -b - disc.sqrt
+      if (t < 0.0) t = -b + disc.sqrt
+      if (t < 0.0 || t > bestT) continue
+
+      bestT = t
+      bestId = id
+      var hx = ox + ux * t - p[0]
+      var hy = oy + uy * t - p[1]
+      var hz = oz + uz * t - p[2]
+      var hl = (hx * hx + hy * hy + hz * hz).sqrt
+      if (hl > 0.0) {
+        bestNx = hx / hl
+        bestNy = hy / hl
+        bestNz = hz / hl
+      }
+    }
+
+    if (bestId == null) return []
+    return [
+      bestId,
+      [ox + ux * bestT, oy + uy * bestT, oz + uz * bestT],
+      [bestNx, bestNy, bestNz],
+      bestT
+    ]
+  }
+
+  // ------------------------------------------------------------------
+  // Lights
+  // ------------------------------------------------------------------
+
+  enableLight(id, type) {
+    var e = ent_(id)
+    if (e == null) return false
+    e.data["light"] = {
+      "enabled": true,
+      "type": type,
+      "color": [1.0, 1.0, 1.0],
+      "intensity": 1.0,
+      "range": 10.0
+    }
+    return true
+  }
+
+  disableLight(id) {
+    var e = ent_(id)
+    if (e == null) return false
+    e.data["light"] = null
+    return true
+  }
+
+  setLightColor(id, r, g, b) {
+    var e = ent_(id)
+    if (e == null) return false
+    var l = e.data["light"]
+    if (l == null) return false
+    l["color"] = [r, g, b]
+    return true
+  }
+
+  setLightIntensity(id, intensity) {
+    var e = ent_(id)
+    if (e == null) return false
+    var l = e.data["light"]
+    if (l == null) return false
+    l["intensity"] = intensity
+    return true
+  }
+
+  setLightRange(id, range) {
+    var e = ent_(id)
+    if (e == null) return false
+    var l = e.data["light"]
+    if (l == null) return false
+    l["range"] = range
+    return true
+  }
+
+  // ------------------------------------------------------------------
+  // Particles / FX
+  // ------------------------------------------------------------------
+
+  enableParticles(id) {
+    var e = ent_(id)
+    if (e == null) return false
+    e.data["fx"]["enabled"] = true
+    return true
+  }
+
+  disableParticles(id) {
+    var e = ent_(id)
+    if (e == null) return false
+    e.data["fx"]["enabled"] = false
+    return true
+  }
+
+  setParticleRate(id, rate) {
+    var e = ent_(id)
+    if (e == null) return false
+    e.data["fx"]["rate"] = rate
+    return true
+  }
+
+  burstParticles(id, count) {
+    var e = ent_(id)
+    if (e == null) return false
+    e.data["fx"]["burst"] = count
+    return true
+  }
+
+  // ------------------------------------------------------------------
+  // UI 2D
+  // ------------------------------------------------------------------
+
+  enableUI(id, type) {
+    var e = ent_(id)
+    if (e == null) return false
+    e.data["ui"] = {
+      "type": type,
+      "text": "",
+      "x": 0.0,
+      "y": 0.0,
+      "w": 100.0,
+      "h": 30.0,
+      "color": [1.0, 1.0, 1.0, 1.0],
+      "value": 0.0
+    }
+    return true
+  }
+
+  disableUI(id) {
+    var e = ent_(id)
+    if (e == null) return false
+    e.data["ui"] = null
+    return true
+  }
+
+  uiSetText(id, text) {
+    var e = ent_(id)
+    if (e == null) return false
+    var u = e.data["ui"]
+    if (u == null) return false
+    u["text"] = text
+    return true
+  }
+
+  uiSetPosition(id, x, y) {
+    var e = ent_(id)
+    if (e == null) return false
+    var u = e.data["ui"]
+    if (u == null) return false
+    u["x"] = x
+    u["y"] = y
+    return true
+  }
+
+  uiSetSize(id, w, h) {
+    var e = ent_(id)
+    if (e == null) return false
+    var u = e.data["ui"]
+    if (u == null) return false
+    u["w"] = w
+    u["h"] = h
+    return true
+  }
+
+  uiSetColor(id, r, g, b, a) {
+    var e = ent_(id)
+    if (e == null) return false
+    var u = e.data["ui"]
+    if (u == null) return false
+    u["color"] = [r, g, b, a]
+    return true
+  }
+
+  uiSetValue(id, value) {
+    var e = ent_(id)
+    if (e == null) return false
+    var u = e.data["ui"]
+    if (u == null) return false
+    u["value"] = value
+    return true
+  }
+
+  // ------------------------------------------------------------------
+  // Camera
+  // ------------------------------------------------------------------
+
+  enableCamera(id) {
+    var e = ent_(id)
+    if (e == null) return false
+    e.data["cam"] = {
+      "enabled": true,
+      "orthographic": false,
+      "fov": 60.0,
+      "near": 0.1,
+      "far": 1000.0,
+      "orthoSize": 5.0
+    }
+    return true
+  }
+
+  disableCamera(id) {
+    var e = ent_(id)
+    if (e == null) return false
+    e.data["cam"] = null
+    return true
+  }
+
+  // ------------------------------------------------------------------
+  // Input (mockable — no OS input in a headless module)
+  // ------------------------------------------------------------------
+
+  inputAction(name) { _input.getOrDefault(name, false) }
+  inputActionDown(name) { _inputDown.getOrDefault(name, false) }
+  inputActionUp(name) { _inputUp.getOrDefault(name, false) }
+  inputAxis(name) { _axes.getOrDefault(name, 0.0) }
+
+  // Test/simulation hooks: drive input state programmatically.
+  mockInput(name, down) {
+    var was = _input.getOrDefault(name, false)
+    _input[name] = down
+    if (down && !was) _inputDown[name] = true
+    if (!down && was) _inputUp[name] = true
+  }
+
+  mockAxis(name, value) { _axes[name] = value }
+  clearInput() {
+    _input = {}
+    _axes = {}
+    _inputDown = {}
+    _inputUp = {}
+  }
+
+  // ------------------------------------------------------------------
+  // Audio (voice tracking — no hardware)
+  // ------------------------------------------------------------------
+
+  playSound(path, volume, pitch) {
+    var vid = _nextVoice
+    _nextVoice = _nextVoice + 1
+    _sounds[vid] = {
+      "path": path, "volume": volume, "pitch": pitch,
+      "playing": true, "position": null
+    }
+    return vid
+  }
+
+  playSoundAt(id, path, volume, pitch) {
+    var e = ent_(id)
+    if (e == null) return 0
+    var vid = _nextVoice
+    _nextVoice = _nextVoice + 1
+    var p = e.data["pos"]
+    _sounds[vid] = {
+      "path": path, "volume": volume, "pitch": pitch,
+      "playing": true, "position": [p[0], p[1], p[2]]
+    }
+    return vid
+  }
+
+  stopSound(voiceId) {
+    if (!(voiceId in _sounds)) return false
+    _sounds[voiceId]["playing"] = false
+    return true
+  }
+
+  soundPlaying(voiceId) {
+    if (!(voiceId in _sounds)) return false
+    return _sounds[voiceId]["playing"]
+  }
+
+  setMasterVolume(volume) { _masterVolume = volume }
+  masterVolume { _masterVolume }
+
+  setGroupVolume(group, volume) { _groupVolumes[group] = volume }
+  groupVolume(group) { _groupVolumes.getOrDefault(group, 1.0) }
+
+  // ------------------------------------------------------------------
+  // Animation
+  // ------------------------------------------------------------------
+
+  animPlay(id) {
+    var e = ent_(id)
+    if (e == null) return false
+    var a = e.data["anim"]
+    a["playing"] = true
+    a["paused"] = false
+    return true
+  }
+
+  animPause(id) {
+    var e = ent_(id)
+    if (e == null) return false
+    var a = e.data["anim"]
+    a["playing"] = false
+    a["paused"] = true
+    return true
+  }
+
+  animStop(id) {
+    var e = ent_(id)
+    if (e == null) return false
+    var a = e.data["anim"]
+    a["playing"] = false
+    a["paused"] = false
+    a["time"] = 0.0
+    return true
+  }
+
+  animSetSpeed(id, speed) {
+    var e = ent_(id)
+    if (e == null) return false
+    e.data["anim"]["speed"] = speed
+    return true
+  }
+
+  animIsPlaying(id) {
+    var e = ent_(id)
+    if (e == null) return false
+    var a = e.data["anim"]
+    return a["playing"] && !a["paused"]
+  }
+
+  // ------------------------------------------------------------------
+  // Navigation — straight-line placeholder (real nav is host-side)
+  // ------------------------------------------------------------------
+
+  findPath(sx, sy, sz, dx, dy, dz) {
+    if (sx == dx && sy == dy && sz == dz) return ""
+    return "%(sx),%(sy),%(sz);%(dx),%(dy),%(dz)"
+  }
+
+  // ------------------------------------------------------------------
+  // Scripts / serialized fields
+  // ------------------------------------------------------------------
+
+  // script: a Map like {"onStart": fn, "onUpdate": fn(dt), ...}.
+  // fields: optional Map of serialized values readable via field()/getFields().
+  setScript(id, script) {
+    setScript(id, script, null)
+  }
+
+  setScript(id, script, fields) {
+    var e = ent_(id)
+    if (e == null) return false
+    e.data["script"] = script
+    if (fields != null) e.data["fields"] = fields
+    e.data["started"] = false
+    return true
+  }
+
+  clearScript(id) {
+    var e = ent_(id)
+    if (e == null) return false
+    e.data["script"] = {}
+    return true
+  }
+
+  field(id, name) {
+    var e = ent_(id)
+    if (e == null) return null
+    return e.data["fields"].getOrDefault(name, null)
+  }
+
+  setField(id, name, value) {
+    var e = ent_(id)
+    if (e == null) return false
+    e.data["fields"][name] = value
+    return true
+  }
+
+  getFields(id) {
+    var e = ent_(id)
+    if (e == null) return {}
+    return e.data["fields"]
+  }
+
+  // ------------------------------------------------------------------
+  // Generic property access (~70 namespaced props)
+  // ------------------------------------------------------------------
+
+  getProp(id, name) {
+    var e = ent_(id)
+    if (e == null) return null
+    if (!(name is String)) return null
+    var d = e.data
+
+    // Component groups stored as maps.
+    if (name.startsWith("light.")) {
+      var l = d["light"]
+      if (l == null) return null
+      return compProp_(l, name[6..-1])
+    }
+    if (name.startsWith("fx.")) {
+      return compProp_(d["fx"], name[3..-1])
+    }
+    if (name.startsWith("cam.")) {
+      var c = d["cam"]
+      if (c == null) return null
+      return compProp_(c, name[4..-1])
+    }
+    if (name.startsWith("anim.")) {
+      return compProp_(d["anim"], name[5..-1])
+    }
+    if (name.startsWith("ui.")) {
+      var u = d["ui"]
+      var short = name[3..-1]
+      if (u == null) {
+        if (short == "enabled") return false
+        return null
+      }
+      if (short == "hovered" || short == "pressed" || short == "focused") {
+        return d["uiState"][short]
+      }
+      return compProp_(u, short)
+    }
+
+    // Flat entity props.
+    if (name == "id") return id
+    if (name == "name") return e.name
+    if (name == "type") return d["type"]
+    if (name == "active") return d["active"]
+    if (name == "parent") return d["parent"]
+    if (name == "pos" || name == "position") return d["pos"]
+    if (name == "euler") return d["euler"]
+    if (name == "scale") return d["scale"]
+    if (name == "quat" || name == "rotation") return d["quat"]
+    if (name == "vel" || name == "velocity") return d["vel"]
+    if (name == "mass") return d["mass"]
+    if (name == "useGravity") return d["useGravity"]
+    if (name == "collider" || name == "colliderEnabled") return d["collider"]
+    if (name == "radius") return d["radius"]
+    if (name == "children") return d["children"]
+
+    return d["props"].getOrDefault(name, null)
+  }
+
+  setProp(id, name, value) {
+    var e = ent_(id)
+    if (e == null) return false
+    if (!(name is String)) return false
+    var d = e.data
+
+    if (name.startsWith("light.")) {
+      var l = d["light"]
+      if (l == null) return false
+      return compPropSet_(l, name[6..-1], value)
+    }
+    if (name.startsWith("fx.")) {
+      return compPropSet_(d["fx"], name[3..-1], value)
+    }
+    if (name.startsWith("cam.")) {
+      var c = d["cam"]
+      if (c == null) return false
+      return compPropSet_(c, name[4..-1], value)
+    }
+    if (name.startsWith("anim.")) {
+      return compPropSet_(d["anim"], name[5..-1], value)
+    }
+    if (name.startsWith("ui.")) {
+      var u = d["ui"]
+      var short = name[3..-1]
+      if (u == null) return false
+      if (short == "hovered" || short == "pressed" || short == "focused") {
+        d["uiState"][short] = value
+        return true
+      }
+      return compPropSet_(u, short, value)
+    }
+
+    if (name == "name") {
+      e.setName(value)
+      return true
+    }
+    if (name == "type") {
+      d["type"] = value
+      return true
+    }
+    if (name == "active") {
+      d["active"] = value
+      return true
+    }
+    if (name == "mass") {
+      d["mass"] = value
+      return true
+    }
+    if (name == "useGravity") {
+      d["useGravity"] = value
+      return true
+    }
+    if (name == "collider" || name == "colliderEnabled") {
+      d["collider"] = value
+      return true
+    }
+    if (name == "radius") {
+      d["radius"] = value
+      return true
+    }
+    if (name == "pos" || name == "position") {
+      if (value is List && value.count == 3) {
+        d["pos"] = [value[0], value[1], value[2]]
+        return true
+      }
+      return false
+    }
+    if (name == "vel" || name == "velocity") {
+      if (value is List && value.count == 3) {
+        d["vel"] = [value[0], value[1], value[2]]
+        return true
+      }
+      return false
+    }
+    if (name == "euler") {
+      if (value is List && value.count == 3) {
+        setEuler(id, value[0], value[1], value[2])
+        return true
+      }
+      return false
+    }
+    if (name == "scale") {
+      if (value is List && value.count == 3) {
+        d["scale"] = [value[0], value[1], value[2]]
+        return true
+      }
+      return false
+    }
+    if (name == "quat" || name == "rotation") {
+      if (value is List && value.count == 4) {
+        setRotation(id, value[0], value[1], value[2], value[3])
+        return true
+      }
+      return false
+    }
+
+    d["props"][name] = value
+    return true
+  }
+
+  // Returns a Map with every known property — useful for inspection/debug.
+  getProps(id) {
+    var e = ent_(id)
+    if (e == null) return {}
+    var d = e.data
+    var result = {}
+
+    result["id"] = id
+    result["name"] = e.name
+    result["type"] = d["type"]
+    result["active"] = d["active"]
+    result["parent"] = d["parent"]
+    result["pos"] = d["pos"]
+    result["position"] = d["pos"]
+    result["euler"] = d["euler"]
+    result["scale"] = d["scale"]
+    result["quat"] = d["quat"]
+    result["rotation"] = d["quat"]
+    result["vel"] = d["vel"]
+    result["velocity"] = d["vel"]
+    result["mass"] = d["mass"]
+    result["useGravity"] = d["useGravity"]
+    result["collider"] = d["collider"]
+    result["colliderEnabled"] = d["collider"]
+    result["radius"] = d["radius"]
+    result["children"] = d["children"]
+
+    var l = d["light"]
+    result["light.enabled"] = l != null && l["enabled"]
+    result["light.type"] = l == null ? -1 : l["type"]
+    result["light.color"] = l == null ? null : l["color"]
+    result["light.intensity"] = l == null ? 0.0 : l["intensity"]
+    result["light.range"] = l == null ? 0.0 : l["range"]
+
+    var u = d["ui"]
+    result["ui.enabled"] = u != null
+    result["ui.type"] = u == null ? -1 : u["type"]
+    result["ui.text"] = u == null ? "" : u["text"]
+    result["ui.x"] = u == null ? 0.0 : u["x"]
+    result["ui.y"] = u == null ? 0.0 : u["y"]
+    result["ui.w"] = u == null ? 0.0 : u["w"]
+    result["ui.h"] = u == null ? 0.0 : u["h"]
+    result["ui.color"] = u == null ? null : u["color"]
+    result["ui.value"] = u == null ? 0.0 : u["value"]
+    result["ui.hovered"] = d["uiState"]["hovered"]
+    result["ui.pressed"] = d["uiState"]["pressed"]
+    result["ui.focused"] = d["uiState"]["focused"]
+
+    var f = d["fx"]
+    result["fx.enabled"] = f["enabled"]
+    result["fx.rate"] = f["rate"]
+    result["fx.lifetime"] = f["lifetime"]
+    result["fx.speed"] = f["speed"]
+    result["fx.startSize"] = f["startSize"]
+    result["fx.endSize"] = f["endSize"]
+    result["fx.maxParticles"] = f["maxParticles"]
+    result["fx.burst"] = f["burst"]
+    result["fx.glow"] = f["glow"]
+    result["fx.spread"] = f["spread"]
+    result["fx.drag"] = f["drag"]
+    result["fx.startColor"] = f["startColor"]
+    result["fx.endColor"] = f["endColor"]
+
+    var c = d["cam"]
+    result["cam.enabled"] = c != null && c["enabled"]
+    result["cam.orthographic"] = c == null ? false : c["orthographic"]
+    result["cam.fov"] = c == null ? 0.0 : c["fov"]
+    result["cam.near"] = c == null ? 0.0 : c["near"]
+    result["cam.far"] = c == null ? 0.0 : c["far"]
+    result["cam.orthoSize"] = c == null ? 0.0 : c["orthoSize"]
+
+    var a = d["anim"]
+    result["anim.playing"] = a["playing"]
+    result["anim.paused"] = a["paused"]
+    result["anim.speed"] = a["speed"]
+    result["anim.time"] = a["time"]
+
+    // User-defined props bag entries.
+    for (k in d["props"].keys) {
+      result[k] = d["props"][k]
+    }
+
+    return result
+  }
+
+  compProp_(map, key) {
+    if (map.containsKey(key)) return map[key]
+    return null
+  }
+
+  compPropSet_(map, key, value) {
+    if (!map.containsKey(key)) return false
+    map[key] = value
+    return true
+  }
+
+  // ------------------------------------------------------------------
+  // Frame updates — call from the host loop
+  // ------------------------------------------------------------------
+
+  // Per-frame update: fires onStart (first time) and onUpdate(dt).
+  update(dt) {
+    _dt = dt
+    _time = _time + dt
+
+    // Snapshot ids: callbacks may create/destroy entities.
+    var ids = entityIds()
+    for (id in ids) {
+      var e = _entities[id]
+      if (e == null) continue
+      var d = e.data
+      if (!d["active"]) continue
+      var s = d["script"]
+
+      if (!d["started"]) {
+        d["started"] = true
+        if (s.containsKey("onStart")) {
+          _activeId = id
+          s["onStart"].call()
+        }
+      }
+
+      if (s.containsKey("onUpdate")) {
+        _activeId = id
+        s["onUpdate"].call(dt)
+      }
+    }
+    _activeId = 0
+
+    // Edge-triggered input lasts exactly one update.
+    _inputDown = {}
+    _inputUp = {}
+  }
+
+  // Fixed-step update: fires onFixedUpdate, integrates physics, anim time,
+  // and detects sphere collisions with enter/stay/exit callbacks.
+  fixedUpdate(dt) {
+    var ids = entityIds()
+
+    // Callbacks + integration.
+    for (id in ids) {
+      var e = _entities[id]
+      if (e == null) continue
+      var d = e.data
+      if (!d["active"]) continue
+      var s = d["script"]
+
+      if (s.containsKey("onFixedUpdate")) {
+        _activeId = id
+        s["onFixedUpdate"].call(dt)
+      }
+
+      // Animation clock.
+      var a = d["anim"]
+      if (a["playing"] && !a["paused"]) {
+        a["time"] = a["time"] + dt * a["speed"]
+      }
+
+      // Velocity integration.
+      var v = d["vel"]
+      if (d["useGravity"]) v[1] = v[1] + _gravity * dt
+      var p = d["pos"]
+      p[0] = p[0] + v[0] * dt
+      p[1] = p[1] + v[1] * dt
+      p[2] = p[2] + v[2] * dt
+    }
+    _activeId = 0
+
+    // Collision detection: pairs of active colliders.
+    var colliders = []
+    for (id in ids) {
+      var e = _entities[id]
+      if (e == null) continue
+      var d = e.data
+      if (d["active"] && d["collider"]) {
+        colliders.add({"id": id, "pos": d["pos"], "r": d["radius"]})
+      }
+    }
+
+    var hits = {}
+    var n = colliders.count
+    var i = 0
+    while (i < n) {
+      var a = colliders[i]
+      var j = i + 1
+      while (j < n) {
+        var b = colliders[j]
+        var dx = a["pos"][0] - b["pos"][0]
+        var dy = a["pos"][1] - b["pos"][1]
+        var dz = a["pos"][2] - b["pos"][2]
+        var rr = a["r"] + b["r"]
+        if (dx * dx + dy * dy + dz * dz < rr * rr) {
+          if (!hits.containsKey(a["id"])) hits[a["id"]] = {}
+          if (!hits.containsKey(b["id"])) hits[b["id"]] = {}
+          hits[a["id"]][b["id"]] = true
+          hits[b["id"]][a["id"]] = true
+        }
+        j = j + 1
+      }
+      i = i + 1
+    }
+
+    // Diff against previous frame for enter/stay/exit.
+    for (id in ids) {
+      var e = _entities[id]
+      if (e == null) continue
+      var d = e.data
+      var s = d["script"]
+      var now = hits.getOrDefault(id, {})
+      var prev = d["prevCollisions"]
+      var keys = {}
+      for (k in now.keys) keys[k] = true
+      for (k in prev.keys) keys[k] = true
+
+      for (other in keys.keys) {
+        var inNow = now.containsKey(other)
+        var inPrev = prev.containsKey(other)
+        var eventName = null
+        if (inNow && !inPrev) eventName = "onCollisionEnter"
+        if (inNow && inPrev) eventName = "onCollisionStay"
+        if (!inNow && inPrev) eventName = "onCollisionExit"
+        if (eventName != null && s.containsKey(eventName)) {
+          _activeId = id
+          s[eventName].call(other)
+        }
+      }
+
+      d["prevCollisions"] = now
+    }
+    _activeId = 0
+  }
+
+  // Convenience: one fixed step + one frame update.
+  tick(dt) {
+    fixedUpdate(dt)
+    update(dt)
+  }
+}
+
+// The singleton users import. All engine state lives in this instance
+// because Liodas class methods cannot see module-level variables.
+var Engine = EngineImpl.new()

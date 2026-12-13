@@ -1,0 +1,4 @@
+var l = [1, 2, 3]
+System.print(l.pop) // expect: 3
+System.print(l) // expect: [1, 2]
+[].pop // expect runtime error: Can't pop from an empty list.

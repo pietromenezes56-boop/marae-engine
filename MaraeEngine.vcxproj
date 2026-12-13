@@ -78,10 +78,10 @@
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
       <AdditionalOptions>/FS /utf-8 %(AdditionalOptions)</AdditionalOptions>
-      <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)ThirdParty\Vulkan-Headers\include;$(ProjectDir)ThirdParty\ImGuiColorTextEdit;$(ProjectDir)ThirdParty\ImGuizmo;$(ProjectDir)ThirdParty\imgui-master\imgui-master;$(ProjectDir)ThirdParty\imgui-master\imgui-master\backends;$(ProjectDir)ThirdParty;$(ProjectDir)ThirdParty\meshoptimizer;$(ProjectDir)ThirdParty\glad\include;$(ProjectDir)ThirdParty\glfw-3.4.bin.WIN64\glfw-3.4.bin.WIN64\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)ThirdParty\Vulkan-Headers\include;$(ProjectDir)ThirdParty\ImGuiColorTextEdit;$(ProjectDir)ThirdParty\ImGuizmo;$(ProjectDir)ThirdParty\imgui-master\imgui-master;$(ProjectDir)ThirdParty\imgui-master\imgui-master\backends;$(ProjectDir)ThirdParty;$(ProjectDir)ThirdParty\meshoptimizer;$(ProjectDir)ThirdParty\glad\include;$(ProjectDir)ThirdParty\glfw-3.4.bin.WIN64\glfw-3.4.bin.WIN64\include;$(ProjectDir)ThirdParty\Liodas\src\include;$(ProjectDir)ThirdParty\Liodas\src\vm;$(ProjectDir)ThirdParty\Liodas\src\optional;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -98,10 +98,10 @@
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
       <AdditionalOptions>/FS /utf-8 %(AdditionalOptions)</AdditionalOptions>
-      <PreprocessorDefinitions>WIN32;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>WIN32;NDEBUG;_CONSOLE;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)ThirdParty\Vulkan-Headers\include;$(ProjectDir)ThirdParty\ImGuiColorTextEdit;$(ProjectDir)ThirdParty\ImGuizmo;$(ProjectDir)ThirdParty\imgui-master\imgui-master;$(ProjectDir)ThirdParty\imgui-master\imgui-master\backends;$(ProjectDir)ThirdParty;$(ProjectDir)ThirdParty\meshoptimizer;$(ProjectDir)ThirdParty\glad\include;$(ProjectDir)ThirdParty\glfw-3.4.bin.WIN64\glfw-3.4.bin.WIN64\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)ThirdParty\Vulkan-Headers\include;$(ProjectDir)ThirdParty\ImGuiColorTextEdit;$(ProjectDir)ThirdParty\ImGuizmo;$(ProjectDir)ThirdParty\imgui-master\imgui-master;$(ProjectDir)ThirdParty\imgui-master\imgui-master\backends;$(ProjectDir)ThirdParty;$(ProjectDir)ThirdParty\meshoptimizer;$(ProjectDir)ThirdParty\glad\include;$(ProjectDir)ThirdParty\glfw-3.4.bin.WIN64\glfw-3.4.bin.WIN64\include;$(ProjectDir)ThirdParty\Liodas\src\include;$(ProjectDir)ThirdParty\Liodas\src\vm;$(ProjectDir)ThirdParty\Liodas\src\optional;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -116,10 +116,10 @@
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
       <AdditionalOptions>/FS /utf-8 %(AdditionalOptions)</AdditionalOptions>
-      <PreprocessorDefinitions>_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_DEBUG;_CONSOLE;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)ThirdParty\Vulkan-Headers\include;$(ProjectDir)ThirdParty\ImGuiColorTextEdit;$(ProjectDir)ThirdParty\ImGuizmo;$(ProjectDir)ThirdParty\imgui-master\imgui-master;$(ProjectDir)ThirdParty\imgui-master\imgui-master\backends;$(ProjectDir)ThirdParty;$(ProjectDir)ThirdParty\meshoptimizer;$(ProjectDir)ThirdParty\glad\include;$(ProjectDir)ThirdParty\glfw-3.4.bin.WIN64\glfw-3.4.bin.WIN64\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)ThirdParty\Vulkan-Headers\include;$(ProjectDir)ThirdParty\ImGuiColorTextEdit;$(ProjectDir)ThirdParty\ImGuizmo;$(ProjectDir)ThirdParty\imgui-master\imgui-master;$(ProjectDir)ThirdParty\imgui-master\imgui-master\backends;$(ProjectDir)ThirdParty;$(ProjectDir)ThirdParty\meshoptimizer;$(ProjectDir)ThirdParty\glad\include;$(ProjectDir)ThirdParty\glfw-3.4.bin.WIN64\glfw-3.4.bin.WIN64\include;$(ProjectDir)ThirdParty\Liodas\src\include;$(ProjectDir)ThirdParty\Liodas\src\vm;$(ProjectDir)ThirdParty\Liodas\src\optional;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -138,10 +138,10 @@
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
       <AdditionalOptions>/FS /utf-8 %(AdditionalOptions)</AdditionalOptions>
-      <PreprocessorDefinitions>NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>NDEBUG;_CONSOLE;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)ThirdParty\Vulkan-Headers\include;$(ProjectDir)ThirdParty\ImGuiColorTextEdit;$(ProjectDir)ThirdParty\ImGuizmo;$(ProjectDir)ThirdParty\imgui-master\imgui-master;$(ProjectDir)ThirdParty\imgui-master\imgui-master\backends;$(ProjectDir)ThirdParty;$(ProjectDir)ThirdParty\meshoptimizer;$(ProjectDir)ThirdParty\glad\include;$(ProjectDir)ThirdParty\glfw-3.4.bin.WIN64\glfw-3.4.bin.WIN64\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)ThirdParty\Vulkan-Headers\include;$(ProjectDir)ThirdParty\ImGuiColorTextEdit;$(ProjectDir)ThirdParty\ImGuizmo;$(ProjectDir)ThirdParty\imgui-master\imgui-master;$(ProjectDir)ThirdParty\imgui-master\imgui-master\backends;$(ProjectDir)ThirdParty;$(ProjectDir)ThirdParty\meshoptimizer;$(ProjectDir)ThirdParty\glad\include;$(ProjectDir)ThirdParty\glfw-3.4.bin.WIN64\glfw-3.4.bin.WIN64\include;$(ProjectDir)ThirdParty\Liodas\src\include;$(ProjectDir)ThirdParty\Liodas\src\vm;$(ProjectDir)ThirdParty\Liodas\src\optional;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -224,6 +224,7 @@
     <ClCompile Include="Engine\Voxel\VoxelWorld.cpp" />
     <ClCompile Include="Engine\Scripting\ScriptingRuntime.cpp" />
     <ClCompile Include="Engine\Scripting\ScriptDebugger.cpp" />
+    <ClCompile Include="Engine\Scripting\LiodasRuntime.cpp" />
     <ClCompile Include="Engine\UI\UIRenderer.cpp" />
     <ClCompile Include="Engine\UI\UIInputBridge.cpp" />
     <ClCompile Include="Engine\DemoGames\RaceGame.cpp" />
@@ -293,6 +294,17 @@
     <ClCompile Include="ThirdParty\meshoptimizer\vertexfilter.cpp" />
     <ClCompile Include="ThirdParty\meshoptimizer\vfetchanalyzer.cpp" />
     <ClCompile Include="ThirdParty\meshoptimizer\vfetchoptimizer.cpp" />
+    <ClCompile Include="ThirdParty\Liodas\src\vm\liodas_compiler.c" />
+    <ClCompile Include="ThirdParty\Liodas\src\vm\liodas_core.c" />
+    <ClCompile Include="ThirdParty\Liodas\src\vm\liodas_debug.c" />
+    <ClCompile Include="ThirdParty\Liodas\src\vm\liodas_primitive.c" />
+    <ClCompile Include="ThirdParty\Liodas\src\vm\liodas_snapshot.c" />
+    <ClCompile Include="ThirdParty\Liodas\src\vm\liodas_utils.c" />
+    <ClCompile Include="ThirdParty\Liodas\src\vm\liodas_value.c" />
+    <ClCompile Include="ThirdParty\Liodas\src\vm\liodas_vm.c" />
+    <ClCompile Include="ThirdParty\Liodas\src\optional\liodas_opt_meta.c" />
+    <ClCompile Include="ThirdParty\Liodas\src\optional\liodas_opt_random.c" />
+    <ClCompile Include="ThirdParty\Liodas\src\optional\liodas_opt_scene.c" />
     <ClCompile Include="ThirdParty\imgui-master\imgui-master\backends\imgui_impl_glfw.cpp" />
     <ClCompile Include="ThirdParty\imgui-master\imgui-master\backends\imgui_impl_opengl3.cpp" />
     <ClCompile Include="ThirdParty\imgui-master\imgui-master\backends\imgui_impl_vulkan.cpp">
@@ -378,6 +390,7 @@
     <ClInclude Include="Engine\Voxel\VoxelWorld.h" />
     <ClInclude Include="Engine\Scripting\ScriptingRuntime.h" />
     <ClInclude Include="Engine\Scripting\ScriptDebugger.h" />
+    <ClInclude Include="Engine\Scripting\LiodasRuntime.h" />
     <ClInclude Include="Engine\UI\UIRenderer.h" />
     <ClInclude Include="Engine\UI\UILayout.h" />
     <ClInclude Include="Engine\UI\UIInteraction.h" />

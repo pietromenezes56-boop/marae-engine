@@ -1,0 +1,4 @@
+var l = [3, 1, 2]
+System.print(l.sorted()) // expect: [1, 2, 3]
+System.print(l) // expect: [3, 1, 2]
+System.print(l.sorted {|a, b| b < a }) // expect: [3, 2, 1]

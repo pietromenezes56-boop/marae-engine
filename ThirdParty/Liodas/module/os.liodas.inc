@@ -1,0 +1,20 @@
+// Generated automatically from module/os.liodas. Do not edit.
+static const char* osModuleSource =
+"class Platform {\n"
+"  foreign static homePath\n"
+"  foreign static isPosix\n"
+"  foreign static name\n"
+"\n"
+"  static isWindows { name == \"Windows\" }\n"
+"}\n"
+"\n"
+"class Process {\n"
+"  // TODO: This will need to be smarter when liodas supports CLI options.\n"
+"  static arguments { allArguments.count >= 2 ? allArguments[2..-1] : [] }\n"
+"\n"
+"  foreign static allArguments\n"
+"  foreign static cwd\n"
+"  foreign static pid\n"
+"  foreign static ppid\n"
+"  foreign static version\n"
+"}\n";

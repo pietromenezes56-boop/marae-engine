@@ -1,0 +1,4 @@
+System.print(4.isEven) // expect: true
+System.print(5.isEven) // expect: false
+System.print(0.isEven) // expect: true
+System.print((-2).isEven) // expect: true

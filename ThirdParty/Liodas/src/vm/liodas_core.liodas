@@ -1,0 +1,767 @@
+class Bool {}
+class Fiber {}
+class Fn {}
+class Null {}
+class Num {
+  isEven { this % 2 == 0 }
+
+  isOdd { !isEven }
+
+  toRadians { this * 0.017453292519943295 }
+
+  toDegrees { this * 57.29577951308232 }
+}
+
+class Sequence {
+  all(f) {
+    var result = true
+    for (element in this) {
+      result = f.call(element)
+      if (!result) return result
+    }
+    return result
+  }
+
+  any(f) {
+    var result = false
+    for (element in this) {
+      result = f.call(element)
+      if (result) return result
+    }
+    return result
+  }
+
+  contains(element) {
+    for (item in this) {
+      if (element == item) return true
+    }
+    return false
+  }
+
+  // Python-style conveniences.
+  sum {
+    var result = 0
+    for (element in this) {
+      result = result + element
+    }
+    return result
+  }
+
+  min {
+    var result = null
+    for (element in this) {
+      if (result == null || element < result) result = element
+    }
+    return result
+  }
+
+  max {
+    var result = null
+    for (element in this) {
+      if (result == null || element > result) result = element
+    }
+    return result
+  }
+
+  count {
+    var result = 0
+    for (element in this) {
+      result = result + 1
+    }
+    return result
+  }
+
+  count(f) {
+    var result = 0
+    for (element in this) {
+      if (f.call(element)) result = result + 1
+    }
+    return result
+  }
+
+  each(f) {
+    for (element in this) {
+      f.call(element)
+    }
+  }
+
+  isEmpty { iterate(null) ? false : true }
+
+  map(transformation) { MapSequence.new(this, transformation) }
+
+  skip(count) {
+    if (!(count is Num) || !count.isInteger || count < 0) {
+      Fiber.abort("Count must be a non-negative integer.")
+    }
+
+    return SkipSequence.new(this, count)
+  }
+
+  take(count) {
+    if (!(count is Num) || !count.isInteger || count < 0) {
+      Fiber.abort("Count must be a non-negative integer.")
+    }
+
+    return TakeSequence.new(this, count)
+  }
+
+  where(predicate) { WhereSequence.new(this, predicate) }
+
+  reduce(acc, f) {
+    for (element in this) {
+      acc = f.call(acc, element)
+    }
+    return acc
+  }
+
+  reduce(f) {
+    var iter = iterate(null)
+    if (!iter) Fiber.abort("Can't reduce an empty sequence.")
+
+    // Seed with the first element.
+    var result = iteratorValue(iter)
+    while (iter = iterate(iter)) {
+      result = f.call(result, iteratorValue(iter))
+    }
+
+    return result
+  }
+
+  join() { join("") }
+
+  join(sep) {
+    var first = true
+    var result = ""
+
+    for (element in this) {
+      if (!first) result = result + sep
+      first = false
+      result = result + element.toString
+    }
+
+    return result
+  }
+
+  toList {
+    var result = List.new()
+    for (element in this) {
+      result.add(element)
+    }
+    return result
+  }
+
+  // First element matching `f`, or null.
+  find(f) {
+    for (element in this) {
+      if (f.call(element)) return element
+    }
+    return null
+  }
+
+  first {
+    var iter = iterate(null)
+    return iter ? iteratorValue(iter) : null
+  }
+
+  last {
+    var result = null
+    var iter = iterate(null)
+    while (iter) {
+      result = iteratorValue(iter)
+      iter = iterate(iter)
+    }
+    return result
+  }
+
+  // Like map(), but flattens one level: each f(element) must be a sequence.
+  flatMap(f) {
+    var result = []
+    for (element in this) {
+      for (sub in f.call(element)) {
+        result.add(sub)
+      }
+    }
+    return result
+  }
+
+  // Eagerly sorts into a new list; `f` is an optional comparer like List.sort.
+  sorted() { toList.sort() }
+
+  sorted(comparer) { toList.sort(comparer) }
+}
+
+class MapSequence is Sequence {
+  construct new(sequence, f) {
+    _sequence = sequence
+    _fn = f
+  }
+
+  iterate(iterator) { _sequence.iterate(iterator) }
+  iteratorValue(iterator) { _fn.call(_sequence.iteratorValue(iterator)) }
+}
+
+class SkipSequence is Sequence {
+  construct new(sequence, count) {
+    _sequence = sequence
+    _count = count
+  }
+
+  iterate(iterator) {
+    if (iterator) {
+      return _sequence.iterate(iterator)
+    } else {
+      iterator = _sequence.iterate(iterator)
+      var count = _count
+      while (count > 0 && iterator) {
+        iterator = _sequence.iterate(iterator)
+        count = count - 1
+      }
+      return iterator
+    }
+  }
+
+  iteratorValue(iterator) { _sequence.iteratorValue(iterator) }
+}
+
+class TakeSequence is Sequence {
+  construct new(sequence, count) {
+    _sequence = sequence
+    _count = count
+  }
+
+  iterate(iterator) {
+    if (!iterator) _taken = 1 else _taken = _taken + 1
+    return _taken > _count ? null : _sequence.iterate(iterator)
+  }
+
+  iteratorValue(iterator) { _sequence.iteratorValue(iterator) }
+}
+
+class WhereSequence is Sequence {
+  construct new(sequence, f) {
+    _sequence = sequence
+    _fn = f
+  }
+
+  iterate(iterator) {
+    while (iterator = _sequence.iterate(iterator)) {
+      if (_fn.call(_sequence.iteratorValue(iterator))) break
+    }
+    return iterator
+  }
+
+  iteratorValue(iterator) { _sequence.iteratorValue(iterator) }
+}
+
+class String is Sequence {
+  bytes { StringByteSequence.new(this) }
+  codePoints { StringCodePointSequence.new(this) }
+
+  // Overrides Sequence.contains: `sub in str` checks for a substring,
+  // not a single character.
+  contains(substring) { indexOf(substring) != -1 }
+
+  strip() { trim() }
+  strip(chars) { trim(chars) }
+
+  split(delimiter) {
+    if (!(delimiter is String) || delimiter.isEmpty) {
+      Fiber.abort("Delimiter must be a non-empty string.")
+    }
+
+    var result = []
+
+    var last = 0
+    var index = 0
+
+    var delimSize = delimiter.byteCount_
+    var size = byteCount_
+
+    while (last < size && (index = indexOf(delimiter, last)) != -1) {
+      result.add(this[last...index])
+      last = index + delimSize
+    }
+
+    if (last < size) {
+      result.add(this[last..-1])
+    } else {
+      result.add("")
+    }
+    return result
+  }
+
+  replace(from, to) {
+    if (!(from is String) || from.isEmpty) {
+      Fiber.abort("From must be a non-empty string.")
+    } else if (!(to is String)) {
+      Fiber.abort("To must be a string.")
+    }
+
+    var result = ""
+
+    var last = 0
+    var index = 0
+
+    var fromSize = from.byteCount_
+    var size = byteCount_
+
+    while (last < size && (index = indexOf(from, last)) != -1) {
+      result = result + this[last...index] + to
+      last = index + fromSize
+    }
+
+    if (last < size) result = result + this[last..-1]
+
+    return result
+  }
+
+  trim() { trim_("\t\r\n ", true, true) }
+  trim(chars) { trim_(chars, true, true) }
+  trimEnd() { trim_("\t\r\n ", false, true) }
+  trimEnd(chars) { trim_(chars, false, true) }
+  trimStart() { trim_("\t\r\n ", true, false) }
+  trimStart(chars) { trim_(chars, true, false) }
+
+  trim_(chars, trimStart, trimEnd) {
+    if (!(chars is String)) {
+      Fiber.abort("Characters must be a string.")
+    }
+
+    var codePoints = chars.codePoints.toList
+
+    var start
+    if (trimStart) {
+      while (start = iterate(start)) {
+        if (!codePoints.contains(codePointAt_(start))) break
+      }
+
+      if (start == false) return ""
+    } else {
+      start = 0
+    }
+
+    var end
+    if (trimEnd) {
+      end = byteCount_ - 1
+      while (end >= start) {
+        var codePoint = codePointAt_(end)
+        if (codePoint != -1 && !codePoints.contains(codePoint)) break
+        end = end - 1
+      }
+
+      if (end < start) return ""
+    } else {
+      end = -1
+    }
+
+    return this[start..end]
+  }
+
+  isEmpty { count == 0 }
+
+  isBlank { trim().isEmpty }
+
+  toLower {
+    var result = ""
+    for (cp in codePoints) {
+      if (cp >= 65 && cp <= 90) cp = cp + 32
+      result = result + String.fromCodePoint(cp)
+    }
+    return result
+  }
+
+  toUpper {
+    var result = ""
+    for (cp in codePoints) {
+      if (cp >= 97 && cp <= 122) cp = cp - 32
+      result = result + String.fromCodePoint(cp)
+    }
+    return result
+  }
+
+  capitalize {
+    if (isEmpty) return this
+    return this[0].toUpper + this[1..-1].toLower
+  }
+
+  padLeft(width, pad = null) {
+    pad = pad == null ? " " : pad.toString
+    if (pad.isEmpty) Fiber.abort("Pad must be a non-empty string.")
+    var missing = width - count
+    if (missing <= 0) return this
+    var padding = ""
+    while (padding.count < missing) padding = padding + pad
+    return padding[0...missing] + this
+  }
+
+  padRight(width, pad = null) {
+    pad = pad == null ? " " : pad.toString
+    if (pad.isEmpty) Fiber.abort("Pad must be a non-empty string.")
+    var missing = width - count
+    if (missing <= 0) return this
+    var padding = ""
+    while (padding.count < missing) padding = padding + pad
+    return this + padding[0...missing]
+  }
+
+  reverse {
+    if (isEmpty) return this
+    var result = ""
+    var cps = codePoints.toList
+    for (i in (cps.count - 1)..0) {
+      result = result + String.fromCodePoint(cps[i])
+    }
+    return result
+  }
+
+  // Removes the code point at `index` and returns the new string.
+  removeAt(index) {
+    if (index < 0) index = index + count
+    if (index < 0 || index >= count) {
+      Fiber.abort("Index out of bounds.")
+    }
+    return this[0...index] + this[(index + 1)..-1]
+  }
+
+  *(count) {
+    if (!(count is Num) || !count.isInteger || count < 0) {
+      Fiber.abort("Count must be a non-negative integer.")
+    }
+
+    var result = ""
+    for (i in 0...count) {
+      result = result + this
+    }
+    return result
+  }
+}
+
+class StringByteSequence is Sequence {
+  construct new(string) {
+    _string = string
+  }
+
+  [index] { _string.byteAt_(index) }
+  iterate(iterator) { _string.iterateByte_(iterator) }
+  iteratorValue(iterator) { _string.byteAt_(iterator) }
+
+  count { _string.byteCount_ }
+}
+
+class StringCodePointSequence is Sequence {
+  construct new(string) {
+    _string = string
+  }
+
+  [index] { _string.codePointAt_(index) }
+  iterate(iterator) { _string.iterate(iterator) }
+  iteratorValue(iterator) { _string.codePointAt_(iterator) }
+
+  count { _string.count }
+}
+
+class List is Sequence {
+  addAll(other) {
+    for (element in other) {
+      add(element)
+    }
+    return other
+  }
+
+  sort() {
+    // Fast path: C mergesort when every element is a Num.
+    if (sortNums_()) return this
+    sort {|low, high| low < high }
+  }
+
+  sort(comparer) {
+    if (!(comparer is Fn)) {
+      Fiber.abort("Comparer must be a function.")
+    }
+    quicksort_(0, count - 1, comparer)
+    return this
+  }
+
+  quicksort_(low, high, comparer) {
+    if (low < high) {
+      var p = partition_(low, high, comparer)
+      quicksort_(low, p - 1, comparer)
+      quicksort_(p + 1, high, comparer)
+    }
+  }
+
+  partition_(low, high, comparer) {
+    var p = this[high]
+    var i = low - 1
+    for (j in low..(high-1)) {
+      if (comparer.call(this[j], p)) {  
+        i = i + 1
+        var t = this[i]
+        this[i] = this[j]
+        this[j] = t
+      }
+    }
+    var t = this[i+1]
+    this[i+1] = this[high]
+    this[high] = t
+    return i+1
+  }
+
+  join(sep) {
+    // Fast path: when every element is already a string, a C primitive
+    // concatenates everything in a single allocation.
+    var fast = joinStrings_(sep)
+    if (fast != null) return fast
+
+    // Fallback for lists containing non-string elements.
+    var first = true
+    var result = ""
+
+    for (element in this) {
+      if (!first) result = result + sep
+      first = false
+      result = result + element.toString
+    }
+
+    return result
+  }
+
+  toString { "[%(join(", "))]" }
+
+  // Removes and returns the last element.
+  pop {
+    if (isEmpty) Fiber.abort("Can't pop from an empty list.")
+    return removeAt(count - 1)
+  }
+
+  // Removes and returns the first element.
+  shift {
+    if (isEmpty) Fiber.abort("Can't shift from an empty list.")
+    return removeAt(0)
+  }
+
+  // Reverses in place and returns this.
+  reverse {
+    var i = 0
+    var j = count - 1
+    while (i < j) {
+      var t = this[i]
+      this[i] = this[j]
+      this[j] = t
+      i = i + 1
+      j = j - 1
+    }
+    return this
+  }
+
+  // Fills a range with `value` (inclusive bounds, negatives allowed).
+  fill(value, start = 0, end = -1) {
+    var n = count
+    if (start < 0) start = start + n
+    if (end < 0) end = end + n
+    if (start < 0) start = 0
+    if (end >= n) end = n - 1
+    var i = start
+    while (i <= end) {
+      this[i] = value
+      i = i + 1
+    }
+    return this
+  }
+
+  // Recursively flattens nested lists into a new flat list.
+  flatten {
+    var result = []
+    for (element in this) {
+      if (element is List) {
+        result.addAll(element.flatten)
+      } else {
+        result.add(element)
+      }
+    }
+    return result
+  }
+
+  // Splits into a list of lists of at most `size` elements.
+  chunked(size) {
+    if (!(size is Num) || !size.isInteger || size < 1) {
+      Fiber.abort("Size must be a positive integer.")
+    }
+    var result = []
+    var chunk = []
+    for (element in this) {
+      chunk.add(element)
+      if (chunk.count == size) {
+        result.add(chunk)
+        chunk = []
+      }
+    }
+    if (!chunk.isEmpty) result.add(chunk)
+    return result
+  }
+
+  +(other) {
+    var result = this[0..-1]
+    for (element in other) {
+      result.add(element)
+    }
+    return result
+  }
+
+  *(count) {
+    if (!(count is Num) || !count.isInteger || count < 0) {
+      Fiber.abort("Count must be a non-negative integer.")
+    }
+
+    var result = []
+    for (i in 0...count) {
+      result.addAll(this)
+    }
+    return result
+  }
+}
+
+class Map is Sequence {
+  keys { MapKeySequence.new(this) }
+  values { MapValueSequence.new(this) }
+
+  // `key in map` checks for key presence.
+  contains(key) { containsKey(key) }
+
+  toString {
+    var first = true
+    var result = "{"
+
+    for (key in keys) {
+      if (!first) result = result + ", "
+      first = false
+      result = result + "%(key): %(this[key])"
+    }
+
+    return result + "}"
+  }
+
+  iteratorValue(iterator) {
+    return MapEntry.new(
+        keyIteratorValue_(iterator),
+        valueIteratorValue_(iterator))
+  }
+
+  // Copies all entries from `other` into this map and returns this.
+  merge(other) {
+    if (!(other is Map)) Fiber.abort("Argument must be a map.")
+    for (entry in other) {
+      this[entry.key] = entry.value
+    }
+    return this
+  }
+
+  // Returns the value for `key`, or `fallback` if absent.
+  getOrDefault(key, fallback) {
+    return containsKey(key) ? this[key] : fallback
+  }
+}
+
+class MapEntry {
+  construct new(key, value) {
+    _key = key
+    _value = value
+  }
+
+  key { _key }
+  value { _value }
+
+  toString { "%(_key):%(_value)" }
+}
+
+class MapKeySequence is Sequence {
+  construct new(map) {
+    _map = map
+  }
+
+  iterate(n) { _map.iterate(n) }
+  iteratorValue(iterator) { _map.keyIteratorValue_(iterator) }
+}
+
+class MapValueSequence is Sequence {
+  construct new(map) {
+    _map = map
+  }
+
+  iterate(n) { _map.iterate(n) }
+  iteratorValue(iterator) { _map.valueIteratorValue_(iterator) }
+}
+
+class Range is Sequence {}
+
+class System {
+  static print() {
+    writeString_("\n")
+  }
+
+  static print(obj) {
+    writeObject_(obj)
+    writeString_("\n")
+    return obj
+  }
+
+  static printAll(sequence) {
+    for (object in sequence) writeObject_(object)
+    writeString_("\n")
+  }
+
+  static write(obj) {
+    writeObject_(obj)
+    return obj
+  }
+
+  static writeAll(sequence) {
+    for (object in sequence) writeObject_(object)
+  }
+
+  static writeObject_(obj) {
+    var string = obj.toString
+    if (string is String) {
+      writeString_(string)
+    } else {
+      writeString_("[invalid toString]")
+    }
+  }
+}
+
+class ClassAttributes {
+  self { _attributes }
+  methods { _methods }
+  construct new(attributes, methods) {
+    _attributes = attributes
+    _methods = methods
+  }
+  toString { "attributes:%(_attributes) methods:%(_methods)" }
+}
+
+// Efficient string building: collects parts and joins them in one pass.
+// Prefer this over `s = s + part` in loops, which is O(n^2).
+class StringBuilder {
+  construct new() { _parts = [] }
+
+  add(obj) {
+    _parts.add(obj.toString)
+    return this
+  }
+
+  addString(string) {
+    _parts.add(string)
+    return this
+  }
+
+  join(sep) { _parts.join(sep) }
+
+  toString { join("") }
+
+  count { _parts.count }
+
+  clear() {
+    _parts.clear()
+    return this
+  }
+}

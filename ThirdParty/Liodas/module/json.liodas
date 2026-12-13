@@ -1,0 +1,7 @@
+// Built-in JSON support: parse text into Liodas values and serialize
+// values back to JSON text. Implemented natively in module/json.c.
+
+class Json {
+  foreign static parse(text)
+  foreign static stringify(value)
+}

@@ -1,0 +1,3 @@
+System.print("".isBlank) // expect: true
+System.print("   ".isBlank) // expect: true
+System.print("  a  ".isBlank) // expect: false

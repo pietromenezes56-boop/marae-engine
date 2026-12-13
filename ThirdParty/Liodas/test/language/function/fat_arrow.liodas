@@ -1,0 +1,33 @@
+// Single parameter without parentheses.
+var double = x => x * 2
+System.print(double.call(21)) // expect: 42
+
+// Zero parameters.
+var answer = () => 42
+System.print(answer.call()) // expect: 42
+
+// Multiple parameters require parentheses.
+var add = (a, b) => a + b
+System.print(add.call(20, 22)) // expect: 42
+
+// A single parameter may also use parentheses.
+var triple = (n) => n * 3
+System.print(triple.call(14)) // expect: 42
+
+// Block bodies work like `{|...| }` blocks.
+var greet = name => {
+  var msg = "hello " + name
+  return msg
+}
+System.print(greet.call("liodas")) // expect: hello liodas
+
+// Lambdas nest and capture variables.
+var adder = x => y => x + y
+System.print(adder.call(1).call(2)) // expect: 3
+
+// A lambda can be invoked immediately.
+System.print((x => x * 3).call(5)) // expect: 15
+
+// `(name)` still works as a plain parenthesized expression.
+var v = 7
+System.print((v) + 1) // expect: 8

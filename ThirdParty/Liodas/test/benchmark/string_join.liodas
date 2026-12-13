@@ -1,0 +1,9 @@
+var start = System.clock
+
+var parts = []
+for (i in 0...100000) parts.add("key%(i)")
+
+var s = parts.join(",")
+
+System.print(s.count)
+System.print("elapsed: %(System.clock - start)")

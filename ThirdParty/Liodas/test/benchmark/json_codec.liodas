@@ -1,0 +1,21 @@
+import "json" for Json
+
+var start = System.clock
+
+var obj = {
+  "name": "liodas",
+  "nums": [1, 2, 3, 4, 5],
+  "nested": {"a": true, "b": null, "c": "text"},
+  "deep": [[1, [2, [3, [4]]]], {"x": -1.5}]
+}
+
+var s = ""
+var back = null
+for (i in 0...2000) {
+  s = Json.stringify(obj)
+  back = Json.parse(s)
+}
+
+System.print(back["name"])
+System.print(back["nested"]["b"] == null)
+System.print("elapsed: %(System.clock - start)")

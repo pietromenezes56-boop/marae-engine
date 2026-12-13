@@ -1,0 +1,42 @@
+// Worker threads: run Liodas code on separate OS threads, each with its own
+// isolated VM. Workers communicate through message passing.
+//
+// Inside a worker, `Worker.sendMessage(value)` sends to the parent and
+// `Worker.recvMessage()` receives the next message (or null when the parent
+// has finished sending).
+
+foreign class Worker {
+  construct new_(id) {}
+
+  // Spawns a worker running [code]. Returns the Worker handle.
+  static spawn(code) {
+    return new_(spawn_(code))
+  }
+
+  // Spawns a worker running the contents of the file at [path].
+  static spawnFile(path) {
+    return new_(spawnFile_(path))
+  }
+
+  // Sends [value] to the worker. Supported types: null, bool, num, string,
+  // list and map (recursively).
+  send(value) { send_(value) }
+
+  // Receives the next value from the worker. Blocks until one arrives or the
+  // worker exits (in which case it returns null).
+  recv() { recv_() }
+
+  // Inside a worker: sends [value] back to the parent.
+  static sendMessage(value) { sendMessage_(value) }
+
+  // Inside a worker: receives the next message from the parent, or null when
+  // the parent has closed the channel.
+  static recvMessage() { recvMessage_() }
+
+  foreign static spawn_(code)
+  foreign static spawnFile_(path)
+  foreign send_(value)
+  foreign recv_()
+  foreign static sendMessage_(value)
+  foreign static recvMessage_()
+}

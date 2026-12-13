@@ -1,0 +1,2 @@
+System.print((3.141592653589793.toDegrees - 180).abs < 0.0001) // expect: true
+System.print((0.toDegrees).abs < 0.0000001) // expect: true

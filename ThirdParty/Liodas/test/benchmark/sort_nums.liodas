@@ -1,0 +1,17 @@
+var start = System.clock
+
+var n = 500000
+var a = []
+var seed = 12345
+for (i in 0...n) {
+  seed = (seed * 48271) % 2147483647
+  a.add(seed % 1000000)
+}
+
+a.sort()
+
+var sum = 0
+for (x in a) sum = sum + x
+
+System.print(sum)
+System.print("elapsed: %(System.clock - start)")

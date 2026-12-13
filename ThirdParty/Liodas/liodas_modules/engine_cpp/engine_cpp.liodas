@@ -1,0 +1,13 @@
+// Native "engine_cpp" module backed by engine_cpp.dll, written in C++.
+// See plugin/engine_cpp.cpp for the implementation.
+
+foreign class Particles {
+  foreign static new_(capacity)
+
+  foreign step(dt)
+  foreign add(x, y, vx, vy)
+  foreign count()
+  foreign kineticEnergy()
+  foreign time()
+  foreign toString
+}

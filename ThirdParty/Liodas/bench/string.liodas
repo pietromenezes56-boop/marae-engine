@@ -1,0 +1,15 @@
+// concat via join fast path
+var parts = []
+for (i in 0...100000) parts.add("x")
+var s = parts.join("")
+System.print(s.count)
+
+// StringBuilder in a loop (old pattern: s = s + "x")
+var sb = StringBuilder.new()
+for (i in 0...100000) sb.addString("x")
+System.print(sb.toString.count)
+
+// raw concat still works (slow path, semantics unchanged)
+var t = ""
+for (i in 0...10000) t = t + "y"
+System.print(t.count)

@@ -1,0 +1,20 @@
+import "json" for Json
+
+var json = "{\"name\":\"Liodas\",\"version\":1.5,\"stable\":true," +
+  "\"nothing\":null,\"tags\":[\"fast\",\"small\"]," +
+  "\"nested\":{\"deep\":{\"v\":42}}}"
+
+var data = Json.parse(json)
+System.print(data["name"])
+System.print(data["nested"]["deep"]["v"])
+System.print(data["tags"])
+System.print(data["stable"])
+System.print(data["nothing"])
+
+var back = Json.stringify(data)
+System.print(back)
+System.print(Json.parse(back)["name"])
+
+var bad = Fiber.new { Json.parse("{invalid") }
+bad.try()
+System.print(bad.error != null)

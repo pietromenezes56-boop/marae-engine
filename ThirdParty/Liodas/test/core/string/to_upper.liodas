@@ -1,0 +1,3 @@
+System.print("Hello World".toUpper) // expect: HELLO WORLD
+System.print("abc123!@#".toUpper) // expect: ABC123!@#
+System.print("".toUpper) // expect:
