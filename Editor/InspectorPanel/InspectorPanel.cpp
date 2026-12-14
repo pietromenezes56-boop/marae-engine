@@ -2087,7 +2087,7 @@ void InspectorPanel::DrawScriptInspector(
         ImGui::TextDisabled(UI("A classe deve herdar de ScriptBehaviour. A Marae identifica o script pelo arquivo."));
         if (ImGui::Button(L("inspector.create_script")))
         {
-            ImGui::OpenPopup(UI("Create Script Options"));
+            ImGui::OpenPopup(L(UI("inspector.script_options")));
         }
 
         if (ImGui::BeginPopupModal(L(UI("inspector.script_options")), NULL, ImGuiWindowFlags_AlwaysAutoResize))
