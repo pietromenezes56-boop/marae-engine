@@ -2139,6 +2139,8 @@ void InspectorPanel::DrawScriptInspector(
             }
 
             ImGui::Spacing();
+            ImGui::TextDisabled(UI("Dica: protótipo ou lógica simples → Liodas. Jogo completo ou performance → C#."));
+            ImGui::Spacing();
             if (ImGui::Button(L("common.cancel"), ImVec2(-1.0f, 0.0f)))
             {
                 ImGui::CloseCurrentPopup();

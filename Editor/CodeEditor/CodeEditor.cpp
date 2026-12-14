@@ -287,6 +287,12 @@ void CodeEditor::RunDiagnostics()
     m_ErrorCount   = 0;
     m_WarningCount = 0;
 
+    // Os padrões abaixo são específicos de C#. Scripts .liodas (e demais
+    // linguagens) abrem para edição, mas não recebem diagnósticos C#.
+    if (m_FilePath.size() < 3 ||
+        m_FilePath.compare(m_FilePath.size() - 3, 3, ".cs") != 0)
+        return;
+
     const std::string text = m_Editor.GetText();
     std::istringstream stream(text);
     std::string line;

@@ -21,3 +21,6 @@ ScriptRuntime/*.dll
 imgui.ini
 Thumbs.db
 .DS_Store
+*.scene.bak
+*.scene.recovery
+*.scene.recovery.bak

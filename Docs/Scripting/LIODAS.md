@@ -17,6 +17,24 @@ O script é um **componente da entidade**, exatamente como um script C#. Você e
 
 **Regra prática:** comece com Liodas para prototipar e migrar para C# quando o projeto crescer ou precisar de performance.
 
+### Quando escolher cada uma
+
+**Escolha Liodas quando:**
+
+- Está prototipando gameplay e quer iterar rápido (edita → Play, sem esperar compilação).
+- O script é simples: movimento, animação de UI, lógica de coleta, efeitos visuais.
+- Quer scripts curtos e legíveis para level design ou mods.
+- O projeto é pequeno/médio e o custo de interpretado não aparece.
+
+**Escolha C# quando:**
+
+- O projeto é um jogo completo que vai para release.
+- Precisa de performance: muitas entidades, IA complexa, pathfinding real, geração procedural pesada.
+- Quer a API mais completa e tipada (compilador aponta erros antes de rodar).
+- Vai trabalhar em equipe — C# tem melhor tooling (autocomplete, debugger, testes).
+
+**Pode misturar?** Sim — uma cena pode ter entidades com scripts `.cs` e outras com `.liodas` ao mesmo tempo. O ideal é não misturar dentro da mesma entidade.
+
 ## Criando um script Liodas no editor
 
 1. Selecione a entidade na hierarquia.
@@ -26,6 +44,8 @@ O script é um **componente da entidade**, exatamente como um script C#. Você e
 3. O arquivo é criado em `Assets/Scripts/<NomeDaEntidade>.liodas` (ou `Scripts/` em projetos antigos) e já fica vinculado à entidade.
 
 Também é possível criar pelo menu de **Adicionar Componente** (hierarquia ou inspector): **"Novo script Liodas"**, ou pelo botão **"Novo script Liodas"** no topo do Asset Browser.
+
+Para **editar** um `.liodas` existente: dê **duplo clique** no arquivo no Asset Browser, use o botão **"Editor Interno"** no Inspector, ou abra pelo VS Code. O editor interno funciona para `.liodas` e `.cs` (os diagnósticos automáticos são específicos de C#).
 
 ## Estrutura do script
 
@@ -113,12 +133,13 @@ Engine.setMass(id, mass)
 Engine.getUseGravity(id)
 Engine.setUseGravity(id, true/false)
 
-// Raycast contra colliders (esferas). Retorna
-// [id, [px,py,pz], [nx,ny,nz], distancia] do hit mais próximo, ou []
+// Raycast contra colliders. Retorna lista plana de 8 elementos
+// [id, px, py, pz, nx, ny, nz, distancia] do hit mais próximo, ou []
 var hit = Engine.raycast(ox, oy, oz, dx, dy, dz, maxDist)
-if (hit.count == 4) {
+if (hit.count == 8) {
   var alvoId = hit[0]
-  var ponto  = hit[1]
+  var px     = hit[1]
+  var dist   = hit[7]
 }
 ```
 
@@ -155,7 +176,9 @@ Tipos de `spawn`: `Cube`, `Sphere`, `Cylinder`, `Cone`, `Torus`, `Capsule`, `Pla
 ### Luz
 
 ```liodas
-Engine.enableLight(id, "Point")        // ou "Spot"/"Directional"/"Area"
+// O segundo argumento é um código numérico do tipo de luz:
+//   0 = Point, 1 = Spot, 2 = Directional, 3 = Area
+Engine.enableLight(id, 0)
 Engine.disableLight(id)
 Engine.setLightColor(id, r, g, b)
 Engine.setLightIntensity(id, intensity)
@@ -217,6 +240,63 @@ Engine.animIsPlaying(id)           // -> bool
 ```liodas
 Engine.findPath(sx, sy, sz, dx, dy, dz)   // -> string de rota (placeholder linear)
 ```
+
+### Destruição
+
+```liodas
+Engine.destroy(id)   // remove a entidade da cena
+```
+
+## Sintaxe Liodas em 5 minutos
+
+Liodas é um fork de [Wren](https://wren.io) — linguagem de scripting embarcada, sem compilação. Tudo que você precisa para scripts de jogo:
+
+```liodas
+// Variáveis — 'var' declara, números são double, strings usam aspas
+var speed = 4.0
+var name = "Player"
+
+// Funções são lambdas atribuídas a var
+var double = fn(x) { return x * 2 }
+var greet  = fn(n) { Engine.log("Olá %(n)!") }   // %(expr) interpola na string
+
+// Operadores comuns
+var ok = (speed > 3) && (name != "Bot") || false
+var n  = (9 / 2).floor        // métodos numéricos: .floor .ceil .sqrt .sin .cos .abs .round
+
+// Listas — 0-indexadas
+var pos = [1.0, 2.0, 3.0]
+Engine.log(pos[1])            // 2.0
+pos.add(4.0)                  // adiciona ao final
+var count = pos.count         // tamanho
+
+// Maps (dicionários)
+var stats = {"hp": 100, "mp": 50}
+Engine.log(stats["hp"])
+
+// Condicionais e loops
+if (speed > 5) {
+  Engine.log("rápido")
+} else {
+  Engine.log("devagar")
+}
+for (i in 1..10) { Engine.log(i) }        // range inclusivo
+while (speed > 0) { speed = speed - 1 }
+
+// Classes (opcional — para organizar lógica pura)
+class Vec {
+  construct new(x, y) { _x = x; _y = y }
+  mag { _x * _x + _y * _y }
+}
+```
+
+Regras importantes:
+
+- **Sem ponto-e-vírgula obrigatório**, mas `return` é necessário para sair de função com valor.
+- **Interpolação de string**: `%(expressão)` dentro de aspas — não use `${}`.
+- **Comentários**: `//` linha única e `/* */` bloco.
+- **Módulos**: `import "nome" for Alias` — `marae` é o módulo nativo da engine; outros `.liodas` do projeto também podem ser importados.
+- Scripts de entidade **não usam classes** — o arquivo inteiro é um módulo cujas `var onStart/onUpdate/...` são callbacks.
 
 ## Imports entre scripts
 

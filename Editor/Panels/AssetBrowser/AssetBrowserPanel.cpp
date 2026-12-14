@@ -686,6 +686,13 @@ void AssetBrowserPanel::Draw(Application& app)
                 app.SetSelectedEntity(static_cast<int>(app.GetScene().GetEntities().size()) - 1);
         }
 
+        if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) &&
+            asset.Type == AssetType::Script)
+        {
+            // .cs e .liodas abrem no editor interno de código
+            app.OpenScriptInInternalEditor(asset.Path);
+        }
+
         if (ImGui::BeginDragDropSource())
         {
             // Não envie AssetInfo diretamente: ele cont?m std::string e o
