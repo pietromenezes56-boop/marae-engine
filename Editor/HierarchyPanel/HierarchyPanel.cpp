@@ -1969,33 +1969,57 @@ static void DrawCreateEntityPopup(Application& app)
 
             if (s_PendingChildParentID != 0)
             {
-                ImGui::TextWrapped(UI("O Script C# aparecerá como filho deste objeto no Hierarchy."));
+                ImGui::TextWrapped(UI("Escolha a linguagem do script que aparecerá como filho deste objeto."));
                 Entity* scriptParent = app.GetScene().FindEntityByID(s_PendingChildParentID);
                 const bool alreadyHasScript = scriptParent &&
                     !scriptParent->GetScriptComponent().ScriptPath.empty();
                 if (alreadyHasScript)
                 {
-                    ImGui::TextDisabled(UI("Este objeto já tem um Script C#. Remova ou abra o existente pelo Inspector."));
+                    ImGui::TextDisabled(UI("Este objeto já tem um Script. Remova ou abra o existente pelo Inspector."));
                 }
-                else if (ImGui::Button(UI("Adicionar Script C# ao objeto"), btnSize))
+                else
                 {
-                    Scene& scene = app.GetScene();
-                    Entity* parent = scene.FindEntityByID(s_PendingChildParentID);
-                    if (parent)
+                    if (ImGui::Button(UI("Adicionar Script C# ao objeto"), btnSize))
                     {
-                        const uint64_t parentID = parent->GetID();
-                        const auto& entities = scene.GetEntities();
-                        for (size_t index = 0; index < entities.size(); ++index)
+                        Scene& scene = app.GetScene();
+                        Entity* parent = scene.FindEntityByID(s_PendingChildParentID);
+                        if (parent)
                         {
-                            if (entities[index].GetID() == parentID)
+                            const uint64_t parentID = parent->GetID();
+                            const auto& entities = scene.GetEntities();
+                            for (size_t index = 0; index < entities.size(); ++index)
                             {
-                                app.SetSelectedEntity(static_cast<int>(index));
-                                app.CreateScriptForSelectedEntity();
-                                break;
+                                if (entities[index].GetID() == parentID)
+                                {
+                                    app.SetSelectedEntity(static_cast<int>(index));
+                                    app.CreateScriptForSelectedEntity(false);
+                                    break;
+                                }
                             }
                         }
+                        ImGui::CloseCurrentPopup();
                     }
-                    ImGui::CloseCurrentPopup();
+                    ImGui::SameLine();
+                    if (ImGui::Button(UI("Adicionar Script Liodas ao objeto"), btnSize))
+                    {
+                        Scene& scene = app.GetScene();
+                        Entity* parent = scene.FindEntityByID(s_PendingChildParentID);
+                        if (parent)
+                        {
+                            const uint64_t parentID = parent->GetID();
+                            const auto& entities = scene.GetEntities();
+                            for (size_t index = 0; index < entities.size(); ++index)
+                            {
+                                if (entities[index].GetID() == parentID)
+                                {
+                                    app.SetSelectedEntity(static_cast<int>(index));
+                                    app.CreateScriptForSelectedEntity(true);
+                                    break;
+                                }
+                            }
+                        }
+                        ImGui::CloseCurrentPopup();
+                    }
                 }
             }
             else

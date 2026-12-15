@@ -9,6 +9,7 @@
 #include <regex>
 #include <filesystem>
 #include <unordered_set>
+#include <windows.h>
 
 // ---------------------------------------------------------------------------
 // Helpers internos
@@ -122,25 +123,44 @@ void CodeEditor::RenderWindow(const char* aTitle, bool* pOpen)
 // ---------------------------------------------------------------------------
 void CodeEditor::RenderToolbar()
 {
-    if (m_CompileCallback)
+    // Verifica se é arquivo .liodas (Liodas) — esconde botões específicos de C#
+    const bool isLiodas = !m_FilePath.empty() &&
+        m_FilePath.size() >= 7 &&
+        m_FilePath.substr(m_FilePath.size() - 7) == ".liodas";
+
+    if (!isLiodas)
     {
-        if (ImGui::Button(UI("Compilar scripts C#")))
+        if (m_CompileCallback)
         {
-            m_CompilerOutput = m_CompileCallback();
-            m_CompilerOutputBuffer.assign(m_CompilerOutput.begin(), m_CompilerOutput.end());
-            m_CompilerOutputBuffer.push_back('\0');
-            RunDiagnostics();
+            if (ImGui::Button(UI("Compilar scripts C#")))
+            {
+                m_CompilerOutput = m_CompileCallback();
+                m_CompilerOutputBuffer.assign(m_CompilerOutput.begin(), m_CompilerOutput.end());
+                m_CompilerOutputBuffer.push_back('\0');
+                RunDiagnostics();
+            }
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip(UI("Executa a compilação real do projeto com Roslyn e mostra o resultado abaixo."));
+            ImGui::SameLine();
         }
+
+        if (ImGui::Button(UI("Guia C#")))
+            m_ShowScriptGuide = true;
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip(UI("Executa a compila??o real do projeto com Roslyn e mostra o resultado abaixo."));
+            ImGui::SetTooltip(UI("Referência completa da API de scripts da Marae Engine."));
         ImGui::SameLine();
     }
-
-    if (ImGui::Button(UI("Guia C#")))
-        m_ShowScriptGuide = true;
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip(UI("Referência completa da API de scripts da Marae Engine."));
-    ImGui::SameLine();
+    else
+    {
+        // Para Liodas: mostra botão de documentação
+        if (ImGui::Button(UI("Documentação Liodas")))
+        {
+            ShellExecuteA(NULL, "open", "Docs/Scripting/LIODAS.md", NULL, NULL, SW_SHOWNORMAL);
+        }
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip(UI("Documentação completa da linguagem Liodas."));
+        ImGui::SameLine();
+    }
     // Bot?o Salvar
     const bool canSave = m_Dirty && !m_FilePath.empty();
     if (!canSave)

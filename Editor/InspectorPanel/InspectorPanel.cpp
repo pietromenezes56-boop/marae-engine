@@ -2089,6 +2089,8 @@ void InspectorPanel::DrawScriptInspector(
         {
             ImGui::OpenPopup(L(UI("inspector.script_options")));
         }
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Clique aqui para escolher entre C# e Liodas");
 
         if (ImGui::BeginPopupModal(L(UI("inspector.script_options")), NULL, ImGuiWindowFlags_AlwaysAutoResize))
         {
