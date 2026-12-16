@@ -250,6 +250,10 @@ else()
     find_package(OpenGL REQUIRED)
     find_package(Threads REQUIRED)
 
+    # No Windows o painel de IA usa WinHTTP; no Linux a AIHttp delega para a
+    # libcurl (pacote libcurl4-openssl-dev / libcurl-devel / curl).
+    find_package(CURL REQUIRED)
+
     # O repositorio traz o GLFW apenas como binario do Windows; no Linux ele vem
     # do sistema (libglfw3-dev / glfw-devel / glfw).
     find_package(glfw3 QUIET)
@@ -280,6 +284,7 @@ else()
         ${MARAE_GLFW_TARGET}
         OpenGL::GL
         Threads::Threads
+        CURL::libcurl
         ${CMAKE_DL_LIBS})
 endif()
 

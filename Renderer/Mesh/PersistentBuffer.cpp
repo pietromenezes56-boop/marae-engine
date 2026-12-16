@@ -4,6 +4,7 @@
 #include <iostream>
 #include <cstring>
 #include <cstdio>
+#include "../../Platform/Compat/MsvcCompat.h"
 
 #define _CRT_SECURE_NO_WARNINGS
 

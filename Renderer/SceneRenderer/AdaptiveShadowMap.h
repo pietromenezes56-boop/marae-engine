@@ -3,6 +3,7 @@
 #include <glad/glad.h>
 #include <array>
 #include <cstdint>
+#include <cstddef>
 
 // Sistema de shadow map com resolução adaptativa
 // Ajusta dinamicamente a resolução baseado em:

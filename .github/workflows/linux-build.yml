@@ -1,0 +1,105 @@
+name: Build Marae Engine for Linux
+
+# Gera o binario portatil para Linux x64 e o anexa a um Release do GitHub.
+#
+# Como usar:
+#   git tag marae-linux-x64-2026.12.17
+#   git push origin marae-linux-x64-2026.12.17
+# O workflow compila no runner Ubuntu, cria o Release da tag (se ainda nao
+# existir) e anexa MaraeEngine-Linux-x64-Portable.tar.gz.
+#
+# Tambem pode ser disparado manualmente (Actions > Run workflow), informando a
+# tag de um Release existente para anexar o binario. Sem tag, gera apenas o
+# artifact do Actions.
+
+on:
+  push:
+    tags:
+      - "marae-linux-x64-*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Tag do Release onde anexar o binario (opcional)."
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    # ubuntu-latest traz GLFW 3.4 e CMake atuais. Para alcancar distribuicoes
+    # mais antigas, troque por ubuntu-22.04 (glibc mais antiga).
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential cmake ninja-build \
+            libglfw3-dev libgl1-mesa-dev libglu1-mesa-dev \
+            libcurl4-openssl-dev \
+            libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libwayland-dev libxkbcommon-dev
+
+      - name: Configure (CMake, Release)
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build MaraeEngine
+        run: cmake --build build --target MaraeEngine --parallel "$(nproc)"
+
+      - name: Assemble portable package
+        run: |
+          set -euo pipefail
+          PKG="MaraeEngine-Linux"
+
+          rm -rf "$PKG"
+          mkdir -p "$PKG/bin"
+
+          strip build/bin/MaraeEngine
+          install -m 0755 build/bin/MaraeEngine "$PKG/bin/MaraeEngine"
+
+          # Recursos carregados em runtime a partir do diretorio de trabalho.
+          mkdir -p "$PKG/Engine/Localization"
+          cp -r Engine/Localization/langs "$PKG/Engine/Localization/langs"
+          mkdir -p "$PKG/Assets"
+          cp -r Assets/. "$PKG/Assets/"
+          [ -d Docs ] && cp -r Docs "$PKG/Docs" || true
+
+          cp LICENSE "$PKG/" 2>/dev/null || true
+          cp THIRD_PARTY_NOTICES.md "$PKG/" 2>/dev/null || true
+          cp OPEN_SOURCE_NOTICE.md "$PKG/" 2>/dev/null || true
+          cp website/downloads/LEIA-ME-Linux.txt "$PKG/LEIA-ME.txt"
+
+          cat > "$PKG/MaraeEngine.sh" <<'LAUNCHER'
+          #!/usr/bin/env bash
+          # Inicia a Marae Engine a partir da pasta do pacote. A engine resolve
+          # Assets/, Engine/Localization/langs e ScriptRuntime/ pelo diretorio
+          # de trabalho, por isso entramos na pasta do pacote antes de executar.
+          set -e
+          DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+          cd "$DIR"
+          exec ./bin/MaraeEngine "$@"
+          LAUNCHER
+          chmod +x "$PKG/MaraeEngine.sh"
+
+          tar -czf MaraeEngine-Linux-x64-Portable.tar.gz "$PKG"
+          ls -lh MaraeEngine-Linux-x64-Portable.tar.gz
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MaraeEngine-Linux-x64-Portable
+          path: MaraeEngine-Linux-x64-Portable.tar.gz
+
+      - name: Attach to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/') || github.event.inputs.release_tag != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.release_tag || github.ref_name }}
+          name: Marae Engine Linux x64
+          files: MaraeEngine-Linux-x64-Portable.tar.gz
+          fail_on_unmatched_files: true

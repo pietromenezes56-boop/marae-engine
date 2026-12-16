@@ -5,6 +5,7 @@
 #include "../Engine/Paths/RuntimePaths.h"
 #ifndef _WIN32
 #include "../Platform/Linux/FileDialogs.h"
+#include "../Platform/Compat/MsvcCompat.h"
 #endif
 #include "../Renderer/MeshFactory/MeshFactory.h"
 #include "../Renderer/Texture/TextureLoader.h"

@@ -1,3 +1,4 @@
+#include "../../../Platform/Compat/MsvcCompat.h"
 #include "../../../Engine/Localization/Localization.h"
 #include "AIPanel.h"
 #include "AIHttp.h"

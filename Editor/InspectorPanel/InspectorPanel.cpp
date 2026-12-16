@@ -6,6 +6,7 @@
 #include "../../Scene/Entity/Entity.h"
 #include "../../Scene/Transform/Transform.h"
 #include <cstring>
+#include "../../Platform/Compat/MsvcCompat.h"
 #include <imgui.h>
 #include "../../Scene/Prefab/Prefab.h"
 #include <iostream>

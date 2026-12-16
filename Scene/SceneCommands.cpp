@@ -1,4 +1,5 @@
 #include "SceneCommands.h"
+#include "../Platform/Compat/MsvcCompat.h"
 #include "../Scene/Scene/Scene.h"
 #include "../Scene/Entity/Entity.h"
 #include "Components/ColorComponent.h"

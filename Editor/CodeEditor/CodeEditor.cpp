@@ -10,7 +10,11 @@
 #include <filesystem>
 #include <unordered_set>
 #include <algorithm>
+#include <cstdlib>
+
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 // ---------------------------------------------------------------------------
 // Helpers internos
@@ -209,6 +213,7 @@ void CodeEditor::RenderToolbar()
             }
             else
             {
+#ifdef _WIN32
                 char exeBuf[MAX_PATH]{};
                 if (GetModuleFileNameA(NULL, exeBuf, MAX_PATH) > 0)
                 {
@@ -224,8 +229,24 @@ void CodeEditor::RenderToolbar()
                         dir = dir.parent_path();
                     }
                 }
+#else
+                // No Linux procuramos a documentacao subindo a partir do
+                // diretorio de trabalho (a engine roda da raiz do repo).
+                fs::path dir = fs::current_path(ec);
+                for (int up = 0; up < 5 && !dir.empty(); ++up)
+                {
+                    const fs::path candidate = dir / rel;
+                    if (fs::exists(candidate, ec) && !ec)
+                    {
+                        docPath = candidate;
+                        break;
+                    }
+                    dir = dir.parent_path();
+                }
+#endif
             }
             const std::string target = docPath.empty() ? rel.string() : docPath.make_preferred().string();
+#ifdef _WIN32
             const INT_PTR res = reinterpret_cast<INT_PTR>(
                 ShellExecuteA(NULL, "open", target.c_str(), NULL, NULL, SW_SHOWNORMAL));
             if (res <= 32)
@@ -233,6 +254,11 @@ void CodeEditor::RenderToolbar()
                 ShellExecuteA(NULL, "open", "notepad.exe",
                     ("\"" + target + "\"").c_str(), NULL, SW_SHOWNORMAL);
             }
+#else
+            // No Linux abre com o aplicativo padrao do desktop.
+            const std::string cmd = "xdg-open '" + target + "' >/dev/null 2>&1 &";
+            std::system(cmd.c_str());
+#endif
         }
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip(UI("Documentação completa da linguagem Liodas."));

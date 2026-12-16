@@ -1,4 +1,5 @@
 #include "TextureCompression.h"
+#include "../../Platform/Compat/MsvcCompat.h"
 #include <iostream>
 
 bool TextureCompression::s_BC7Supported = false;

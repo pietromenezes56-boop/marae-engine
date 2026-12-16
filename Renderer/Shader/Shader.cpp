@@ -9,6 +9,7 @@
 #include <string>
 #include <algorithm>
 #include <cstring>
+#include "../../Platform/Compat/MsvcCompat.h"
 
 static std::atomic<int> s_ShaderCount{ 0 };
 

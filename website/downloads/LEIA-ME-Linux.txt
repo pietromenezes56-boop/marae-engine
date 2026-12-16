@@ -1,0 +1,47 @@
+Marae Engine 0.1.0 Alpha — Linux x64
+
+INSTALAÇÃO
+1. Extraia o arquivo .tar.gz:
+     tar -xzf MaraeEngine-Linux-x64-Portable.tar.gz
+2. Entre na pasta extraída:
+     cd MaraeEngine-Linux
+3. Execute o inicializador:
+     ./MaraeEngine.sh
+
+O aplicativo inicia no Hub sem projetos de demonstração. Selecione Novo Projeto
+para criar seu primeiro projeto vazio. O Hub poderá criar arquivos de configuração
+e projetos locais depois da primeira execução.
+
+Se o arquivo MaraeEngine.sh não abrir, torne-o executável e rode o binário direto:
+  chmod +x MaraeEngine.sh bin/MaraeEngine
+  ./bin/MaraeEngine
+
+REQUISITOS
+- Distribuição Linux de 64 bits com glibc recente (Ubuntu 22.04+ ou equivalente).
+- Placa/driver de vídeo compatível com OpenGL 3.3 (Mesa, NVIDIA, AMD).
+- Zenity ou kdialog para as caixas de diálogo de arquivos (opcional, mas recomendado).
+- .NET 8 Runtime para carregar e executar scripts C# (opcional).
+
+Em Ubuntu/Debian:
+  sudo apt install zenity
+  sudo apt install dotnet-runtime-8.0
+
+Bibliotecas usadas em tempo de execução: libglfw.so.3, libGL.so.1, libcurl.so.4
+(normalmente já instaladas; em Ubuntu/Debian: libglfw3, libgl1, libcurl4).
+
+AVISO SOBRE DRIVERS
+Em placas NVIDIA, use os drivers proprietários atuais. Em ambientes remotos ou
+containers sem GPU, a janela pode não abrir por falta de contexto OpenGL 3.3.
+
+CÓDIGO-FONTE
+O código-fonte completo da Marae Engine está no repositório
+https://github.com/pietromenezes56-boop/marae-engine e pode ser compilado com
+CMake (presets linux-ninja e linux-makefiles). O código proprietário é fornecido
+para consulta nesta distribuição; isso não concede licença para reutilização,
+modificação ou redistribuição da Marae Engine. As dependências de terceiros
+continuam sujeitas às licenças próprias (veja THIRD_PARTY_NOTICES.md).
+
+Esta versão Alpha é fornecida como build portátil. Salve projetos fora da pasta
+do aplicativo e faça cópias de segurança dos seus arquivos.
+
+Build gerado automaticamente pelo GitHub Actions (workflow linux-build.yml).

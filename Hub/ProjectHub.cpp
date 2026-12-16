@@ -2,6 +2,7 @@
 #include "../Engine/Legal/LegalNotice.h"
 #include "ProjectHub.h"
 #include "../Engine/Paths/RuntimePaths.h"
+#include "../Platform/Compat/MsvcCompat.h"
 
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
