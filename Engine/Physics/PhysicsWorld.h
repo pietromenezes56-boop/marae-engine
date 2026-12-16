@@ -1,12 +1,12 @@
 #pragma once
 
-// PhysicsWorld - simula??o de f?sica 2D/3D da engine.
+// PhysicsWorld - simulação de física 2D/3D da engine.
 //
 // Dono do estado do solver (acumulador de timestep fixo e pares de contato
-// para eventos Enter/Stay/Exit) e das etapas de integra??o, broadphase,
-// resolu??o de contatos e impulsos. O Application apenas alimenta a cena e
+// para eventos Enter/Stay/Exit) e das etapas de integração, broadphase,
+// resolução de contatos e impulsos. O Application apenas alimenta a cena e
 // o modo do mundo; eventos de colisão e o callback de FixedUpdate são
-// injetados para que este m?dulo não dependa do runtime de scripting.
+// injetados para que este módulo não dependa do runtime de scripting.
 
 #include <cstdint>
 #include <functional>
@@ -48,7 +48,7 @@ public:
     // microsteps adaptativos para corpos em ContinuousCollision.
     void Update(Scene& scene, bool world2D, float deltaTime);
 
-    // Um passo fixo de simula??o. Em world2D delega para Step2D.
+    // Um passo fixo de simulação. Em world2D delega para Step2D.
     void Step(Scene& scene, bool world2D, float fixedDeltaTime);
     void Step2D(Scene& scene, float fixedDeltaTime);
 

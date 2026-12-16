@@ -51,7 +51,7 @@ bool PersistentBuffer::IsSupported()
         }
     }
 
-    // Tamb?m verifica extensão ARB_buffer_storage
+    // Também verifica extensão ARB_buffer_storage
     if (!s_Supported)
     {
         const char* extensions = reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
@@ -70,7 +70,7 @@ bool PersistentBuffer::IsSupported()
         if (glBufferStorageFunc == nullptr)
         {
             s_Supported = false;
-            std::cout << "[PersistentBuffer] glBufferStorage não dispon?vel via glfwGetProcAddress, usando fallback\n";
+            std::cout << "[PersistentBuffer] glBufferStorage não disponível via glfwGetProcAddress, usando fallback\n";
         }
     }
 
@@ -80,7 +80,7 @@ bool PersistentBuffer::IsSupported()
     }
     else
     {
-        std::cout << "[PersistentBuffer] Hardware N?O suporta persistent mapping, usando fallback\n";
+        std::cout << "[PersistentBuffer] Hardware NÃO suporta persistent mapping, usando fallback\n";
     }
 
     return s_Supported;

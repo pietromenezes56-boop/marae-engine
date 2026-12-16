@@ -20,7 +20,7 @@ static void ScrollCallback(
 {
     CameraController::s_ScrollOffset += static_cast<float>(yoffset);
 
-    // ImGui instala seu callback de scroll durante a inicializa??o. Preserve-o
+    // ImGui instala seu callback de scroll durante a inicialização. Preserve-o
     // para que os painéis continuem rolando mesmo com o dolly do viewport ativo.
     if (s_PreviousScrollCallback && s_PreviousScrollCallback != ScrollCallback)
         s_PreviousScrollCallback(window, xoffset, yoffset);
@@ -68,7 +68,7 @@ void CameraController::Update(
     // pois CameraController::Update() é chamado ANTES de ImGui::NewFrame()
     // (que é quem recalcula essas flags para o frame atual).
     // Em vez disso, nos baseamos em:
-    //   - m_IsActive (controle de c?mera já iniciado no frame anterior)
+    //   - m_IsActive (controle de câmera já iniciado no frame anterior)
     //   - canStartControl / viewportFocused / viewportHovered (flags exatas
     //     do frame anterior, calculadas quando o ViewportPanel foi desenhado
     //     no ImGui::Render() anterior)
@@ -88,7 +88,7 @@ void CameraController::Update(
         m_FirstMouse = true;
     }
 
-    // S? inicia o controle de c?mera se o clique do usu?rio come?ou dentro
+    // Só inicia o controle de câmera se o clique do usuário começou dentro
     // da área do viewport (verificado pelo caller via canStartControl).
     if (!m_IsActive && rightMousePressed)
     {
@@ -102,7 +102,7 @@ void CameraController::Update(
         m_FirstMouse = true;
     }
 
-    // Rota??o da c?mera (somente quando c?mera est? ativa = bot?o direito apertado)
+    // Rotação da câmera (somente quando a câmera está ativa = botão direito apertado)
     if (m_IsActive)
     {
         double mouseX = 0.0;
@@ -162,7 +162,7 @@ void CameraController::Update(
         if (rightMousePressed && m_IsActive)
         {
             // Scroll com RMB altera a velocidade persistente do fly, sem mover
-            // a c?mera naquele evento. Um entalhe = multiplicador x1.25.
+            // a câmera naquele evento. Um entalhe = multiplicador x1.25.
             m_FlySpeedMultiplier = std::clamp(
                 m_FlySpeedMultiplier * std::pow(1.25f, scroll),
                 0.01f,
@@ -171,7 +171,7 @@ void CameraController::Update(
         }
         else if (!rightMousePressed && viewportHovered)
         {
-            // Scroll sem RMB faz dolly pela dire??o real da c?mera e nunca
+            // Scroll sem RMB faz dolly pela direção real da câmera e nunca
             // altera a velocidade das teclas.
             constexpr float scrollDistanceFactor = 0.75f;
             constexpr float maxScrollDistancePerEvent = 500.0f;

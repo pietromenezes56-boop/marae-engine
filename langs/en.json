@@ -245,7 +245,7 @@
   "create.shortcuts": "Shortcuts:",
   "create.close": "Close",
   "create.right_click_hint": "Tip: right-click to create.",
-  "inspector.create_script": "Create C# Script",
+  "inspector.create_script": "Create Script",
   "inspector.no_script": "No script attached.",
   "inspector.script_options": "Script Options",
   "inspector.new_script_for": "Create a new C# script for entity:",

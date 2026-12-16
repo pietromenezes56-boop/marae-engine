@@ -45,7 +45,7 @@ O script é um **componente da entidade**, exatamente como um script C#. Você e
 
 Também é possível criar pelo menu de **Adicionar Componente** (hierarquia ou inspector): **"Novo script Liodas"**, ou pelo botão **"Novo script Liodas"** no topo do Asset Browser.
 
-Para **editar** um `.liodas` existente: dê **duplo clique** no arquivo no Asset Browser, use o botão **"Editor Interno"** no Inspector, ou abra pelo VS Code. O editor interno funciona para `.liodas` e `.cs` (os diagnósticos automáticos são específicos de C#).
+Para **editar** um `.liodas` existente: dê **duplo clique** no arquivo no Asset Browser, use o botão **"Editor Interno"** no Inspector, ou abra pelo VS Code. O editor interno funciona para `.liodas` e `.cs`, com realce de sintaxe e diagnósticos automáticos para as duas linguagens.
 
 ## Estrutura do script
 
@@ -114,11 +114,44 @@ Engine.setScale(id, x, y, z)
 Engine.getActive(id)           // -> bool
 Engine.setActive(id, active)   // ativa/desativa a entidade
 Engine.getName(id)             // -> string
+Engine.setName(id, "Novo")     // -> true/false
+Engine.getTag(id)              // -> string
+Engine.setTag(id, "Inimigo")   // -> true/false
 ```
 
-### Hierarquia
+### Movimento e orientação
 
 ```liodas
+// Desloca a entidade no espaço local (a rotação atual é aplicada).
+Engine.translate(id, dx, dy, dz)     // -> true/false
+
+// Rotação acumulada em GRAUS (mesma convenção de setEuler/Inspector).
+Engine.rotate(id, rx, ry, rz)        // -> true/false
+
+// Orienta o eixo +Z local da entidade para o ponto alvo.
+Engine.lookAt(id, x, y, z)           // -> true/false
+
+// Direções locais da entidade no mundo -> [x, y, z]
+Engine.getForward(id)
+Engine.getRight(id)
+Engine.getUp(id)
+```
+
+### Busca e hierarquia
+
+```liodas
+// Busca por nome ou tag (0 se não encontrar).
+var player = Engine.findByName("Player")
+var enemy  = Engine.findByTag("Enemy")
+
+// Todos os ids com uma tag -> [id, id, ...]
+var inimigos = Engine.findAllByTag("Enemy")
+
+// Hierarquia
+Engine.getParent(id)           // -> parentId (0 = sem pai)
+Engine.getChildCount(id)       // -> número de filhos diretos
+Engine.getChild(id, index)     // -> childId (0 se índice inválido)
+Engine.getChildren(id)         // -> [id, id, ...]
 Engine.setParent(childId, parentId)  // -> true/false (rejeita ciclos)
 ```
 
@@ -168,6 +201,7 @@ Grupos suportados (use `grupo.campo` como nome):
 ```liodas
 var id = Engine.spawn("Cube", 0.0, 1.0, 0.0)   // cria primitiva por tipo
 Engine.createEntity()                          // entidade vazia
+var clone = Engine.instantiate(id)             // clona a entidade (e componentes) -> novo id
 Engine.setParent(childId, parentId)
 ```
 
@@ -244,7 +278,8 @@ Engine.findPath(sx, sy, sz, dx, dy, dz)   // -> string de rota (placeholder line
 ### Destruição
 
 ```liodas
-Engine.destroy(id)   // remove a entidade da cena
+Engine.destroy(id)            // remove a entidade da cena
+Engine.destroyHierarchy(id)   // remove a entidade e toda a sua descendência
 ```
 
 ## Sintaxe Liodas em 5 minutos
@@ -263,6 +298,15 @@ var greet  = fn(n) { Engine.log("Olá %(n)!") }   // %(expr) interpola na string
 // Operadores comuns
 var ok = (speed > 3) && (name != "Bot") || false
 var n  = (9 / 2).floor        // métodos numéricos: .floor .ceil .sqrt .sin .cos .abs .round
+
+// Atribuição composta — atalho para 'x = x <op> y'
+speed += 1            // speed = speed + 1
+speed -= 1            // speed = speed - 1
+speed *= 2            // speed = speed * 2
+speed /= 2            // speed = speed / 2
+speed %= 3            // speed = speed % 3 (resto)
+// Funciona também em fields e propriedades: '_hp += 10', 'enemy.hp -= 5'
+// (Não suportado em subscripts: use 'list[0] = list[0] + 1'.)
 
 // Listas — 0-indexadas
 var pos = [1.0, 2.0, 3.0]
@@ -337,21 +381,30 @@ var onCollisionEnter = fn(otherId) {
 
 ## Exemplo — inimigo que persegue o jogador
 
-Não existe "FindByName" no módulo nativo; você obtém ids por `Engine.spawn()` (retorno), por `onCollisionEnter(otherId)` ou guardando ids conhecidos. Exemplo perseguindo uma posição fixa:
+Use `Engine.findByName` para localizar o jogador pela hierarquia (guardando o id uma vez) e `Engine.lookAt` para virar a entidade para ele:
 
 ```liodas
 import "marae" for Engine
 
 var speed = 3.0
-var target = [0.0, 0.0, 5.0]   // posição do alvo
+var player = 0
+
+var onStart = fn() {
+  player = Engine.findByName("Player")   // 0 se não existir
+}
 
 var onUpdate = fn(dt) {
+  if (player == 0) { return }
+
   var me = Engine.getPosition(Engine.entityId)
-  var dx = target[0] - me[0]
-  var dz = target[2] - me[2]
+  var p  = Engine.getPosition(player)
+  var dx = p[0] - me[0]
+  var dz = p[2] - me[2]
   var dist = (dx * dx + dz * dz).sqrt
+
   if (dist > 0.01) {
     Engine.setVelocity(Engine.entityId, dx / dist * speed, 0.0, dz / dist * speed)
+    Engine.lookAt(Engine.entityId, p[0], me[1], p[2])
   }
 }
 ```

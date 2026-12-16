@@ -272,7 +272,7 @@ void Renderer::Init()
 
     if (!glEnable)
     {
-        std::cout << "Erro: Fun??es OpenGL não dispon?veis!" << std::endl;
+        std::cout << "Erro: Funções OpenGL não disponíveis!" << std::endl;
         return;
     }
 
@@ -427,7 +427,7 @@ void Renderer::Render(
     m_LastWidth = viewportWidth;
     m_LastHeight = viewportHeight;
 
-    // Ultra Performance deve evitar o framebuffer HDR e o passe de composi??o
+    // Ultra Performance deve evitar o framebuffer HDR e o passe de composição
     // por completo. Redimensioná-lo mesmo sem usá-lo alocava memória e trabalho
     // de GPU desnecessários em cada mudança de tamanho do viewport.
     const bool useSceneEffectsComposite =
@@ -458,7 +458,7 @@ void Renderer::Render(
         }
     }
 
-    // O perfil ? um limite de custo em tempo de execução: op??es pesadas que
+    // O perfil é um limite de custo em tempo de execução: opções pesadas que
     // estejam salvas na cena continuam intactas no Inspector/arquivo, mas não
     // podem reativar efeitos caros enquanto Ultra Performance estiver ativo.
     if (m_Quality == GraphicsQuality::UltraPerformance)
@@ -564,12 +564,12 @@ void Renderer::Render(
     auto& lightingSettings = scene.GetLightingManager().Settings;
     lightingSettings.Clamp();
 
-    // Nunca deixe a cena presa em um FBO HDR sem composi??o: se um shader de
+    // Nunca deixe a cena presa em um FBO HDR sem composição: se um shader de
     // pós-processamento falhar, renderize diretamente no alvo do viewport.
     glBindFramebuffer(GL_FRAMEBUFFER,
         useSceneEffectsComposite ? m_PostPipeline.GetSceneFBO() : targetFBO);
     glViewport(0, 0, viewportWidth, viewportHeight);
-    // O mundo 2D não usa c?u procedural nem o horizonte atmosf?rico 3D.
+    // O mundo 2D não usa céu procedural nem o horizonte atmosférico 3D.
     // Um fundo neutro mantém sprites e formas legíveis no editor.
     if (editor2DMode)
         glClearColor(0.16f, 0.17f, 0.19f, 1.0f);
@@ -664,7 +664,7 @@ void Renderer::Render(
     // cena do ponto de vista refletido no FBO antes do render principal.
     if (!editor2DMode)
     {
-        // Mapeamento de GraphicsQuality/MirrorQuality ? resolu??o do FBO
+        // Mapeamento de GraphicsQuality/MirrorQuality → resolução do FBO
         auto mirrorQualityFromProject = [](GraphicsQuality quality) -> MirrorQuality
         {
             switch (quality)
@@ -742,7 +742,7 @@ void Renderer::Render(
                 continue;
 
             // Determina a normal correta no espaço de mundo do espelho
-            glm::vec3 localNormal(0.0f, 1.0f, 0.0f); // Default Y (ch?o / plane)
+            glm::vec3 localNormal(0.0f, 1.0f, 0.0f); // Default Y (chão / plane)
             const std::string& prim = entity.GetMeshComponent().PrimitiveType;
             if (prim == "Quad")
             {
@@ -750,7 +750,7 @@ void Renderer::Render(
             }
             else if (prim == "Cube")
             {
-                // Para cubo, escolhe a face mais voltada para a c?mera
+                // Para cubo, escolhe a face mais voltada para a câmera
                 const glm::vec3 cubeNormals[6] = {
                     { 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f, -1.0f },
                     { 1.0f, 0.0f, 0.0f }, { -1.0f, 0.0f, 0.0f },
@@ -829,7 +829,7 @@ void Renderer::Render(
     }
 
     // A UI 2D é desenhada por cima do resultado final (depois do
-    // p?s-processamento) para não sofrer color grading/blur e para aparecer
+    // pés-processamento) para não sofrer color grading/blur e para aparecer
     // igual no editor e no jogo exportado.
     if (renderUI)
     {

@@ -91,7 +91,7 @@ namespace
             throw std::runtime_error("O servidor aceita somente caminhos relativos ao projeto.");
         for (const fs::path& part : relativePath)
             if (part == ".." || part == ".")
-                throw std::runtime_error("O caminho cont?m um segmento não permitido.");
+                throw std::runtime_error("O caminho contém um segmento não permitido.");
 
         std::error_code error;
         const fs::path candidate = fs::weakly_canonical(root / relativePath, error);
@@ -102,7 +102,7 @@ namespace
         {
             const fs::path required = fs::weakly_canonical(root / Utf8Path(requiredDirectory), error);
             if (error || !IsWithin(required, candidate))
-                throw std::runtime_error("O caminho não pertence ? ?rea permitida para esta opera??o.");
+                throw std::runtime_error("O caminho não pertence à área permitida para esta operação.");
         }
         return candidate;
     }
@@ -265,14 +265,14 @@ namespace
             throw std::runtime_error("Não foi possível criar a pasta de destino: " + error.message());
 
         if (!IsSafeRegularFileOrMissing(destination))
-            throw std::runtime_error("O destino ? um link simb?lico, reparse point ou não ? um arquivo regular.");
+            throw std::runtime_error("O destino é um link simbólico, reparse point ou não é um arquivo regular.");
 
         fs::path backup = destination;
         backup += ".mcp.bak";
         if (keepBackup && fs::exists(destination, error) && !error)
         {
             if (!IsSafeRegularFileOrMissing(backup))
-                throw std::runtime_error("O caminho do backup não ? seguro.");
+                throw std::runtime_error("O caminho do backup não é seguro.");
         }
 
         fs::path temporary;
@@ -300,7 +300,7 @@ namespace
             if (error)
             {
                 fs::remove(temporary, error);
-                throw std::runtime_error("Não foi possível criar a c?pia .mcp.bak.");
+                throw std::runtime_error("Não foi possível criar a cópia .mcp.bak.");
             }
         }
 
@@ -503,13 +503,13 @@ namespace
     std::vector<float> RequireVector(const Json& arguments, const char* key, size_t size)
     {
         if (!arguments.contains(key) || !arguments[key].is_array() || arguments[key].size() != size)
-            throw std::runtime_error(std::string("O parâmetro '") + key + "' deve ser um vetor com " + std::to_string(size) + " n?meros.");
+            throw std::runtime_error(std::string("O parâmetro '") + key + "' deve ser um vetor com " + std::to_string(size) + " números.");
         std::vector<float> values;
         values.reserve(size);
         for (const Json& item : arguments[key])
         {
             if (!item.is_number())
-                throw std::runtime_error(std::string("O vetor '") + key + "' cont?m valor que não ? n?mero.");
+                throw std::runtime_error(std::string("O vetor '") + key + "' contém valor que não é número.");
             const float value = item.get<float>();
             if (!std::isfinite(value) || std::abs(value) > 1000000.0f)
                 throw std::runtime_error(std::string("O vetor '") + key + "' contém valor fora do limite.");
@@ -646,12 +646,12 @@ namespace
             const fs::path path = ScenePath(args);
             std::string name = args.value("name", std::string{});
             if (name.empty() || name.size() > 128 || name.find_first_of("\r\n") != std::string::npos || name[0] == '@')
-                throw std::runtime_error("O nome precisa ter entre 1 e 128 caracteres e não pode come?ar com @.");
+                throw std::runtime_error("O nome precisa ter entre 1 e 128 caracteres e não pode começar com @.");
             const std::string primitive = args.value("primitive", std::string("Cube"));
             static const std::set<std::string> primitives{
                 "Cube", "Sphere", "Cylinder", "Cone", "Capsule", "Plane", "Wedge", "Torus", "Triangle", "Quad" };
             if (!primitives.contains(primitive))
-                throw std::runtime_error("Forma geom?trica não reconhecida.");
+                throw std::runtime_error("Forma geométrica não reconhecida.");
             const std::vector<float> position = args.contains("position") ? RequireVector(args, "position", 3) : std::vector<float>{ 0,0,0 };
             const std::vector<float> scale = args.contains("scale") ? RequireVector(args, "scale", 3) : std::vector<float>{ 1,1,1 };
             const std::vector<float> color = args.contains("color") ? RequireVector(args, "color", 3) : std::vector<float>{ 1,1,1 };
@@ -699,7 +699,7 @@ namespace
             {
                 auto value = RequireVector(args, "rotationQuaternion", 4);
                 const float length = std::sqrt(value[0] * value[0] + value[1] * value[1] + value[2] * value[2] + value[3] * value[3]);
-                if (length < 1e-6f) throw std::runtime_error("O quaternion de rota??o não pode ter comprimento zero.");
+                if (length < 1e-6f) throw std::runtime_error("O quaternion de rotação não pode ter comprimento zero.");
                 for (float& component : value) component /= length;
                 lines[found->firstLine + 2] = FormatVector(value);
                 updated["rotationQuaternion"] = value;
@@ -764,7 +764,7 @@ namespace
                 std::string className = args.value("className", path.stem().string());
                 if (className.empty() || !(std::isalpha(static_cast<unsigned char>(className[0])) || className[0] == '_') ||
                     !std::all_of(className.begin() + 1, className.end(), [](unsigned char ch) { return std::isalnum(ch) || ch == '_'; }))
-                    throw std::runtime_error("className não ? um identificador C# v?lido.");
+                    throw std::runtime_error("className não é um identificador C# válido.");
                 content = "using MaraeEngine;\n\npublic class " + className + " : ScriptBehaviour\n{\n";
                 content += "    public override void OnStart()\n    {\n    }\n\n";
                 content += "    public override void OnUpdate(float dt)\n    {\n    }\n}\n";
@@ -852,10 +852,10 @@ namespace
         tools.push_back(ToolDefinition("scene_create_entity", "Cria primitivo geométrico em uma cena e salva cópia .mcp.bak.",
             Json{ { "scenePath", string },{ "name", string },{ "primitive", Json{ { "type", "string" },{ "enum",{ "Cube","Sphere","Cylinder","Cone","Capsule","Plane","Wedge","Torus","Triangle","Quad" } } } },
                  { "position", vec3 },{ "scale", vec3 },{ "color", vec3 } }, Json::array({ "scenePath", "name" })));
-        tools.push_back(ToolDefinition("scene_set_transform", "Altera posi??o, quaternion e/ou escala da entidade identificada por nome e ocorr?ncia (base 0). Salva c?pia .mcp.bak.",
+        tools.push_back(ToolDefinition("scene_set_transform", "Altera posição, quaternion e/ou escala da entidade identificada por nome e ocorrência (base 0). Salva cópia .mcp.bak.",
             Json{ { "scenePath", string },{ "name", string },{ "occurrence", Json{ { "type", "integer" },{ "minimum", 0 } } },
                  { "position", vec3 },{ "rotationQuaternion", vec4 },{ "scale", vec3 } }, Json::array({ "scenePath", "name" })));
-        tools.push_back(ToolDefinition("scene_delete_entity", "Remove entidade de uma cena; bloqueia remo??o de pai que ainda tenha filhos. Salva c?pia .mcp.bak.",
+        tools.push_back(ToolDefinition("scene_delete_entity", "Remove entidade de uma cena; bloqueia remoção de pai que ainda tenha filhos. Salva cópia .mcp.bak.",
             Json{ { "scenePath", string },{ "name", string },{ "occurrence", Json{ { "type", "integer" },{ "minimum", 0 } } } }, Json::array({ "scenePath", "name" })));
         tools.push_back(ToolDefinition("read_script", "Lê um script C# do projeto, limitado a Assets/Scripts ou Scripts legado.",
             Json{ { "path", string } }, Json::array({ "path" })));
@@ -886,7 +886,7 @@ namespace
     Json PromptDefinitions()
     {
         return Json::array({
-            Json{ { "name", "create_marae_script" },{ "description", "Orienta a cria??o de um script C# compat?vel com a API da Marae." },
+            Json{ { "name", "create_marae_script" },{ "description", "Orienta a criação de um script C# compatível com a API da Marae." },
                  { "arguments", Json::array({ Json{ { "name", "goal" },{ "description", "O comportamento desejado para o script." },{ "required", true } } }) } },
             Json{ { "name", "review_marae_scene" },{ "description", "Orienta uma revisão de cena usando os recursos e ferramentas do servidor Marae." },
                  { "arguments", Json::array({ Json{ { "name", "scenePath" },{ "description", "Caminho relativo da cena em Assets/Scenes." },{ "required", true } } }) } }
@@ -905,8 +905,8 @@ namespace
                 "\nConsulte a ferramenta read_script quando precisar examinar scripts existentes. "
                 "Use a API pública MaraeEngine e ScriptBehaviour, preserve nomes e arquivos existentes, "
                 "e grave o resultado somente em Assets/Scripts com create_script ou update_script. "
-                "Não invente m?todos de API; explique depend?ncias de componentes que o usu?rio precisa adicionar.";
-            return Json{ { "description", "Orienta??o para criar um script Marae." },
+                "Não invente métodos de API; explique dependências de componentes que o usuário precisa adicionar.";
+            return Json{ { "description", "Orientação para criar um script Marae." },
                 { "messages", Json::array({ Json{ { "role", "user" },{ "content", Json{ { "type", "text" },{ "text", text } } } } }) } };
         }
         if (name == "review_marae_scene")
@@ -964,13 +964,13 @@ namespace
     Json HandleRequest(McpContext& context, const Json& request)
     {
         if (!request.is_object())
-            return RpcError(nullptr, -32600, "Requisi??o JSON-RPC inv?lida.");
+            return RpcError(nullptr, -32600, "Requisição JSON-RPC inválida.");
         const Json id = request.value("id", Json());
         const std::string method = request.value("method", std::string{});
         const Json params = request.value("params", Json::object());
         const bool hasId = request.contains("id");
         if (request.value("jsonrpc", std::string{}) != "2.0" || method.empty() || !params.is_object())
-            return hasId ? RpcError(id, -32600, "Requisi??o JSON-RPC inv?lida.") : Json();
+            return hasId ? RpcError(id, -32600, "Requisição JSON-RPC inválida.") : Json();
 
         const Json requestMeta = params.value("_meta", Json::object());
         const bool isDiscover = method == "server/discover";
@@ -1028,7 +1028,7 @@ namespace
             if (method == "initialize")
             {
                 if (context.initialized)
-                    return RpcError(id, -32600, "initialize já foi conclu?do nesta conex?o.");
+                    return RpcError(id, -32600, "initialize já foi concluído nesta conexão.");
                 const std::string requested = params.value("protocolVersion", std::string(LatestHandshakeVersion));
                 static const std::set<std::string> supported{
                     "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05" };
@@ -1081,7 +1081,7 @@ namespace
             }
             else if (method == "prompts/list") result = Json{ { "prompts", PromptDefinitions() } };
             else if (method == "prompts/get") result = GetPrompt(context, params);
-            else return RpcError(id, -32601, "M?todo MCP não implementado: " + method);
+            else return RpcError(id, -32601, "Método MCP não implementado: " + method);
 
             if (!hasId) return Json();
             if (isModern && (method == "tools/list" || method == "resources/list" || method == "resources/templates/list" || method == "prompts/list" || method == "resources/read"))
@@ -1109,7 +1109,7 @@ int ProjectMcpServer::Run(const std::filesystem::path& projectRoot,
         const fs::path root = fs::canonical(projectRoot, error);
         if (error || !fs::is_directory(root) || !fs::is_directory(root / "Assets"))
         {
-            diagnostics << "[MCP] A raiz informada não ? um projeto Marae v?lido com pasta Assets.\n";
+            diagnostics << "[MCP] A raiz informada não é um projeto Marae válido com pasta Assets.\n";
             return 2;
         }
         McpContext context;
@@ -1138,7 +1138,7 @@ int ProjectMcpServer::Run(const std::filesystem::path& projectRoot,
     }
     catch (const std::exception& error)
     {
-        diagnostics << "[MCP] Inicializa??o do servidor falhou: " << error.what() << '\n';
+        diagnostics << "[MCP] Inicialização do servidor falhou: " << error.what() << '\n';
         return 2;
     }
 }

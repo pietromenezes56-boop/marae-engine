@@ -74,8 +74,8 @@ private:
         const glm::mat4& parentMatrix
     );
     std::vector<Entity> m_Entities;
-    // IDs são consultados repetidamente por hierarquia, scripts e f?sica.
-    // Guardamos o ?ndice (não ponteiros, pois o vetor pode realocar) e
+    // IDs são consultados repetidamente por hierarquia, scripts e física.
+    // Guardamos o índice (não ponteiros, pois o vetor pode realocar) e
     // validamos a entrada para tolerar alterações legadas via GetEntities().
     mutable std::unordered_map<uint64_t, size_t> m_EntityIndex;
     std::vector<uint8_t> m_TransformVisitedScratch;

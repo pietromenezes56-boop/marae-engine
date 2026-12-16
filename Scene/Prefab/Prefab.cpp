@@ -33,7 +33,7 @@ namespace
         file << entity.GetName() << "\n";
 
         // Se for nó filho em uma hierarquia, gravamos o transform local para preservar o layout do prefab;
-        // caso contr?rio (raiz), grava o transform padr?o.
+        // caso contrário (raiz), grava o transform padrão.
         if (isChild)
         {
             file << t.LocalPosition.X << " " << t.LocalPosition.Y << " " << t.LocalPosition.Z << "\n";
@@ -840,8 +840,8 @@ bool Prefab::Save(const Entity& entity, const std::string& path, const Scene* sc
     }
     else
     {
-        // Se temos cena e não tem filhos, tamb?m salvamos no formato hier?rquico v3
-        // para padroniza??o completa de n?s e transforms locais
+        // Se temos cena e não tem filhos, também salvamos no formato hierárquico v3
+        // para padronização completa de nós e transforms locais
         file << k_HierarchyHeader << "\n";
         file << "@node_begin\n";
         WriteEntityData(file, entity, false);
@@ -930,7 +930,7 @@ bool Prefab::RevertInstance(Entity& entity, Scene* scene)
     if (scene != nullptr && HasHierarchy(prefabPath))
     {
         const uint64_t parentID = entity.GetParentID();
-        // Remove todos os filhos anteriores vinculados a essa inst?ncia do prefab
+        // Remove todos os filhos anteriores vinculados a essa instância do prefab
         std::vector<uint64_t> descendants;
         CollectPrefabDescendants(*scene, rootID, prefabPath, descendants);
         for (uint64_t did : descendants)
@@ -987,7 +987,7 @@ void Prefab::ApplyToAllInstances(Scene& scene,
 
     if (!HasHierarchy(prefabPath))
     {
-        // Se for simples, aplica diretamente nas inst?ncias existentes
+        // Se for simples, aplica diretamente nas instâncias existentes
         int updated = 0;
         for (Entity& entity : scene.GetEntities())
         {
@@ -1010,13 +1010,13 @@ void Prefab::ApplyToAllInstances(Scene& scene,
         return;
     }
 
-    // Hier?rquico: identifica todas as ra?zes das inst?ncias deste prefab
+    // Hierárquico: identifica todas as raízes das instâncias deste prefab
     std::vector<uint64_t> rootIDs;
     for (const Entity& entity : scene.GetEntities())
     {
         if (entity.PrefabPath == prefabPath)
         {
-            // ? raiz da inst?ncia se não tem pai OU se o pai não pertence a esse mesmo prefab
+            // é raiz da instância se não tem pai OU se o pai não pertence a esse mesmo prefab
             Entity* parent = scene.FindParent(entity);
             if (!parent || parent->PrefabPath != prefabPath)
             {
@@ -1037,7 +1037,7 @@ void Prefab::ApplyToAllInstances(Scene& scene,
             : CaptureTransformOverride(*root, keepTransform);
         const uint64_t parentID = root->GetParentID();
 
-        // Remove filhos antigos vinculados a esta inst?ncia
+        // Remove filhos antigos vinculados a esta instância
         std::vector<uint64_t> descendants;
         CollectPrefabDescendants(scene, rid, prefabPath, descendants);
         for (uint64_t did : descendants)

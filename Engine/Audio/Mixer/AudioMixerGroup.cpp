@@ -41,7 +41,7 @@ void AudioMixerGroup::UpdateFade(float deltaTime)
     m_Fade.Elapsed += deltaTime;
     float t = std::clamp(m_Fade.Elapsed / m_Fade.Duration, 0.f, 1.f);
 
-    // Interpola??o suave com ease-in-out
+    // Interpolação suave com ease-in-out
     float smooth = t * t * (3.f - 2.f * t);
     m_Volume = m_Fade.StartVolume + (m_Fade.TargetVolume - m_Fade.StartVolume) * smooth;
 

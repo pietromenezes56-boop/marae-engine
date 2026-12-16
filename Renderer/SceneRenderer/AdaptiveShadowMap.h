@@ -4,9 +4,9 @@
 #include <array>
 #include <cstdint>
 
-// Sistema de shadow map com resolu??o adaptativa
-// Ajusta dinamicamente a resolu??o baseado em:
-// - Dist?ncia da c?mera
+// Sistema de shadow map com resolução adaptativa
+// Ajusta dinamicamente a resolução baseado em:
+// - Distância da câmera
 // - FPS atual
 // - Quantidade de luzes ativas
 // Reduz uso de VRAM em até 60% sem perda perceptível de qualidade
@@ -17,16 +17,16 @@ public:
     {
         float nearPlane;
         float farPlane;
-        uint32_t resolution; // Resolu??o atual
+        uint32_t resolution; // Resolução atual
         uint32_t minResolution;
         uint32_t maxResolution;
-        float priority; // Prioridade de resolu??o (0.0 - 1.0)
+        float priority; // Prioridade de resolução (0.0 - 1.0)
     };
 
     AdaptiveShadowMap();
     ~AdaptiveShadowMap();
 
-    // Inicializa com configura??o inicial
+    // Inicializa com configuração inicial
     void Initialize(uint32_t maxCascades = 4);
 
     // Atualiza resoluções baseado em condições atuais
@@ -37,16 +37,16 @@ public:
         uint32_t activeLightCount
     );
 
-    // Define target FPS (ajusta resolu??o para manter FPS >= target)
+    // Define target FPS (ajusta resolução para manter FPS >= target)
     void SetTargetFPS(float fps) { m_TargetFPS = fps; }
 
-    // Obt?m configura??o de cada cascade
+    // Obtém configuração de cada cascade
     const CascadeConfig& GetCascadeConfig(uint32_t index) const;
 
     // Obtém tamanho total estimado de VRAM em bytes
     size_t EstimateVRAMUsage() const;
 
-    // Habilita/desabilita adapta??o autom?tica
+    // Habilita/desabilita adaptação automática
     void SetAutoAdapt(bool enabled) { m_AutoAdapt = enabled; }
     bool IsAutoAdaptEnabled() const { return m_AutoAdapt; }
 
@@ -69,7 +69,7 @@ private:
     float m_ManualQuality = 1.0f;
     bool m_AutoAdapt = true;
 
-    // Hist?rico de FPS para suaviza??o
+    // Histórico de FPS para suavização
     static constexpr int FPS_HISTORY_SIZE = 30;
     std::array<float, FPS_HISTORY_SIZE> m_FPSHistory;
     int m_FPSHistoryIndex = 0;

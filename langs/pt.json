@@ -241,7 +241,7 @@
   "create.shortcuts": "Atalhos:",
   "create.close": "Fechar",
   "create.right_click_hint": "Dica: clique com o botão direito para criar.",
-  "inspector.create_script": "Criar Script C#",
+  "inspector.create_script": "Criar Script",
   "inspector.no_script": "Nenhum script associado.",
   "inspector.script_options": "Opcoes do Script",
   "inspector.new_script_for": "Criar novo script C# para a entidade:",

@@ -426,7 +426,7 @@ void AnimationSystem::Update(Scene& scene, float deltaTime)
 
             // multiply weight by runtime blend
             // Clipes glTF controlam ossos da malha; não devem sobrescrever a
-            // posi??o/escala da entidade com curvas de transform vazias.
+            // posição/escala da entidade com curvas de transform vazias.
             if (ac.Clip->NodeTracks.empty())
             {
                 const float prevWeight = ac.Weight;

@@ -407,7 +407,7 @@ void SurvivalGame::Update(const DemoGameContext& ctx, float deltaTime)
     m_ToolSwing = std::max(0.0f, m_ToolSwing - deltaTime * 5.0f);
     if (m_ToolboxOpen)
     {
-        // A caixa aberta congela as a??es de coleta, mas mantém a anima??o
+        // A caixa aberta congela as ações de coleta, mas mantém a animação
         // voltando suavemente ao repouso.
     }
     else

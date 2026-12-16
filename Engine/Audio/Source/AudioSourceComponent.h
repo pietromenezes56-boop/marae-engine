@@ -10,7 +10,7 @@
 //   • Delay antes de tocar
 //   • Prioridade (0=mais alta, 255=mais baixa)
 //   • 2D puro / 3D espacial / blend
-//   . Dist?ncia min/max, atenua??o, cone
+//   • Distância min/max, atenuação, cone
 //   • Doppler
 //   • Random pitch / random volume / random clip
 //   • Playlist (lista de clips para tocar em sequência ou shuffle)
@@ -29,7 +29,7 @@
 // AudioVoiceID e kInvalidVoiceID usam AUDIO_INVALID_VOICE de AudioTypes.h
 static constexpr AudioVoiceID kInvalidVoiceID = AUDIO_INVALID_VOICE;
 
-// Modo de reprodu??o da playlist
+// Modo de reprodução da playlist
 enum class AudioPlaylistMode : uint8_t
 {
     Single     = 0,   // toca apenas ClipID
@@ -80,10 +80,10 @@ struct AudioSourceComponent
 
     // ---- Volume e pitch --------------------------------------------------
     float Volume        = 1.0f;       // 0..1
-    float Pitch         = 1.0f;       // raz?o de frequ?ncia
+    float Pitch         = 1.0f;       // razão de frequência
     float Pan           = 0.0f;       // -1=esquerda, 0=centro, +1=direita (2D)
 
-    // Randomiza??o
+    // Randomização
     float RandomVolume  = 0.0f;       // ±randVol aplicado ao Volume
     float RandomPitch   = 0.0f;       // ±randPitch aplicado ao Pitch
 
@@ -94,14 +94,14 @@ struct AudioSourceComponent
     float FadeInDuration  = 0.0f;     // 0 = sem fade in
     float FadeOutDuration = 0.0f;     // 0 = sem fade out (ao chamar Stop)
 
-    // ---- Espacializa??o 3D -----------------------------------------------
+    // ---- Espacialização 3D -----------------------------------------------
     float SpatialBlend    = 1.0f;     // 0=2D puro, 1=3D puro
     float MinDistance     = 1.0f;
     float MaxDistance     = 25.0f;
     AudioAttenuationModel AttenuationModel = AudioAttenuationModel::Inverse;
     float Rolloff         = 1.0f;     // usado com Inverse e Exponential
 
-    // Cone de dire??o (valores em graus; 0=omni-direcional)
+    // Cone de direção (valores em graus; 0=omni-direcional)
     float ConeInnerAngle  = 360.0f;   // graus — área de volume pleno
     float ConeOuterAngle  = 360.0f;   // graus — limite do cone
     float ConeOuterVolume = 0.0f;     // volume fora do cone externo
@@ -119,11 +119,11 @@ struct AudioSourceComponent
     float             DelayTimer    = 0.f;    // contador do delay
     bool              DelayPending  = false;
     int               PlaylistIndex = 0;
-    float             PlaybackPos   = 0.f;    // posi??o em segundos (estimada)
+    float             PlaybackPos   = 0.f;    // posição em segundos (estimada)
 
     // ---- Acústica geométrica -------------------------------------------
-    // Cada op??o pode ser desligada para fontes simples ou para economizar
-    // custo em jogos que não precisam de propaga??o espacial avan?ada.
+    // Cada opção pode ser desligada para fontes simples ou para economizar
+    // custo em jogos que não precisam de propagação espacial avançada.
     bool AcousticPropagationEnabled = true;
     bool AcousticRayTracingEnabled = true;
     bool GeometricAcousticsEnabled = true;

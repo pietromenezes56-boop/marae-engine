@@ -5,7 +5,7 @@
 //
 // Gerenciador de memória Vulkan para otimizar uso de RAM.
 // Ativado automaticamente quando a cena tem muitos objetos.
-// Gerencia aloca??o de mem?ria, streaming de texturas e buffers.
+// Gerencia alocação de memória, streaming de texturas e buffers.
 // ---------------------------------------------------------------------------
 
 #include <vulkan/vulkan.h>

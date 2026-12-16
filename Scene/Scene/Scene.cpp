@@ -261,8 +261,8 @@ void Scene::Clear()
 {
     m_Entities.clear();
     m_EntityIndex.clear();
-    // Configura??o de ilumina??o pertence ? cena. Uma cena nova/antiga sem
-    // metadados come?a no caminho compat?vel, sem ilumina??o avan?ada.
+    // Configuração de iluminação pertence à cena. Uma cena nova/antiga sem
+    // metadados começa no caminho compatível, sem iluminação avançada.
     m_LightingManager = LightingManager{};
 }
 
@@ -329,7 +329,7 @@ if (preserveWorldTransform)
 	    ancestor = ancestorID == 0 ? nullptr : FindEntityByID(ancestorID);
 	}
 
-	// Repara v?nculos duplicados/obsoletos e mantém uma ?nica rela??o pai-filho.
+	// Repara vínculos duplicados/obsoletos e mantém uma única relação pai-filho.
 	for (Entity& entity : m_Entities)
 	{
 	    auto& childIDs = entity.GetChildrenIDs();
@@ -512,8 +512,8 @@ void Scene::UpdateTransforms()
         }
     }
 
-    // Cenas antigas/importadas podem conter entidades ?rf?s ou ciclos. Elas
-    // ainda recebem uma transforma??o local e jamais travam a atualiza??o.
+    // Cenas antigas/importadas podem conter entidades órfãs ou ciclos. Elas
+    // ainda recebem uma transformação local e jamais travam a atualização.
     for (size_t i = 0; i < count; ++i)
     {
         if (m_TransformVisitedScratch[i] == 0)
@@ -535,7 +535,7 @@ void Scene::UpdateEntityTransform(
     transform.UpdateLocalMatrix();
     transform.UpdateWorldMatrix(parentMatrix);
 
-    // Pasta serve somente para organiza??o; seus filhos herdam o transform
+    // Pasta serve somente para organização; seus filhos herdam o transform
     // do ancestral acima dela. Modelo, por outro lado, é um grupo espacial.
     const glm::mat4& childrenParentMatrix = entity.IsFolder
         ? parentMatrix

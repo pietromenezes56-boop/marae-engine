@@ -248,7 +248,7 @@ bool WebSceneExport::ExportSceneToJson(const std::string& scenePath,
     std::vector<WebEntity> entities;
     WebLighting lighting;
 
-    // Estado do parser: ?ndice da entidade em construção + quantas das 5
+    // Estado do parser: índice da entidade em construção + quantas das 5
     // linhas de dados (pos/rot/escala/cor/meshPath) ainda faltam.
     int currentIndex = -1;
     int dataLinesExpected = 0;
@@ -416,7 +416,7 @@ bool WebSceneExport::ExportSceneToJson(const std::string& scenePath,
 
     jsonOut = out.str();
     
-    // Validar que o JSON não est? vazio
+    // Validar que o JSON não está vazio
     if (jsonOut.empty() || jsonOut.size() < 50)
     {
         errorMessage = "JSON gerado está vazio ou inválido (tamanho: " + 

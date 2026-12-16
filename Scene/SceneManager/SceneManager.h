@@ -53,7 +53,7 @@ public:
     // Carrega imediatamente de forma síncrona
     bool LoadScene(Application& app, const std::string& path);
 
-    // Carrega de forma ass?ncrona em thread separada com transição visual
+    // Carrega de forma assíncrona em thread separada com transição visual
     void LoadSceneAsync(Application& app,
                         const std::string& path,
                         SceneTransitionType transition = SceneTransitionType::FadeBlack,
@@ -63,19 +63,19 @@ public:
     // Carrega cena aditiva (adiciona entidades sem apagar o mundo existente)
     bool LoadSceneAdditive(Application& app, const std::string& path);
 
-    // Limpa a cena e inicializa uma nova cena padr?o
+    // Limpa a cena e inicializa uma nova cena padrão
     void NewScene(Application& app);
 
     // Salva a cena atual no caminho ativo ou especificado
     bool SaveActiveScene(Application& app, const std::string& customPath = "");
 
-    // Transi??o manual direta (fade)
+    // Transição manual direta (fade)
     void TriggerTransition(SceneTransitionType type, float duration = 0.5f);
 
-    // Atualiza??o chamada a cada frame no loop principal do Application
+    // Atualização chamada a cada frame no loop principal do Application
     void Update(Application& app, float deltaTime);
 
-    // Renderiza o overlay visual de transição e barra de carregamento ass?ncrono
+    // Renderiza o overlay visual de transição e barra de carregamento assíncrono
     void RenderTransitionOverlay(float screenWidth, float screenHeight);
 
     // ---- Gerenciamento de Níveis do Projeto ----
@@ -110,7 +110,7 @@ private:
     std::unordered_map<std::string, std::vector<uint64_t>> m_AdditiveEntityIDs;
     std::vector<SceneLevelInfo> m_ProjectLevels;
 
-    // Estado da Transi??o
+    // Estado da Transição
     SceneTransitionType  m_TransitionType = SceneTransitionType::None;
     SceneTransitionState m_TransitionState = SceneTransitionState::Idle;
     float m_TransitionDuration = 0.5f;

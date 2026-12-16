@@ -521,13 +521,13 @@ void AssetBrowserPanel::Draw(Application& app)
     const auto& unusedAssets = AssetDatabase::GetUnusedAssets();
     if (!unusedAssets.empty() && ImGui::TreeNode(UI("Assets não usados##AssetUnused")))
     {
-        ImGui::TextDisabled(UI("Isto ? apenas uma sugest?o; nada ser? removido automaticamente."));
+        ImGui::TextDisabled(UI("Isto é apenas uma sugestão; nada será removido automaticamente."));
         for (const auto& path : unusedAssets)
             ImGui::BulletText("%s", path.c_str());
         ImGui::TreePop();
     }
 
-    // A navega??o ? apenas visual: os arquivos continuam no caminho Assets/ e
+    // A navegação é apenas visual: os arquivos continuam no caminho Assets/ e
     // mantêm os mesmos GUIDs usados por cenas, prefabs e scripts.
     const fs::path assetsRoot = projectRoot.empty() ? fs::path{} : fs::path(projectRoot) / "Assets";
     fs::path currentFolder = assetsRoot / m_CurrentPath;
@@ -538,7 +538,7 @@ void AssetBrowserPanel::Draw(Application& app)
         currentFolder = assetsRoot;
     }
 
-    ImGui::TextDisabled(UI("Localiza??o"));
+    ImGui::TextDisabled(UI("Localização"));
     if (ImGui::SmallButton(UI("Assets##AssetRoot")))
         m_CurrentPath.clear();
     fs::path breadcrumb;
@@ -695,7 +695,7 @@ void AssetBrowserPanel::Draw(Application& app)
 
         if (ImGui::BeginDragDropSource())
         {
-            // Não envie AssetInfo diretamente: ele cont?m std::string e o
+            // Não envie AssetInfo diretamente: ele contém std::string e o
             // payload do ImGui é apenas uma cópia de bytes. O objeto copiado
             // ficava com ponteiros internos inválidos ao chegar ao destino.
             ImGui::SetDragDropPayload("ASSET_PATH", asset.Path.c_str(), asset.Path.size() + 1);

@@ -32,15 +32,15 @@ public:
     ProjectHub();
     ~ProjectHub();
 
-    // Executa o loop da tela inicial e retorna a decisão do usu?rio
+    // Executa o loop da tela inicial e retorna a decisão do usuário
     HubResult Run();
 
 private:
-    // Inicializa??o / shutdown
+    // Inicialização / shutdown
     bool Init();
     void Shutdown();
 
-    // Loop de renderiza??o
+    // Loop de renderização
     void BeginFrame();
     void EndFrame();
 
@@ -71,7 +71,7 @@ private:
     // Filtro de busca na lista de projetos
     char                      m_SearchFilter[128] = "";
     bool                      m_SettingsSavedFeedback = false;
-    std::string BrowseFolder();   // abre dialog nativo de sele??o de pasta
+    std::string BrowseFolder();   // abre dialog nativo de seleção de pasta
 
     // Estado
     GLFWwindow*               m_Window        = nullptr;
@@ -85,7 +85,7 @@ private:
     int                       m_SelectedProject = -1;
     bool                      m_ShowRenameModal = false;
     bool                      m_ShowDeleteModal = false;
-    // Hardware check desativado - vari?veis não mais usadas
+    // Hardware check desativado - variáveis não mais usadas
     // bool                      m_ShowHardwareWarning = false;
     // bool                      m_HardwareDriverRisk = false;
     // ProjectInfo               m_PendingHardwareProject;
@@ -100,7 +100,7 @@ private:
     ProjectWorldType m_NewWorldType = ProjectWorldType::World3D;
     std::string     m_NewModalError;
 
-    // Configura??es persistentes do editor (não do projeto)
+    // Configurações persistentes do editor (não do projeto)
     struct EditorSettings
     {
         bool  AutoSave          = false;

@@ -29,7 +29,7 @@
 // por código com as primitivas reais da MeshFactory/MeshCache. O carro do
 // jogador é uma hierarquia de primitivas (Scene::SetParent). A chuva usa
 // ParticleSystemComponent e o clima altera o GlobalLightComponent da cena.
-// A direção ? cinemática: escrevemos Velocity no corpo raiz (integrado pelo
+// A direção é cinemática: escrevemos Velocity no corpo raiz (integrado pelo
 // solver quando PhysicsEnabled=true e IsStatic=false), como o RaceGame faz.
 // ---------------------------------------------------------------------------
 
@@ -962,7 +962,7 @@ void FormulaGame::OnExitPlay(const DemoGameContext& ctx)
 
     // As peças dos carros foram criadas durante o Play. O snapshot remove essas
     // entidades, mas os IDs ficam pendurados no corpo raiz; limpamos a lista
-    // para não acumular vínculos obsoletos entre sessães de Play.
+    // para não acumular vínculos obsoletos entre sessões de Play.
     for (uint64_t carID : m_AICarIDs)
     {
         if (Entity* car = ctx.Scene.FindEntityByID(carID))

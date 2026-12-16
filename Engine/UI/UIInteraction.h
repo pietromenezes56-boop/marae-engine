@@ -10,7 +10,7 @@
 #include <unordered_map>
 #include <vector>
 
-// Sistema de intera??o nativo da UI 2D.
+// Sistema de interação nativo da UI 2D.
 //
 // Enquanto UIRenderer desenha os elementos, este módulo traduz o ponteiro e o
 // teclado em estados de widget (hover/press/foco/valor), da mesma forma que o
@@ -32,7 +32,7 @@ namespace MaraeUI
         float PointerX = 0.0f;
         float PointerY = 0.0f;
         bool PointerValid = false;     // ponteiro está sobre a área da UI/jogo
-        bool PointerDown = false;      // bot?o esquerdo mantido
+        bool PointerDown = false;      // botão esquerdo mantido
         bool PointerPressed = false;   // pressionado neste frame (edge)
         bool PointerReleased = false;  // solto neste frame (edge)
         float WheelDelta = 0.0f;       // rolagem vertical acumulada no frame
@@ -110,7 +110,7 @@ namespace MaraeUI
         if (drawOrder.empty())
             return result;
 
-        // A intera??o segue o desenho: pai primeiro, filho por cima em empate.
+        // A interação segue o desenho: pai primeiro, filho por cima em empate.
         std::stable_sort(drawOrder.begin(), drawOrder.end(), [&depths](const Entity* a, const Entity* b)
         {
             if (a->GetUIComponent().ZIndex != b->GetUIComponent().ZIndex)

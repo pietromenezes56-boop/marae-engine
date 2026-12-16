@@ -255,7 +255,7 @@ public:
     bool CreatePointShadowShader();
     void UsePointShadowShader();
     // Verdadeiro quando o shader de sombra local força os testes cedo, para
-    // que o passe de borda em resolu??o m?xima descarte o miolo antes do fragmento.
+    // que o passe de borda em resolução máxima descarte o miolo antes do fragmento.
     bool PointShadowUsesEarlyFragmentTests() const { return m_PointShadowEarlyTests; }
     void SetPointShadowModelMatrix(const glm::mat4& model);
     void SetPointShadowLightSpaceMatrix(const glm::mat4& matrix);
@@ -425,7 +425,7 @@ private:
     SpotLightLocs m_LocSpotLights[MAX_SPOT_LIGHTS];
 
     // Cache dos valores por luz. As luzes costumam permanecer estáticas por
-    // v?rios quadros enquanto s? a c?mera se move; comparar antes de enviar
+    // vários quadros enquanto só a câmera se move; comparar antes de enviar
     // evita ~10 chamadas glUniform por luz a cada quadro.
     struct PointLightUniformCache {
         glm::vec3 position{ 0.0f };
@@ -476,8 +476,8 @@ private:
 
     // -----------------------------------------------------------------------
     // Cached uniform values — evita glUniform* redundante quando o valor
-    // não mudou desde a ?ltima chamada. O estado de uniform do OpenGL
-    // persiste por programa, ent?o o cache ? v?lido enquanto o programa
+    // não mudou desde a última chamada. O estado de uniform do OpenGL
+    // persiste por programa, então o cache é válido enquanto o programa
     // não for relinkado (o que não acontece em runtime).
     // Inicializados com os valores default do OpenGL (0 / identidade).
     // -----------------------------------------------------------------------

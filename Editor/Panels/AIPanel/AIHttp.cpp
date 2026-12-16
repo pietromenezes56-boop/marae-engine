@@ -17,7 +17,7 @@ static std::string WinHttpErrorMessage(const char* operation, DWORD code)
     case ERROR_WINHTTP_TIMEOUT:          detail = "tempo limite excedido"; break;
     case ERROR_WINHTTP_NAME_NOT_RESOLVED: detail = "servidor não encontrado"; break;
     case ERROR_WINHTTP_CANNOT_CONNECT:   detail = "não foi possível conectar ao servidor"; break;
-    case ERROR_WINHTTP_CONNECTION_ERROR: detail = "conex?o interrompida"; break;
+    case ERROR_WINHTTP_CONNECTION_ERROR: detail = "conexão interrompida"; break;
     case ERROR_WINHTTP_SECURE_FAILURE:   detail = "falha TLS/HTTPS"; break;
     case ERROR_WINHTTP_INVALID_URL:      detail = "URL invalida"; break;
     case ERROR_WINHTTP_CLIENT_AUTH_CERT_NEEDED: detail = "certificado do cliente necessario"; break;
@@ -115,7 +115,7 @@ std::string AIHttpPostJson(
     }
 
     // O contexto da engine pode ser grande e modelos atuais podem levar mais
-    // de um minuto para responder. Mantemos conex?o/envio curtos, mas damos
+    // de um minuto para responder. Mantemos conexão/envio curtos, mas damos
     // tempo suficiente para o processamento da resposta.
     WinHttpSetTimeouts(session, 30000, 30000, 30000, 180000);
 

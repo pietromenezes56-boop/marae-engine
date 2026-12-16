@@ -64,7 +64,7 @@ void SceneManager::RefreshProjectLevels(const std::string& projectRootPath)
         }
     }
 
-    // Ordena de modo que "Main.scene" venha primeiro por padr?o
+    // Ordena de modo que "Main.scene" venha primeiro por padrão
     std::sort(m_ProjectLevels.begin(), m_ProjectLevels.end(),
         [](const SceneLevelInfo& a, const SceneLevelInfo& b) {
             if (a.Name == "Main") return true;

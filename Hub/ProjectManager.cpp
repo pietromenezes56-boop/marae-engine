@@ -26,7 +26,7 @@
 namespace fs = std::filesystem;
 
 // ---------------------------------------------------------------------------
-// Helpers de serializa??o JSON minimalista (sem depend?ncia externa)
+// Helpers de serialização JSON minimalista (sem dependência externa)
 // Formato:
 //   { "projects": [ { "name":"...", "path":"...", "scene":"...",
 //                     "thumbnail":"...", "quality":1, "lastOpened":... }, ... ] }
@@ -106,7 +106,7 @@ static ProjectWorldType ReadProjectWorldType(const fs::path& projectPath)
             catch (...) {}
         }
     }
-    // Projetos antigos não possu?am essa informa??o e continuam 3D.
+    // Projetos antigos não possuíam essa informação e continuam 3D.
     return ProjectWorldType::World3D;
 }
 
@@ -244,6 +244,43 @@ std::string ProjectManager::GetRegistryPath()
     return (dir / "projects.json").string();
 }
 
+std::string ProjectManager::GetProjectsRootPath()
+{
+    fs::path dir = fs::path(GetUserDocumentsPath()) / "MaraeEngine" / "Projects";
+    return dir.string();
+}
+
+std::vector<ProjectInfo> ProjectManager::ScanProjectsRoot()
+{
+    std::vector<ProjectInfo> found;
+
+    const fs::path root(GetProjectsRootPath());
+    std::error_code error;
+    if (!fs::is_directory(root, error) || error)
+        return found;   // máquina sem projetos da Marae: nada a fazer
+
+    // O arquivo Project.marae é o marcador que identifica de forma única uma
+    // pasta de projeto. Ao encontrá-lo, a varredura não desce mais dentro do
+    // projeto, mantendo o custo baixo mesmo com projetos grandes.
+    fs::recursive_directory_iterator it(
+        root, fs::directory_options::skip_permission_denied, error);
+    const fs::recursive_directory_iterator end;
+    while (!error && it != end)
+    {
+        std::error_code markerError;
+        const bool isProject =
+            it->is_directory(error) && !error &&
+            fs::exists(it->path() / "Project.marae", markerError) && !markerError;
+        if (isProject)
+        {
+            found.push_back(DiscoverProject(it->path().string()));
+            it.disable_recursion_pending();
+        }
+        it.increment(error);
+    }
+    return found;
+}
+
 std::vector<ProjectInfo> ProjectManager::LoadProjects()
 {
     std::vector<ProjectInfo> projects;
@@ -255,7 +292,7 @@ std::vector<ProjectInfo> ProjectManager::LoadProjects()
     std::string content((std::istreambuf_iterator<char>(f)),
                          std::istreambuf_iterator<char>());
 
-    // Localiza o array e l? somente os objetos de projeto. A implementa??o
+    // Localiza o array e lê somente os objetos de projeto. A implementação
     // anterior começava no objeto-raiz e, por isso, descartava o primeiro item.
     const auto projectsKey = content.find("\"projects\"");
     const auto arrayStart = projectsKey == std::string::npos ? std::string::npos
@@ -324,8 +361,8 @@ void ProjectManager::SaveProjects(const std::vector<ProjectInfo>& projects)
     const fs::path temporaryPath = registryPath.string() + ".tmp";
     const fs::path backupPath = registryPath.string() + ".bak";
 
-    // Nunca truncar o registro ativo diretamente: uma interrup??o durante a
-    // grava??o poderia deixar projects.json vazio ou parcialmente escrito.
+    // Nunca truncar o registro ativo diretamente: uma interrupção durante a
+    // gravação poderia deixar projects.json vazio ou parcialmente escrito.
     std::ofstream f(temporaryPath, std::ios::trunc);
     if (!f.is_open())
     {
@@ -361,7 +398,7 @@ void ProjectManager::SaveProjects(const std::vector<ProjectInfo>& projects)
         f.close();
         std::error_code cleanupError;
         fs::remove(temporaryPath, cleanupError);
-        std::cerr << "[ProjectManager] Falha ao concluir gravacao temporaria de "
+        std::cerr << "[ProjectManager] Falha ao concluir gravação temporária de "
                   << path << std::endl;
         return;
     }

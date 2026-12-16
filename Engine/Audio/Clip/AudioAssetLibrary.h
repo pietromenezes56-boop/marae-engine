@@ -17,10 +17,10 @@ class AudioAssetLibrary
 public:
     static AudioAssetLibrary& Get();
 
-    // --- Importa??o -------------------------------------------------------
+    // --- Importação -------------------------------------------------------
 
     // Importa um arquivo, detecta formato, inspeciona metadados, registra.
-    // Retorna nullptr se o formato não for suportado ou o arquivo inv?lido.
+    // Retorna nullptr se o formato não for suportado ou o arquivo inválido.
     std::shared_ptr<AudioClip> Import(const std::string& absolutePath,
                                       const std::string& projectRoot = "");
 

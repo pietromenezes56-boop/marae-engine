@@ -96,16 +96,34 @@ std::vector<Vertex> MeshTopology::ToVertices(bool smoothShading) const
     result.reserve(Faces.size() * 3);
     if (smoothShading)
     {
+        // Sombreamento suave: a normal é a média das faces que compartilham o
+        // vértice, então basta recalcular por vértice e reemitir.
         MeshTopology copy = *this;
         copy.RecalculateNormals(true);
-        return copy.ToVertices(false);
+        for (const Face& face : copy.Faces)
+        {
+            result.push_back(copy.Vertices[face.Vertices[0]].Value);
+            result.push_back(copy.Vertices[face.Vertices[1]].Value);
+            result.push_back(copy.Vertices[face.Vertices[2]].Value);
+        }
+        return result;
     }
 
+    // Sombreamento flat: como os vértices são compartilhados na topologia, a
+    // normal precisa ser recalculada por face na saída. Emitir a normal
+    // guardada no vértice devolveria a normal da última face que o tocou,
+    // produzindo faces com iluminação incorreta.
     for (const Face& face : Faces)
     {
-        result.push_back(Vertices[face.Vertices[0]].Value);
-        result.push_back(Vertices[face.Vertices[1]].Value);
-        result.push_back(Vertices[face.Vertices[2]].Value);
+        const glm::vec3 normal = FaceNormal(*this, face);
+        for (uint32_t index : face.Vertices)
+        {
+            Vertex vertex = Vertices[index].Value;
+            vertex.NX = normal.x;
+            vertex.NY = normal.y;
+            vertex.NZ = normal.z;
+            result.push_back(vertex);
+        }
     }
     return result;
 }

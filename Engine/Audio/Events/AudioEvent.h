@@ -1,6 +1,6 @@
 #pragma once
 // ---------------------------------------------------------------------------
-// AudioEvent - representa uma a??o de ?udio acionada por nome.
+// AudioEvent - representa uma ação de áudio acionada por nome.
 // ---------------------------------------------------------------------------
 #include <string>
 #include <vector>
@@ -8,7 +8,7 @@
 #include "../Clip/AudioClip.h"
 #include "../Mixer/AudioMixer.h"
 
-// Sele??o de clip dentro do evento
+// Seleção de clip dentro do evento
 enum class AudioEventClipSelection : uint8_t
 {
     Random      = 0,   // escolhe aleatoriamente entre os clips
@@ -21,7 +21,7 @@ struct AudioEventClipEntry
 {
     std::string ClipID;       // ID na AudioAssetLibrary
     std::string ClipPath;     // fallback
-    float       Weight = 1.f; // peso para sele??o aleat?ria ponderada
+    float       Weight = 1.f; // peso para seleção aleatória ponderada
 };
 
 struct AudioEvent
@@ -33,7 +33,7 @@ struct AudioEvent
     std::vector<AudioEventClipEntry>  Clips;
     AudioEventClipSelection           Selection = AudioEventClipSelection::Random;
 
-    // ---- Par?metros de playback ------------------------------------------
+    // ---- Parâmetros de playback ------------------------------------------
     float  VolumeMin   = 1.0f;
     float  VolumeMax   = 1.0f;
     float  PitchMin    = 1.0f;

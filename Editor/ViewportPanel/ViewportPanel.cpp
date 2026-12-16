@@ -2974,7 +2974,7 @@ void ViewportPanel::Draw(Application& app)
     }
     else
     {
-        ImGui::TextDisabled("Viewport indispon�vel");
+        ImGui::TextDisabled("Viewport indisponível");
     }
     app.SetViewportImageHovered(imageHovered);
     const ImVec2 pointer = ImGui::GetIO().MousePos;
@@ -4597,7 +4597,7 @@ void ViewportPanel::Draw(Application& app)
                  selectedIndex < static_cast<int>(entities.size()) &&
                  !MeshPainter::IsBrushActive())
         {
-            // -- GIZMO NO MODO MODELADOR (DIRETAMENTE NAS FACES/V�RTICES) --
+            // -- GIZMO NO MODO MODELADOR (DIRETAMENTE NAS FACES/VÉRTICES) --
             Entity& selected = const_cast<Entity&>(entities[static_cast<size_t>(selectedIndex)]);
             auto& meshComp = selected.GetMeshComponent();
             const auto& selection = InspectorPanel::GetModelingSelection();
@@ -4662,7 +4662,7 @@ void ViewportPanel::Draw(Application& app)
                         }
                     }
                 }
-                else if (selMode == 0) // V�rtices
+                else if (selMode == 0) // Vértices
                 {
                     for (int vIdx : selection)
                     {
@@ -4775,7 +4775,7 @@ void ViewportPanel::Draw(Application& app)
             }
         }
 
-        // -- PINCEL 3D / R�GUA INTERATIVA NA VIEWPORT ----------
+        // -- PINCEL 3D / RÉGUA INTERATIVA NA VIEWPORT ----------
         if (editing && modeling && selectedHasEditableGeometry && selectedIndex >= 0 &&
             selectedIndex < static_cast<int>(entities.size()) &&
             MeshPainter::IsBrushActive())
@@ -4806,7 +4806,7 @@ void ViewportPanel::Draw(Application& app)
                 }
             }
 
-            // Guia visual da R�gua (linha reta)
+            // Guia visual da Régua (linha reta)
             if (MeshPainter::IsRulerDrawing())
             {
                 const ImVec2 startScreen = MeshPainter::GetRulerStartScreen();
@@ -4819,7 +4819,7 @@ void ViewportPanel::Draw(Application& app)
                 ImGui::GetWindowDrawList()->AddCircleFilled(mousePos, 4.0f, lineCol);
             }
 
-            // Tra�o de pintura ao clicar ou arrastar
+            // Traço de pintura ao clicar ou arrastar
             if (isMouseOverViewport && ImGui::IsMouseDown(ImGuiMouseButton_Left))
             {
                 const Picking::Hit hit = Picking::PickEntityDetailed(
@@ -4843,7 +4843,7 @@ void ViewportPanel::Draw(Application& app)
                             glm::vec3 p1(v1.X, v1.Y, v1.Z);
                             glm::vec3 p2(v2.X, v2.Y, v2.Z);
 
-                            // Baric�ntricas de hit.LocalPosition
+                            // Baricêntricas de hit.LocalPosition
                             glm::vec3 e0 = p1 - p0, e1 = p2 - p0, e2 = hit.LocalPosition - p0;
                             float d00 = glm::dot(e0, e0), d01 = glm::dot(e0, e1), d11 = glm::dot(e1, e1);
                             float d20 = glm::dot(e2, e0), d21 = glm::dot(e2, e1);
@@ -4883,7 +4883,7 @@ void ViewportPanel::Draw(Application& app)
                 MeshPainter::EndBrushStroke();
             }
 
-            // Finaliza r�gua ao soltar o mouse
+            // Finaliza régua ao soltar o mouse
             if (MeshPainter::IsRulerDrawing() && ImGui::IsMouseReleased(ImGuiMouseButton_Left))
             {
                 const Picking::Hit hit = Picking::PickEntityDetailed(
@@ -4929,7 +4929,7 @@ void ViewportPanel::Draw(Application& app)
             }
         }
 
-        // Quando o modo Pincel estiver ativado, nenhum outro modo de edi��o do bot�o esquerdo do mouse pode operar.
+        // Quando o modo Pincel estiver ativado, nenhum outro modo de edição do botão esquerdo do mouse pode operar.
         // Preview de todas as faces e eixos alinhados durante o arraste (multi-docking)
         if (s_FaceDockingActive && !s_ActiveDocks.empty() && (gizmoUsing || ImGuizmo::IsUsing()))
         {

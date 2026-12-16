@@ -15,25 +15,25 @@ struct GlobalLightComponent
 
     GlobalLightingSettings Lighting;
 
-    float Gamma = 0.60f;
+    float Gamma = 1.0f;
 
-    float VignetteStrength = 0.0f;
-    float VignetteRadius = 0.72f;
+    float VignetteStrength = 1.0f;
+    float VignetteRadius = 1.0f;
 
-    ToneMappingOperator ToneMapping = ToneMappingOperator::None;
-    float Temperature = 0.0f;
-    float Tint = 0.0f;
+    ToneMappingOperator ToneMapping = ToneMappingOperator::Reinhard;
+    float Temperature = 1.0f;
+    float Tint = 1.0f;
 
     bool FilmGrainEnabled = false;
-    float FilmGrainStrength = 0.0f;
+    float FilmGrainStrength = 1.0f;
     float FilmGrainSize = 1.0f;
     float FilmGrainSpeed = 1.0f;
 
     bool ChromaticAberrationEnabled = false;
-    float ChromaticAberrationStrength = 0.0f;
+    float ChromaticAberrationStrength = 1.0f;
 
-    float BloomStrength = 0.0f;
-    float SharpenStrength = 0.0f;
+    float BloomStrength = 1.0f;
+    float SharpenStrength = 1.0f;
 
     bool& Enabled = Lighting.Enabled;
     float& Brightness = Lighting.Brightness;

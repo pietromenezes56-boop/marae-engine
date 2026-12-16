@@ -120,7 +120,7 @@ struct VulkanImGuiRenderer::Impl
     {
         if (!glfwVulkanSupported())
         {
-            std::cerr << "[Vulkan] O loader Vulkan não est? dispon?vel neste computador.\n";
+            std::cerr << "[Vulkan] O loader Vulkan não está disponível neste computador.\n";
             return false;
         }
 
@@ -128,7 +128,7 @@ struct VulkanImGuiRenderer::Impl
         const char** extensions = glfwGetRequiredInstanceExtensions(&extensionCount);
         if (!extensions || extensionCount == 0)
         {
-            std::cerr << "[Vulkan] GLFW não forneceu as extens?es de superf?cie.\n";
+            std::cerr << "[Vulkan] GLFW não forneceu as extensões de superfície.\n";
             return false;
         }
 
@@ -156,7 +156,7 @@ struct VulkanImGuiRenderer::Impl
         const VkResult createResult = createInstance(&createInfo, nullptr, &Instance);
         if (createResult != VK_SUCCESS)
         {
-            std::cerr << "[Vulkan] Falha ao criar inst?ncia (VkResult "
+            std::cerr << "[Vulkan] Falha ao criar instância (VkResult "
                       << static_cast<int>(createResult) << ").\n";
             return false;
         }
@@ -166,7 +166,7 @@ struct VulkanImGuiRenderer::Impl
         if (!DestroyInstance || !DestroySurface ||
             glfwCreateWindowSurface(Instance, Window, nullptr, &Surface) != VK_SUCCESS)
         {
-            std::cerr << "[Vulkan] Não foi possível criar a superf?cie da janela.\n";
+            std::cerr << "[Vulkan] Não foi possível criar a superfície da janela.\n";
             return false;
         }
         return true;
@@ -183,7 +183,7 @@ struct VulkanImGuiRenderer::Impl
         if (!enumerateDevices || !getQueueFamilies || !getSurfaceSupport ||
             !enumerateExtensions || !createDevice || !GetDeviceProcAddr)
         {
-            std::cerr << "[Vulkan] O loader não exp?e as fun??es necess?rias para escolher a GPU.\n";
+            std::cerr << "[Vulkan] O loader não expõe as funções necessárias para escolher a GPU.\n";
             return false;
         }
 
@@ -240,7 +240,7 @@ struct VulkanImGuiRenderer::Impl
         }
         if (!PhysicalDevice)
         {
-            std::cerr << "[Vulkan] Não h? GPU com fila gr?fica/apresenta??o e suporte a swapchain.\n";
+            std::cerr << "[Vulkan] Não há GPU com fila gráfica/apresentação e suporte a swapchain.\n";
             return false;
         }
 
@@ -317,7 +317,7 @@ struct VulkanImGuiRenderer::Impl
             !GetMemoryProperties || !CreateCommandPool || !DestroyCommandPool || !AllocateCommandBuffers ||
             !CmdPipelineBarrier || !CmdCopyBufferToImage || !CreateFence || !DestroyFence)
         {
-            std::cerr << "[Vulkan] O loader não exp?e todas as fun??es para apresentar os pain?is.\n";
+            std::cerr << "[Vulkan] O loader não expõe todas as funções para apresentar os painéis.\n";
             return false;
         }
 
@@ -325,7 +325,7 @@ struct VulkanImGuiRenderer::Impl
         // it before selecting formats/creating the helper-managed swapchain.
         if (!ImGui_ImplVulkan_LoadFunctions(VK_API_VERSION_1_0, ImGuiFunctionLoader, this))
         {
-            std::cerr << "[Vulkan] O backend do ImGui não conseguiu carregar suas fun??es Vulkan.\n";
+            std::cerr << "[Vulkan] O backend do ImGui não conseguiu carregar suas funções Vulkan.\n";
             return false;
         }
 
@@ -361,7 +361,7 @@ struct VulkanImGuiRenderer::Impl
         glfwGetFramebufferSize(Window, &width, &height);
         if (width <= 0 || height <= 0)
         {
-            std::cerr << "[Vulkan] A superf?cie não tem tamanho de framebuffer v?lido.\n";
+            std::cerr << "[Vulkan] A superfície não tem tamanho de framebuffer válido.\n";
             return false;
         }
         ImGui_ImplVulkanH_CreateOrResizeWindow(
@@ -718,7 +718,7 @@ struct VulkanImGuiRenderer::Impl
         const bool acquiredSuboptimal = result == VK_SUBOPTIMAL_KHR;
         if (result != VK_SUCCESS && !acquiredSuboptimal)
         {
-            std::cerr << "[Vulkan] Aquisi??o do frame falhou (VkResult " << static_cast<int>(result) << ").\n";
+            std::cerr << "[Vulkan] Aquisição do frame falhou (VkResult " << static_cast<int>(result) << ").\n";
             return false;
         }
 
@@ -779,7 +779,7 @@ struct VulkanImGuiRenderer::Impl
         if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR || acquiredSuboptimal)
             return RecreateSwapchain();
         if (result != VK_SUCCESS)
-            std::cerr << "[Vulkan] Apresenta??o do frame falhou (VkResult " << static_cast<int>(result) << ").\n";
+            std::cerr << "[Vulkan] Apresentação do frame falhou (VkResult " << static_cast<int>(result) << ").\n";
         return result == VK_SUCCESS;
     }
 };

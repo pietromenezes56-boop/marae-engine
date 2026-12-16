@@ -241,7 +241,7 @@
   "create.shortcuts": "Atajos:",
   "create.close": "para cerrar",
   "create.right_click_hint": "Consejo: haga clic derecho para crear.",
-  "inspector.create_script": "Crear secuencia de comandos C#",
+  "inspector.create_script": "Crear Script",
   "inspector.no_script": "Sin scripts asociados.",
   "inspector.script_options": "Opciones de secuencia de comandos",
   "inspector.new_script_for": "Cree un nuevo script C# para la entidad:",

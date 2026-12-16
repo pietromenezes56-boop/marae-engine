@@ -16,7 +16,7 @@ enum class GraphicsQuality
     Ultra = 4
 };
 
-// Tipo estrutural do projeto. ? definido uma ?nica vez na cria??o e não pode
+// Tipo estrutural do projeto. É definido uma única vez na criação e não pode
 // ser alterado dentro do editor depois que o projeto foi criado.
 enum class ProjectWorldType
 {
@@ -29,9 +29,9 @@ enum class ProjectWorldType
 // ---------------------------------------------------------------------------
 struct ProjectInfo
 {
-    std::string Name;           // nome de exibi??o
+    std::string Name;           // nome de exibição
     std::string OfficialName;   // nome público do jogo, diferente da pasta/projeto
-    std::string Description;    // descri??o p?blica para a Marae Platform
+    std::string Description;    // descrição pública para a Marae Platform
     std::string Path;           // caminho absoluto da pasta do projeto
     std::string ScenePath;      // caminho do arquivo .scene principal
     std::string ThumbnailPath;  // caminho da imagem de miniatura (.png)
@@ -71,7 +71,7 @@ public:
                                        GraphicsQuality quality = GraphicsQuality::Balanced);
 
     // Inclui ou atualiza um projeto no registro persistente e o marca como
-    // rec?m-aberto. Retorna a versão efetivamente registrada.
+    // recém-aberto. Retorna a versão efetivamente registrada.
     static ProjectInfo RegisterProject(const ProjectInfo& project);
 
     // Remove um projeto da lista (não deleta os arquivos em disco)
@@ -85,8 +85,18 @@ public:
     // Ordena a lista por último acesso (mais recente primeiro)
     static void SortByRecent(std::vector<ProjectInfo>& projects);
 
-    // Caminho padr?o de documentos do usu?rio
+    // Caminho padrão de documentos do usuário
     static std::string GetUserDocumentsPath();
+
+    // Pasta padrão onde novos projetos são criados
+    // (<Documentos>/MaraeEngine/Projects).
+    static std::string GetProjectsRootPath();
+
+    // Varre a pasta padrão de projetos procurando o marcador Project.marae e
+    // devolve o que encontrar. É usado quando o registro de projetos não existe
+    // (por exemplo, após reinstalar a engine) para reencontrar os projetos já
+    // criados nesta máquina. Numa máquina nova o resultado é vazio.
+    static std::vector<ProjectInfo> ScanProjectsRoot();
 
     // Abre o seletor nativo de uma pasta de projeto.
     static std::string BrowseForProjectFolder(const std::string& title);

@@ -82,7 +82,7 @@ struct UIComponent
     float FontSize = 14.0f; // tamanho base da fonte em pixels (editor)
 
     // ── Cores de estado (hover/pressionado) e preenchimento ──────────────
-    // Usadas por bot?es e widgets. A cor de fundo padr?o permanece em
+    // Usadas por botões e widgets. A cor de fundo padrão permanece em
     // BackgroundColor para manter compatibilidade com cenas antigas.
     float HoverColor[4] = { 0.16f, 0.22f, 0.34f, 1.0f };
     float PressedColor[4] = { 0.10f, 0.14f, 0.22f, 1.0f };
@@ -115,8 +115,8 @@ struct UIComponent
     bool IsPressed = false;
     bool IsFocused = false;
     bool DropdownOpen = false;
-    int HoverOptionIndex = -1; // op??o sob o cursor quando o dropdown est? aberto
-    // Cursor/sele??o do TextBox (?ndices em caracteres).
+    int HoverOptionIndex = -1; // opção sob o cursor quando o dropdown está aberto
+    // Cursor/seleção do TextBox (índices em caracteres).
     int CaretIndex = 0;
     int SelectionAnchor = 0;
 
@@ -217,7 +217,7 @@ inline const char* UIElementTypeName(UIElementType type)
 
 // Um elemento desenha um fundo sólido (com cantos/borda)?
 // Widgets que desenham a própria moldura (Slider/ProgressBar/Checkbox) ficam
-// de fora para não receberem um ret?ngulo cheio por cima.
+// de fora para não receberem um retângulo cheio por cima.
 inline bool UIElementHasBackground(UIElementType type)
 {
     switch (type)
@@ -233,7 +233,7 @@ inline bool UIElementHasBackground(UIElementType type)
     }
 }
 
-// Um elemento desenha texto por padr?o?
+// Um elemento desenha texto por padrão?
 inline bool UIElementHasText(UIElementType type)
 {
     switch (type)

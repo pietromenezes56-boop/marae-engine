@@ -2,8 +2,8 @@
 
 #include <algorithm>
 
-// Configura??o global do sistema de ilumina??o avan?ada. O recurso ? opt-in:
-// projetos antigos e cenas que não precisam de ilumina??o din?mica continuam
+// Configuração global do sistema de iluminação avançada. O recurso é opt-in:
+// projetos antigos e cenas que não precisam de iluminação dinâmica continuam
 // no caminho barato quando Enabled permanece falso.
 enum class LightingQuality
 {
@@ -13,8 +13,8 @@ enum class LightingQuality
     Ultra = 3
 };
 
-// Resolu??o de shadow map travada em pot?ncias de 2. Valores ?mpares ou
-// intermedi?rios (por exemplo 1536 ou 3072) não são op??es válidas: a borda
+// Resolução de shadow map travada em potências de 2. Valores ímpares ou
+// intermediários (por exemplo 1536 ou 3072) não são opções válidas: a borda
 // da sombra precisa de um mapa quadrado e o miolo usa exatamente a metade.
 inline int SnapShadowResolution(int value, int minimum, int maximum)
 {
@@ -45,8 +45,8 @@ struct LightingSettings
     bool DayNightCycleEnabled = false;
     bool DirectionalDistanceSoftening = true;
 
-    // Padr?o leve: ilumina??o local continua funcionando, mas sem custo de
-    // Ultra/irradi?ncia pesada em todo projeto novo.
+    // Padrão leve: iluminação local continua funcionando, mas sem custo de
+    // Ultra/irradiância pesada em todo projeto novo.
     LightingQuality Quality = LightingQuality::Performance;
 
     int MaxPointLights = 4;
@@ -58,7 +58,7 @@ struct LightingSettings
     float ContactShadowDistance = 0.75f;
     float ShadowDistance = 220.0f;
 
-    int ShadowMapResolution = 2048; // Aumentado de 1024 para reduzir pixela??o das sombras
+    int ShadowMapResolution = 2048; // Aumentado de 1024 para reduzir pixelização das sombras
     int PointShadowMapResolution = 512;
 
     // Hora solar em horas locais (0..24); a velocidade é expressa em

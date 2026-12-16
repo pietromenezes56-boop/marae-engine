@@ -28,7 +28,7 @@ std::shared_ptr<AnimationClip> AnimationClip::CreateDefault(
 		baseRotation = glm::normalize(baseRotation);
 
 	// Duas poses iguais deixam o clip pronto para receber auto-keyframes sem
-	// introduzir uma anima??o nativa inesperada.
+	// introduzir uma animação nativa inesperada.
 	clip->Position.Keys.push_back({0.0f, position});
 	clip->Position.Keys.push_back({clip->Duration, position});
 	clip->Rotation.Keys.push_back({0.0f, baseRotation});

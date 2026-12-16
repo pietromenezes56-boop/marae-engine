@@ -87,6 +87,11 @@ typedef enum
   TOKEN_EQEQ,
   TOKEN_BANGEQ,
   TOKEN_FATARROW,
+  TOKEN_PLUS_EQ,
+  TOKEN_MINUS_EQ,
+  TOKEN_STAR_EQ,
+  TOKEN_SLASH_EQ,
+  TOKEN_PERCENT_EQ,
 
   TOKEN_BREAK,
   TOKEN_CONTINUE,
@@ -1174,8 +1179,8 @@ static void nextToken(Parser* parser)
       case '}': makeToken(parser, TOKEN_RIGHT_BRACE); return;
       case ':': makeToken(parser, TOKEN_COLON); return;
       case ',': makeToken(parser, TOKEN_COMMA); return;
-      case '*': makeToken(parser, TOKEN_STAR); return;
-      case '%': makeToken(parser, TOKEN_PERCENT); return;
+      case '*': twoCharToken(parser, '=', TOKEN_STAR_EQ, TOKEN_STAR); return;
+      case '%': twoCharToken(parser, '=', TOKEN_PERCENT_EQ, TOKEN_PERCENT); return;
       case '#': {
         // Ignore shebang on the first line.
         if (parser->currentLine == 1 && peekChar(parser) == '!' && peekNextChar(parser) == '/')
@@ -1188,8 +1193,8 @@ static void nextToken(Parser* parser)
         return;
       }
       case '^': makeToken(parser, TOKEN_CARET); return;
-      case '+': makeToken(parser, TOKEN_PLUS); return;
-      case '-': makeToken(parser, TOKEN_MINUS); return;
+      case '+': twoCharToken(parser, '=', TOKEN_PLUS_EQ, TOKEN_PLUS); return;
+      case '-': twoCharToken(parser, '=', TOKEN_MINUS_EQ, TOKEN_MINUS); return;
       case '~': makeToken(parser, TOKEN_TILDE); return;
       case '?': makeToken(parser, TOKEN_QUESTION); return;
         
@@ -1225,6 +1230,7 @@ static void nextToken(Parser* parser)
           break;
         }
 
+        if (matchChar(parser, '=')) { makeToken(parser, TOKEN_SLASH_EQ); return; }
         makeToken(parser, TOKEN_SLASH);
         return;
 
@@ -1345,6 +1351,26 @@ static bool match(Compiler* compiler, TokenType expected)
 
   nextToken(compiler->parser);
   return true;
+}
+
+// If the current token is a compound assignment operator (+=, -=, *=, /=, %=),
+// consumes it and returns the name of the corresponding binary operator.
+// Returns NULL if the current token is not a compound assignment operator.
+static const char* matchCompoundAssign(Compiler* compiler)
+{
+  const char* op;
+  switch (peek(compiler))
+  {
+    case TOKEN_PLUS_EQ:    op = "+"; break;
+    case TOKEN_MINUS_EQ:   op = "-"; break;
+    case TOKEN_STAR_EQ:    op = "*"; break;
+    case TOKEN_SLASH_EQ:   op = "/"; break;
+    case TOKEN_PERCENT_EQ: op = "%"; break;
+    default: return NULL;
+  }
+
+  nextToken(compiler->parser);
+  return op;
 }
 
 // Consumes the current token. Emits an error if its type is not [expected].
@@ -2236,6 +2262,16 @@ static void callMethod(Compiler* compiler, int numArgs, const char* name,
   emitShortArg(compiler, (Code)(CODE_CALL_0 + numArgs), symbol);
 }
 
+// Emits a binary operator call (e.g. "+", "-") on the two values already on the
+// stack (receiver, argument). Binary operators are registered in the method
+// symbol table with their full signature (e.g. "+(_)"), so we must go through
+// callSignature() rather than callMethod() -- mirroring infixOp().
+static void callOperator(Compiler* compiler, const char* op)
+{
+  Signature signature = { op, (int)strlen(op), SIG_METHOD, 1 };
+  callSignature(compiler, CODE_CALL_0, &signature);
+}
+
 // Compiles an (optional) argument list for a method call with [methodSignature]
 // and then calls it.
 static void methodCall(Compiler* compiler, Code instruction,
@@ -2317,6 +2353,7 @@ static void namedCall(Compiler* compiler, bool canAssign, Code instruction)
 {
   // Get the token for the method name.
   Signature signature = signatureFromToken(compiler, SIG_GETTER);
+  const char* op = NULL;
 
   if (canAssign && match(compiler, TOKEN_EQ))
   {
@@ -2329,6 +2366,20 @@ static void namedCall(Compiler* compiler, bool canAssign, Code instruction)
     // Compile the assigned value.
     expression(compiler);
     callSignature(compiler, instruction, &signature);
+  }
+  else if (canAssign && (op = matchCompoundAssign(compiler)) != NULL)
+  {
+    // Compound assignment (`obj.prop += x`): the receiver is already on the
+    // stack. Duplicate it, call the getter for the current value, apply the
+    // operator, then call the setter to store the result back.
+    emitOp(compiler, CODE_DUP);                       // [receiver, receiver]
+    callSignature(compiler, instruction, &signature); // getter -> [receiver, value]
+    expression(compiler);                             // [receiver, value, rhs]
+    callOperator(compiler, op);     // [receiver, result]
+
+    signature.type = SIG_SETTER;
+    signature.arity = 1;
+    callSignature(compiler, instruction, &signature); // setter -> [result]
   }
   else
   {
@@ -2350,6 +2401,25 @@ static void loadVariable(Compiler* compiler, Variable variable)
       break;
     case SCOPE_MODULE:
       emitShortArg(compiler, CODE_LOAD_MODULE_VAR, variable.index);
+      break;
+    default:
+      UNREACHABLE();
+  }
+}
+
+// Emits the code to store the top of the stack into [variable].
+static void storeVariable(Compiler* compiler, Variable variable)
+{
+  switch (variable.scope)
+  {
+    case SCOPE_LOCAL:
+      emitByteArg(compiler, CODE_STORE_LOCAL, variable.index);
+      break;
+    case SCOPE_UPVALUE:
+      emitByteArg(compiler, CODE_STORE_UPVALUE, variable.index);
+      break;
+    case SCOPE_MODULE:
+      emitShortArg(compiler, CODE_STORE_MODULE_VAR, variable.index);
       break;
     default:
       UNREACHABLE();
@@ -2748,8 +2818,14 @@ static void field(Compiler* compiler, bool canAssign)
     }
   }
 
+  // True when we're directly inside a method of this class, which lets us use
+  // the more optimal *_FIELD_THIS instructions.
+  bool methodField = compiler->parent != NULL &&
+                     compiler->parent->enclosingClass == enclosingClass;
+
   // If there's an "=" after a field name, it's an assignment.
   bool isLoad = true;
+  const char* op = NULL;
   if (canAssign && match(compiler, TOKEN_EQ))
   {
     // Compile the right-hand side.
@@ -2767,10 +2843,36 @@ static void field(Compiler* compiler, bool canAssign)
                          enclosingClass->fieldTypes[field].length);
     }
   }
+  else if (canAssign && (op = matchCompoundAssign(compiler)) != NULL)
+  {
+    // Compound assignment (`x += y`): load the current field value, apply the
+    // operator, then fall through so the store below writes the result back.
+    if (methodField)
+    {
+      emitByteArg(compiler, CODE_LOAD_FIELD_THIS, field);
+    }
+    else
+    {
+      loadThis(compiler);
+      emitByteArg(compiler, CODE_LOAD_FIELD, field);
+    }
+
+    expression(compiler);
+    callOperator(compiler, op);
+    isLoad = false;
+
+    if (field < MAX_FIELDS && enclosingClass != NULL &&
+        enclosingClass->fieldTypes[field].name != NULL)
+    {
+      emitStackTypeCheck(compiler,
+                         fieldToken.start, fieldToken.length,
+                         enclosingClass->fieldTypes[field].name,
+                         enclosingClass->fieldTypes[field].length);
+    }
+  }
 
   // If we're directly inside a method, use a more optimal instruction.
-  if (compiler->parent != NULL &&
-      compiler->parent->enclosingClass == enclosingClass)
+  if (methodField)
   {
     emitByteArg(compiler, isLoad ? CODE_LOAD_FIELD_THIS : CODE_STORE_FIELD_THIS,
                 field);
@@ -2799,20 +2901,24 @@ static void bareName(Compiler* compiler, bool canAssign, Variable variable)
     }
 
     // Emit the store instruction.
-    switch (variable.scope)
+    storeVariable(compiler, variable);
+    return;
+  }
+
+  // Compound assignment (`x += y`): load the current value, apply the
+  // operator, then store the result back.
+  const char* op = canAssign ? matchCompoundAssign(compiler) : NULL;
+  if (op != NULL)
+  {
+    if (variable.isConst)
     {
-      case SCOPE_LOCAL:
-        emitByteArg(compiler, CODE_STORE_LOCAL, variable.index);
-        break;
-      case SCOPE_UPVALUE:
-        emitByteArg(compiler, CODE_STORE_UPVALUE, variable.index);
-        break;
-      case SCOPE_MODULE:
-        emitShortArg(compiler, CODE_STORE_MODULE_VAR, variable.index);
-        break;
-      default:
-        UNREACHABLE();
+      error(compiler, "Cannot assign to a const variable.");
     }
+
+    loadVariable(compiler, variable);
+    expression(compiler);
+    callOperator(compiler, op);
+    storeVariable(compiler, variable);
     return;
   }
 
@@ -3024,6 +3130,20 @@ static void subscript(Compiler* compiler, bool canAssign)
     // Compile the assigned value.
     validateNumParameters(compiler, ++signature.arity);
     expression(compiler);
+  }
+  else if (canAssign && matchCompoundAssign(compiler) != NULL)
+  {
+    // Compound assignment on a subscript target is not supported: it would
+    // require evaluating the receiver and index expressions twice (or keeping
+    // extra copies on the stack). Report a clear error and fall through as a
+    // normal read to keep the compiler's stack accounting balanced.
+    error(compiler,
+          "Compound assignment (+=, -=, *=, /=, %=) is not supported for "
+          "subscript targets; use 'x = x op y' instead.");
+
+    // Compile and discard the right-hand side to reduce cascading errors.
+    expression(compiler);
+    emitOp(compiler, CODE_POP);
   }
 
   // Single-index subscripts get dedicated opcodes with inline fast paths in
@@ -3325,6 +3445,11 @@ GrammarRule rules[] =
   /* TOKEN_EQEQ          */ INFIX_OPERATOR(PREC_EQUALITY, "=="),
   /* TOKEN_BANGEQ        */ INFIX_OPERATOR(PREC_EQUALITY, "!="),
   /* TOKEN_FATARROW      */ UNUSED,
+  /* TOKEN_PLUS_EQ       */ UNUSED,
+  /* TOKEN_MINUS_EQ      */ UNUSED,
+  /* TOKEN_STAR_EQ       */ UNUSED,
+  /* TOKEN_SLASH_EQ      */ UNUSED,
+  /* TOKEN_PERCENT_EQ    */ UNUSED,
   /* TOKEN_BREAK         */ UNUSED,
   /* TOKEN_CONTINUE      */ UNUSED,
   /* TOKEN_CLASS         */ UNUSED,

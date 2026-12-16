@@ -579,7 +579,7 @@ namespace
                 if (mixer.CaptureSnapshot(snapshotName))
                     mixer.Save(app.GetProjectConfig().ProjectPath);
             }
-            ImGui::SliderFloat(UI("Transi??o##MixerTransition"), &transition, 0.0f, 10.0f, "%.2f s");
+            ImGui::SliderFloat(UI("Transição##MixerTransition"), &transition, 0.0f, 10.0f, "%.2f s");
             const auto snapshots = mixer.GetSnapshots();
             for (const auto& snapshot : snapshots)
             {
@@ -632,12 +632,12 @@ namespace
                 "Este objeto pode reduzir o som quando bloqueia a linha entre fonte e listener.");
             changed |= ImGui::Checkbox(UI("Permitir transmissão##AcousticTransmission"), &entity.AudioTransmissionEnabled);
             DrawHelpMarker("AcousticTransmissionEnabled",
-                "Permite que parte do som atravesse este objeto, conforme transmissão e absor??o.");
+                "Permite que parte do som atravesse este objeto, conforme transmissão e absorção.");
             changed |= ImGui::SliderFloat(UI("Transmissão##AcousticTransmissionValue"), &entity.AudioTransmission, 0.0f, 1.0f, "%.2f");
-            DrawHelpMarker("AcousticTransmissionValue", "0 bloqueia a transmissão; 1 permite a passagem m?xima configurada.");
-            changed |= ImGui::SliderFloat(UI("Absor??o##AcousticAbsorption"), &entity.AudioAbsorption, 0.0f, 1.0f, "%.2f");
+            DrawHelpMarker("AcousticTransmissionValue", "0 bloqueia a transmissão; 1 permite a passagem máxima configurada.");
+            changed |= ImGui::SliderFloat(UI("Absorção##AcousticAbsorption"), &entity.AudioAbsorption, 0.0f, 1.0f, "%.2f");
             DrawHelpMarker("AcousticAbsorption", "Quanto do som é absorvido pelo objeto quando ele interfere no caminho.");
-            changed |= ImGui::SliderFloat(UI("Difra??o##AcousticDiffraction"), &entity.AudioDiffraction, 0.0f, 1.0f, "%.2f");
+            changed |= ImGui::SliderFloat(UI("Difração##AcousticDiffraction"), &entity.AudioDiffraction, 0.0f, 1.0f, "%.2f");
             DrawHelpMarker("AcousticDiffraction",
                 "Controla quanto o cálculo tenta recuperar o som por caminhos próximos às bordas.");
         }
@@ -691,7 +691,7 @@ namespace
         }
         if (ImGui::Checkbox(UI("Ativo##UI"), &ui.Enabled)) app.MarkDirty();
         bool responsive = ui.UseResponsiveAnchors;
-        if (ImGui::Checkbox(UI("?ncoras responsivas##UI"), &responsive))
+        if (ImGui::Checkbox(UI("âncoras responsivas##UI"), &responsive))
         {
             if (responsive) ui.EnableResponsiveAnchors(parentWidth, parentHeight);
             else ui.UseResponsiveAnchors = false;
@@ -702,11 +702,11 @@ namespace
             const auto resolvedIt = resolvedUIRects.find(entity.GetID());
             const auto resolved = resolvedIt != resolvedUIRects.end()
                 ? resolvedIt->second : localResolvedRect;
-            ImGui::Text(UI("Ret?ngulo resolvido: %.0f, %.0f  |  %.0f ? %.0f"),
+            ImGui::Text(UI("Retângulo resolvido: %.0f, %.0f  |  %.0f × %.0f"),
                         resolved.X, resolved.Y, resolved.Width, resolved.Height);
-            ImGui::TextDisabled(UI("?ncoras relativas ao cont?iner; offsets em pixels."));
-            if (ImGui::DragFloat2(UI("?ncora m?nima##UI"), &ui.AnchorMinX, 0.005f, 0.0f, 1.0f)) app.MarkDirty();
-            if (ImGui::DragFloat2(UI("?ncora m?xima##UI"), &ui.AnchorMaxX, 0.005f, 0.0f, 1.0f)) app.MarkDirty();
+            ImGui::TextDisabled(UI("âncoras relativas ao contêiner; offsets em pixels."));
+            if (ImGui::DragFloat2(UI("âncora mínima##UI"), &ui.AnchorMinX, 0.005f, 0.0f, 1.0f)) app.MarkDirty();
+            if (ImGui::DragFloat2(UI("âncora máxima##UI"), &ui.AnchorMaxX, 0.005f, 0.0f, 1.0f)) app.MarkDirty();
             if (ImGui::DragFloat2(UI("Offset mínimo##UI"), &ui.OffsetMinX, 1.0f)) app.MarkDirty();
             if (ImGui::DragFloat2(UI("Offset máximo##UI"), &ui.OffsetMaxX, 1.0f)) app.MarkDirty();
             if (ImGui::SmallButton(UI("Esticar na horizontal##UI")))
@@ -727,14 +727,14 @@ namespace
         }
         else
         {
-            if (ImGui::DragFloat2(uiParent ? UI("Posi??o local##UI") : UI("Posi??o##UI"),
+            if (ImGui::DragFloat2(uiParent ? UI("Posição local##UI") : UI("Posição##UI"),
                                   &ui.PositionX, 1.0f)) app.MarkDirty();
             if (ImGui::DragFloat2(UI("Tamanho##UI"), &ui.Width, 1.0f, 1.0f, 4096.0f)) app.MarkDirty();
-            if (ImGui::DragFloat2(UI("?ncora##UI"), &ui.AnchorX, 0.01f, 0.0f, 1.0f)) app.MarkDirty();
+            if (ImGui::DragFloat2(UI("âncora##UI"), &ui.AnchorX, 0.01f, 0.0f, 1.0f)) app.MarkDirty();
         }
         if (ImGui::CollapsingHeader(UI("Layout rápido##UI")))
         {
-            ImGui::TextDisabled(UI("?ncora e alinhamento no pai ou canvas"));
+            ImGui::TextDisabled(UI("âncora e alinhamento no pai ou canvas"));
             const char* anchors[3][3] = { { "Sup. esq.", "Sup. centro", "Sup. dir." },
                                           { "Meio esq.", "Centro", "Meio dir." },
                                           { "Inf. esq.", "Inf. centro", "Inf. dir." } };
@@ -765,7 +765,7 @@ namespace
                 }
             }
             const struct { const char* label; float width; float height; } sizes[] = {
-                { "Pequeno", 120.0f, 40.0f }, { "Padr?o", 240.0f, 64.0f },
+                { "Pequeno", 120.0f, 40.0f }, { "Padrão", 240.0f, 64.0f },
                 { "Grande", 480.0f, 120.0f }, { "Canvas", 960.0f, 540.0f }
             };
             for (const auto& size : sizes)
@@ -786,7 +786,7 @@ namespace
                 if (&size != &sizes[std::size(sizes) - 1]) ImGui::SameLine();
             }
         }
-        if (ImGui::DragFloat(UI("Rota??o##UI"), &ui.Rotation, 0.5f, -360.0f, 360.0f)) app.MarkDirty();
+        if (ImGui::DragFloat(UI("Rotação##UI"), &ui.Rotation, 0.5f, -360.0f, 360.0f)) app.MarkDirty();
         if (ImGui::DragInt(UI("ZIndex##UI"), &ui.ZIndex, 1.0f, -1000, 1000)) app.MarkDirty();
         if (ImGui::SliderFloat(UI("Transparência##UI"), &ui.Transparency, 0.0f, 1.0f)) app.MarkDirty();
         if (ImGui::DragFloat(UI("Raio dos cantos##UI"), &ui.CornerRadius, 1.0f, 0.0f, 128.0f)) app.MarkDirty();
@@ -916,9 +916,9 @@ namespace
                             ui.SelectedIndex = std::max(0, static_cast<int>(ui.Options.size()) - 1);
                         app.MarkDirty();
                     }
-                    if (ImGui::SmallButton(UI("Adicionar op??o##UIWidget")))
+                    if (ImGui::SmallButton(UI("Adicionar opção##UIWidget")))
                     {
-                        ui.Options.push_back("Op??o " + std::to_string(ui.Options.size() + 1));
+                        ui.Options.push_back("Opção " + std::to_string(ui.Options.size() + 1));
                         app.MarkDirty();
                     }
                     if (!ui.Options.empty())
@@ -945,7 +945,7 @@ namespace
 
         if (UIElementIsButton(ui.Type))
         {
-            if (ImGui::CollapsingHeader(UI("Estados do bot?o##UIStates")))
+            if (ImGui::CollapsingHeader(UI("Estados do botão##UIStates")))
             {
                 if (ImGui::ColorEdit4(UI("Cor ao passar##UIStates"), ui.HoverColor,
                                       ImGuiColorEditFlags_AlphaBar)) app.MarkDirty();
@@ -991,7 +991,7 @@ namespace
                     fontIndex, 0, static_cast<int>(MaraeUI::UIFontNames.size()) - 1))];
                 app.MarkDirty();
             }
-            if (ImGui::Checkbox(UI("Rich text / marca??o##UIRichText"), &ui.RichTextEnabled)) app.MarkDirty();
+            if (ImGui::Checkbox(UI("Rich text / marcação##UIRichText"), &ui.RichTextEnabled)) app.MarkDirty();
             if (ui.RichTextEnabled)
                 ImGui::TextWrapped(UI("Tags: <b>negrito</b>, <color=#RRGGBB>cor</color>, <size=24>tamanho</size> e <br/> quebra de linha."));
             char text[2048] = {};
@@ -1055,7 +1055,7 @@ namespace
             changed = true;
         }
 
-        ImGui::SeparatorText(UI("Percep??o visual"));
+        ImGui::SeparatorText(UI("Percepção visual"));
         changed |= ImGui::Checkbox(UI("Visão ativa##GameAI"), &ai.SightEnabled);
         char tag[128]{};
         std::snprintf(tag, sizeof(tag), "%s", ai.TargetTag.c_str());
@@ -1065,7 +1065,7 @@ namespace
             changed = true;
         }
         changed |= ImGui::DragFloat(UI("Alcance da visão##GameAI"), &ai.SightRadius, 0.1f, 0.0f, 10000.0f, "%.1f m");
-        changed |= ImGui::SliderFloat(UI("Campo de visão##GameAI"), &ai.FieldOfViewDegrees, 1.0f, 360.0f, "%.0f?");
+        changed |= ImGui::SliderFloat(UI("Campo de visão##GameAI"), &ai.FieldOfViewDegrees, 1.0f, 360.0f, "%.0f°");
         changed |= ImGui::DragFloat(UI("Memória do alvo##GameAI"), &ai.TargetMemorySeconds, 0.05f, 0.0f, 120.0f, "%.2f s");
         Entity* target = app.GetScene().FindEntityByID(ai.VisibleTargetID);
         ImGui::TextDisabled(UI("Visível: %s"), target ? target->GetName().c_str() : UI("nenhum"));
@@ -1096,7 +1096,7 @@ namespace
             };
             const struct { const char* Label; AIComponent::NodeType Type; } buttons[] = {
                 { "Sequence", AIComponent::NodeType::Sequence }, { "Selector", AIComponent::NodeType::Selector },
-                { "Condi??o alvo", AIComponent::NodeType::HasVisibleTarget }, { "Perseguir", AIComponent::NodeType::ChaseTarget },
+                { "Condição alvo", AIComponent::NodeType::HasVisibleTarget }, { "Perseguir", AIComponent::NodeType::ChaseTarget },
                 { "Fugir", AIComponent::NodeType::FleeTarget }, { "Esperar", AIComponent::NodeType::Wait },
                 { "Parar", AIComponent::NodeType::Stop }
             };
@@ -1125,11 +1125,11 @@ namespace
                 if (node.Type == AIComponent::NodeType::TargetWithinRange ||
                     node.Type == AIComponent::NodeType::ChaseTarget ||
                     node.Type == AIComponent::NodeType::FleeTarget)
-                    changed |= ImGui::DragFloat(UI("Dist?ncia##AINodeRange"), &node.Range, 0.1f, 0.0f, 10000.0f);
+                    changed |= ImGui::DragFloat(UI("Distância##AINodeRange"), &node.Range, 0.1f, 0.0f, 10000.0f);
                 if (node.Type == AIComponent::NodeType::ChaseTarget || node.Type == AIComponent::NodeType::FleeTarget)
                     changed |= ImGui::DragFloat(UI("Velocidade##AINodeSpeed"), &node.Speed, 0.1f, 0.0f, 100.0f);
                 if (node.Type == AIComponent::NodeType::Wait)
-                    changed |= ImGui::DragFloat(UI("Dura??o##AINodeWait"), &node.Duration, 0.05f, 0.0f, 3600.0f, "%.2f s");
+                    changed |= ImGui::DragFloat(UI("Duração##AINodeWait"), &node.Duration, 0.05f, 0.0f, 3600.0f, "%.2f s");
                 const bool hasChildren = std::any_of(ai.Nodes.begin(), ai.Nodes.end(),
                     [&](const auto& other) { return other.ParentId == node.Id; });
                 if (node.Id != ai.RootNodeId && !hasChildren && ImGui::SmallButton(UI("Remover nó##AINodeRemove")))
@@ -1161,7 +1161,7 @@ namespace
                 ImGui::PushID(static_cast<int>(i));
                 ImGui::TextUnformatted(state.Name.c_str());
                 int action = static_cast<int>(state.Action);
-                if (ImGui::Combo(UI("A??o##AIStateTask"), &action, tasks, IM_ARRAYSIZE(tasks)))
+                if (ImGui::Combo(UI("Ação##AIStateTask"), &action, tasks, IM_ARRAYSIZE(tasks)))
                 {
                     state.Action = static_cast<AIComponent::Task>(std::clamp(action, 0, 3));
                     changed = true;
@@ -1204,7 +1204,7 @@ namespace
                     &ai.States, static_cast<int>(ai.States.size()));
                 ImGui::Combo(UI("Quando##AITransitionCondition"), &conditionIndex, conditions, IM_ARRAYSIZE(conditions));
                 static float transitionRange = 8.0f;
-                ImGui::DragFloat(UI("Dist?ncia##AITransitionRange"), &transitionRange, 0.1f, 0.0f, 10000.0f);
+                ImGui::DragFloat(UI("Distância##AITransitionRange"), &transitionRange, 0.1f, 0.0f, 10000.0f);
                 if (ImGui::Button(UI("Criar transição##AITransitionAdd")) && fromIndex != toIndex)
                 {
                     ai.Transitions.push_back({ ai.States[fromIndex].Name, ai.States[toIndex].Name,
@@ -1444,14 +1444,14 @@ namespace
         static float palette[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 
         ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.20f, 0.55f, 0.82f, 0.90f));
-        const bool open = ImGui::CollapsingHeader(UI("[2D] Ferramentas de desenho e anima??o##2DTools"),
+        const bool open = ImGui::CollapsingHeader(UI("[2D] Ferramentas de desenho e animação##2DTools"),
                                                    ImGuiTreeNodeFlags_DefaultOpen);
         ImGui::PopStyleColor();
         if (!open)
             return;
 
         ImGui::TextUnformatted(UI("Canvas 2D"));
-        ImGui::TextDisabled(UI("Edite sprites e formas no plano XY, sem ilumina??o ou componentes 3D."));
+        ImGui::TextDisabled(UI("Edite sprites e formas no plano XY, sem iluminação ou componentes 3D."));
         ImGui::Checkbox(UI("Pixel snap##2DTools"), &pixelSnap);
         const char* grids[] = { "1 px", "2 px", "4 px", "8 px", "16 px" };
         ImGui::SetNextItemWidth(130.0f);
@@ -1474,7 +1474,7 @@ namespace
         }
 
         if (pixelSnap)
-            ImGui::TextDisabled(UI("Posi??o travada no grid de %g px"), gridSize);
+            ImGui::TextDisabled(UI("Posição travada no grid de %g px"), gridSize);
 
         ImGui::Separator();
         ImGui::TextUnformatted(UI("Paleta Pixel Art"));
@@ -1519,7 +1519,7 @@ namespace
         }
 
         ImGui::Separator();
-        ImGui::TextUnformatted(UI("Anima??o 2D"));
+        ImGui::TextUnformatted(UI("Animação 2D"));
         AnimationComponent& animation = entity.GetAnimationComponent();
         if (!animation.Clip || animation.Clip->Name.empty())
         {
@@ -1601,7 +1601,7 @@ int InspectorPanel::RunBatchEditRegressionTests()
 
     checkBool(&active.IsStatic, &selected.IsStatic, &notSelected.IsStatic, "Estático");
     checkFloat(&active.Mass, &selected.Mass, &notSelected.Mass,
-               "campo de f?sica do objeto copia apenas para a sele??o");
+               "campo de física do objeto copia apenas para a seleção");
     checkFloat(&active.GetColorComponent().Color.X,
                &selected.GetColorComponent().Color.X,
                &notSelected.GetColorComponent().Color.X,
@@ -1620,7 +1620,7 @@ int InspectorPanel::RunBatchEditRegressionTests()
     checkFloat(&active.GetLightComponent().Intensity,
                &selected.GetLightComponent().Intensity,
                &notSelected.GetLightComponent().Intensity,
-               "luz sincroniza intensidade sem alterar objeto fora da sele??o");
+               "luz sincroniza intensidade sem alterar objeto fora da seleção");
     active.AddLocalLight(); selected.AddLocalLight(); notSelected.AddLocalLight();
     checkBool(&active.GetLocalLightComponent().ReceiveShadows,
               &selected.GetLocalLightComponent().ReceiveShadows,
@@ -1645,7 +1645,7 @@ int InspectorPanel::RunBatchEditRegressionTests()
     checkFloat(&active.GetTransform().Position.X,
                &selected.GetTransform().Position.X,
                &notSelected.GetTransform().Position.X,
-               "transform sincroniza posi??o sem alterar objeto fora da sele??o");
+               "transform sincroniza posição sem alterar objeto fora da seleção");
     checkFloat(&active.GetGlobalLightComponent().Lighting.AmbientIntensity,
                &selected.GetGlobalLightComponent().Lighting.AmbientIntensity,
                &notSelected.GetGlobalLightComponent().Lighting.AmbientIntensity,
@@ -1658,14 +1658,14 @@ int InspectorPanel::RunBatchEditRegressionTests()
     checkFloat(&active.GetPostProcessingVolume().BlendWeight,
                &selected.GetPostProcessingVolume().BlendWeight,
                &notSelected.GetPostProcessingVolume().BlendWeight,
-               "volume de p?s-processamento sincroniza parâmetros");
+               "volume de pés-processamento sincroniza parâmetros");
     active.AddCamera(); selected.AddCamera(); notSelected.AddCamera();
     checkBool(&active.GetCameraComponent().Orthographic, &selected.GetCameraComponent().Orthographic,
-              &notSelected.GetCameraComponent().Orthographic, "C?mera ortogr?fica");
+              &notSelected.GetCameraComponent().Orthographic, "Câmera ortográfica");
     checkFloat(&active.GetCameraComponent().FieldOfView,
                &selected.GetCameraComponent().FieldOfView,
                &notSelected.GetCameraComponent().FieldOfView,
-               "c?mera sincroniza campo de visão");
+               "câmera sincroniza campo de visão");
     active.AddTerrain(3); selected.AddTerrain(3); notSelected.AddTerrain(3);
     checkFloat(&active.GetTerrainComponent().HeightScale,
                &selected.GetTerrainComponent().HeightScale,
@@ -1684,7 +1684,7 @@ int InspectorPanel::RunBatchEditRegressionTests()
     checkFloat(&active.GetParticleSystem().EmissionRate,
                &selected.GetParticleSystem().EmissionRate,
                &notSelected.GetParticleSystem().EmissionRate,
-               "part?culas sincronizam taxa de emissão");
+               "partículas sincronizam taxa de emissão");
     active.AddAI(); selected.AddAI(); notSelected.AddAI();
     checkBool(&active.GetAIComponent().SightEnabled, &selected.GetAIComponent().SightEnabled,
               &notSelected.GetAIComponent().SightEnabled, "IA visão ativa");
@@ -1695,24 +1695,24 @@ int InspectorPanel::RunBatchEditRegressionTests()
     checkBool(&active.GetScriptComponent().Enabled,
               &selected.GetScriptComponent().Enabled,
               &notSelected.GetScriptComponent().Enabled,
-              "Script C# sincroniza estado sem alterar objeto fora da sele??o");
+              "Script C# sincroniza estado sem alterar objeto fora da seleção");
     checkBool(&active.GetAnimationComponent().PlayOnStart,
               &selected.GetAnimationComponent().PlayOnStart,
               &notSelected.GetAnimationComponent().PlayOnStart,
-              "anima??o sincroniza flag booleana");
+              "animação sincroniza flag booleana");
 
     bool lockFromFree = false;
     {
         UniformScaleButtonStyle style(lockFromFree);
         lockFromFree = true; // simula clicar em Escala livre -> proporcional
     }
-    check(lockFromFree, "estilo do bot?o desempilha corretamente ao ativar propor??o");
+    check(lockFromFree, "estilo do botão desempilha corretamente ao ativar proporção");
     bool freeFromLock = true;
     {
         UniformScaleButtonStyle style(freeFromLock);
         freeFromLock = false; // simula clicar em proporcional -> Escala livre
     }
-    check(!freeFromLock, "estilo do bot?o desempilha corretamente ao liberar propor??o");
+    check(!freeFromLock, "estilo do botão desempilha corretamente ao liberar proporção");
 
     Entity withoutLight;
     context.Targets = { &withoutLight };
@@ -2085,14 +2085,15 @@ void InspectorPanel::DrawScriptInspector(
         }
         ImGui::TextWrapped(UI("%s"), L("inspector.no_script"));
         ImGui::TextDisabled(UI("A classe deve herdar de ScriptBehaviour. A Marae identifica o script pelo arquivo."));
+        const std::string scriptModalTitle = std::string(L("inspector.script_options")) + "###ScriptOptionsModal";
         if (ImGui::Button(L("inspector.create_script")))
         {
-            ImGui::OpenPopup(L(UI("inspector.script_options")));
+            ImGui::OpenPopup(scriptModalTitle.c_str());
         }
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Clique aqui para escolher entre C# e Liodas");
+            ImGui::SetTooltip(UI("Clique aqui para escolher entre C# e Liodas"));
 
-        if (ImGui::BeginPopupModal(L(UI("inspector.script_options")), NULL, ImGuiWindowFlags_AlwaysAutoResize))
+        if (ImGui::BeginPopupModal(scriptModalTitle.c_str(), NULL, ImGuiWindowFlags_AlwaysAutoResize))
         {
             ImGui::TextWrapped(UI("%s %s"), L("inspector.new_script_for"), entity.GetName().c_str());
             ImGui::TextWrapped(UI("Escolha a linguagem. A Marae cria e vincula o arquivo automaticamente."));
@@ -2290,10 +2291,10 @@ void InspectorPanel::DrawLightInspector(
 
     if (light.Type == LightType::Directional)
     {
-        if (ImGui::DragFloat3(UI("Dire??o local##Light"), light.DirectionLocal,
+        if (ImGui::DragFloat3(UI("Direção local##Light"), light.DirectionLocal,
                               0.01f, -1.0f, 1.0f, "%.3f"))
             app.MarkDirty();
-        if (ImGui::Checkbox(UI("Desfoque por dist?ncia##Light"), &light.DistanceSoftening))
+        if (ImGui::Checkbox(UI("Desfoque por distância##Light"), &light.DistanceSoftening))
             app.MarkDirty();
     }
     else
@@ -2308,13 +2309,13 @@ void InspectorPanel::DrawLightInspector(
                                0.0f, 1.0f, "%.2f"))
             app.MarkDirty();
         DrawHelpMarker("LightShadowStrength",
-            "Controla quanto esta luz escurece as ?reas bloqueadas; não altera as sombras do sol.");
-        if (ImGui::Checkbox(UI("Desfoque por dist?ncia##Light"), &light.DistanceSoftening))
+            "Controla quanto esta luz escurece as áreas bloqueadas; não altera as sombras do sol.");
+        if (ImGui::Checkbox(UI("Desfoque por distância##Light"), &light.DistanceSoftening))
             app.MarkDirty();
         if (ImGui::SliderFloat(UI("Força do contact shadow##Light"),
                                &light.ContactShadowStrength, 0.0f, 1.0f, "%.2f"))
             app.MarkDirty();
-        if (ImGui::Checkbox(UI("Contribui na ilumina??o indireta##Light"),
+        if (ImGui::Checkbox(UI("Contribui na iluminação indireta##Light"),
                             &light.IndirectContribution))
             app.MarkDirty();
     }
@@ -2421,7 +2422,7 @@ void InspectorPanel::DrawAudioInspector(
     }
     ImGui::Separator();
     if (ImGui::Checkbox((std::string(L("common.enabled")) + "##Audio").c_str(), &audio.Enabled)) app.MarkDirty();
-    DrawHelpMarker("AudioEnabled", "Ativa ou desativa a reprodu??o desta fonte de ?udio.");
+    DrawHelpMarker("AudioEnabled", "Ativa ou desativa a reprodução desta fonte de áudio.");
     if (ImGui::Checkbox((std::string(L("inspector.loop")) + "##Audio").c_str(), &audio.Loop)) app.MarkDirty();
     DrawHelpMarker("AudioLoop", "Reinicia o clipe automaticamente quando ele chega ao fim.");
     if (ImGui::Checkbox((std::string(L("inspector.play_start")) + "##Audio").c_str(), &audio.PlayOnStart)) app.MarkDirty();
@@ -2495,47 +2496,47 @@ void InspectorPanel::DrawAudioInspector(
     if (ImGui::DragFloat((std::string(L("inspector.volume")) + "##Audio").c_str(), &audio.Volume, 0.01f, 0.0f, 1.0f, "%.2f")) app.MarkDirty();
     DrawHelpMarker("AudioVolume", "Volume desta fonte, de silencioso (0) até o nível máximo (1).");
     if (ImGui::DragFloat((std::string(L("inspector.pitch")) + "##Audio").c_str(), &audio.Pitch, 0.01f, 0.25f, 4.0f, "%.2f")) app.MarkDirty();
-    DrawHelpMarker("AudioPitch", "Altera a velocidade e o tom da reprodu??o; 1 mantém o valor original.");
+    DrawHelpMarker("AudioPitch", "Altera a velocidade e o tom da reprodução; 1 mantém o valor original.");
 
     ImGui::Separator();
-    ImGui::TextUnformatted(UI("Espacializa??o 3D"));
+    ImGui::TextUnformatted(UI("Espacialização 3D"));
     DrawHelpMarker("AudioSpatializationOverview",
-        "Com Spatial Blend em 0 o som ? 2D; em 1, volume e posi??o dependem da dist?ncia na cena.");
+        "Com Spatial Blend em 0 o som é 2D; em 1, volume e posição dependem da distância na cena.");
     if (ImGui::SliderFloat(UI("Spatial Blend##Audio"), &audio.SpatialBlend, 0.0f, 1.0f, "%.2f")) app.MarkDirty();
     DrawHelpMarker("AudioSpatialBlend", "0 reproduz em 2D; 1 posiciona o som no espaço 3D da cena.");
-    if (ImGui::DragFloat(UI("Dist?ncia m?nima##Audio"), &audio.MinDistance, 0.1f, 0.01f, 10000.0f, "%.2f m")) app.MarkDirty();
-    DrawHelpMarker("AudioMinDistance", "Dist?ncia de refer?ncia abaixo da qual o som mantém seu volume pr?ximo do m?ximo.");
-    if (ImGui::DragFloat(UI("Dist?ncia m?xima##Audio"), &audio.MaxDistance, 0.5f, 0.02f, 10000.0f, "%.2f m")) app.MarkDirty();
-    DrawHelpMarker("AudioMaxDistance", "Dist?ncia m?xima considerada no decaimento; não significa necessariamente corte total do som.");
+    if (ImGui::DragFloat(UI("Distância mínima##Audio"), &audio.MinDistance, 0.1f, 0.01f, 10000.0f, "%.2f m")) app.MarkDirty();
+    DrawHelpMarker("AudioMinDistance", "Distância de referência abaixo da qual o som mantém seu volume próximo do máximo.");
+    if (ImGui::DragFloat(UI("Distância máxima##Audio"), &audio.MaxDistance, 0.5f, 0.02f, 10000.0f, "%.2f m")) app.MarkDirty();
+    DrawHelpMarker("AudioMaxDistance", "Distância máxima considerada no decaimento; não significa necessariamente corte total do som.");
 
     ImGui::Separator();
     ImGui::TextUnformatted(UI("Acústica avançada"));
     DrawHelpMarker("AudioAcousticsOverview",
-        "A ac?stica atual ? uma estimativa geom?trica simplificada: verifica o segmento fonte-listener contra caixas alinhadas aos eixos, não simula ondas nem m?ltiplos raios.");
+        "A acústica atual é uma estimativa geométrica simplificada: verifica o segmento fonte-listener contra caixas alinhadas aos eixos, não simula ondas nem múltiplos raios.");
     ImGui::TextDisabled(UI("Estimativa geométrica simplificada; configure também os objetos que bloqueiam o som."));
-    if (ImGui::Checkbox(UI("Propaga??o din?mica##AudioAcoustics"), &audio.AcousticPropagationEnabled)) app.MarkDirty();
+    if (ImGui::Checkbox(UI("Propagação dinâmica##AudioAcoustics"), &audio.AcousticPropagationEnabled)) app.MarkDirty();
     DrawHelpMarker("AudioAcousticPropagation",
-        "Ativa a avalia??o ac?stica desta fonte. Para um resultado, configure objetos participantes e bloqueadores no Inspector deles.");
+        "Ativa a avaliação acústica desta fonte. Para um resultado, configure objetos participantes e bloqueadores no Inspector deles.");
     if (ImGui::Checkbox(UI("Ray tracing acústico##AudioAcousticRayTracing"), &audio.AcousticRayTracingEnabled)) app.MarkDirty();
     DrawHelpMarker("AudioAcousticRayTracing",
-        "Testa o segmento reto entre fonte e listener contra os limites dos objetos; não ? um tra?ado f?sico de v?rios raios.");
+        "Testa o segmento reto entre fonte e listener contra os limites dos objetos; não é um traçado físico de vários raios.");
     if (ImGui::Checkbox(UI("Áudio geométrico##AudioGeometric"), &audio.GeometricAcousticsEnabled)) app.MarkDirty();
     DrawHelpMarker("AudioGeometricAcoustics",
         "Usa a geometria da cena para estimar o efeito dos objetos sobre o som.");
     if (ImGui::Checkbox(UI("Oclusão##AudioOcclusion"), &audio.OcclusionEnabled)) app.MarkDirty();
     DrawHelpMarker("AudioOcclusion", "Atenua o caminho direto quando uma superfície bloqueia a fonte.");
-    if (ImGui::Checkbox(UI("Obstru??o##AudioObstruction"), &audio.ObstructionEnabled)) app.MarkDirty();
-    DrawHelpMarker("AudioObstruction", "Aplica atenua??o parcial para obst?culos que não bloqueiam totalmente.");
-    if (ImGui::Checkbox(UI("Difra??o##AudioDiffraction"), &audio.DiffractionEnabled)) app.MarkDirty();
-    DrawHelpMarker("AudioDiffraction", "Estima a recupera??o de som por caminhos pr?ximos ?s bordas dos obst?culos.");
+    if (ImGui::Checkbox(UI("Obstrução##AudioObstruction"), &audio.ObstructionEnabled)) app.MarkDirty();
+    DrawHelpMarker("AudioObstruction", "Aplica atenuação parcial para obstáculos que não bloqueiam totalmente.");
+    if (ImGui::Checkbox(UI("Difração##AudioDiffraction"), &audio.DiffractionEnabled)) app.MarkDirty();
+    DrawHelpMarker("AudioDiffraction", "Estima a recuperação de som por caminhos próximos às bordas dos obstáculos.");
     if (ImGui::Checkbox(UI("Acoustic Pathfinding##AudioPathfinding"), &audio.AcousticPathfindingEnabled)) app.MarkDirty();
     DrawHelpMarker("AudioPathfinding", "Tenta encontrar uma rota acústica alternativa simplificada.");
     if (ImGui::DragFloat(UI("Transmissão da fonte##AudioTransmission"), &audio.AcousticTransmission,
                         0.01f, 0.0f, 1.0f, "%.2f")) app.MarkDirty();
-    DrawHelpMarker("AudioSourceTransmission", "Par?metro salvo da fonte. A transmissão efetiva do obst?culo ? ajustada no Inspector do objeto.");
-    if (ImGui::DragFloat(UI("Intervalo de atualiza??o##AudioAcousticInterval"), &audio.AcousticUpdateInterval,
+    DrawHelpMarker("AudioSourceTransmission", "Parâmetro salvo da fonte. A transmissão efetiva do obstáculo é ajustada no Inspector do objeto.");
+    if (ImGui::DragFloat(UI("Intervalo de atualização##AudioAcousticInterval"), &audio.AcousticUpdateInterval,
                         0.01f, 0.01f, 1.0f, "%.2f s")) app.MarkDirty();
-    DrawHelpMarker("AudioAcousticUpdateInterval", "Valor salvo nas configura??es; o c?lculo atual ainda não usa este intervalo para agendar atualiza??es.");
+    DrawHelpMarker("AudioAcousticUpdateInterval", "Valor salvo nas configurações; o cálculo atual ainda não usa este intervalo para agendar atualizações.");
 
     // const char* audioBuses[] = { "Master", "Music", "SFX" };
     // int audioBus = static_cast<int>(audio.Bus);
@@ -2737,7 +2738,7 @@ void InspectorPanel::DrawPhysicsInspector(
     if (ImGui::Checkbox(UI("Trigger (detecta sem empurrar)##Physics"), &entity.IsTrigger))
         app.MarkDirty();
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip(UI("Dispara OnTriggerEnter/Stay/Exit sem aplicar impulso nem corre??o de posi??o."));
+        ImGui::SetTooltip(UI("Dispara OnTriggerEnter/Stay/Exit sem aplicar impulso nem correção de posição."));
 
     int physicsLayer = std::clamp(entity.PhysicsLayer, 0, 31);
     if (ImGui::DragInt(UI("Physics Layer##Physics"), &physicsLayer, 0.1f, 0, 31))
@@ -2766,7 +2767,7 @@ void InspectorPanel::DrawPhysicsInspector(
         L("physics.collider_box"), L("physics.collider_sphere"),
         L("physics.collider_capsule"), L("physics.collider_cylinder"),
         L("physics.collider_cone"), UI("Mesh Bounds (caixa limite)"),
-        UI("Convex Mesh (envolt?ria convexa)"), UI("Smart Mesh (colisão inteligente)")
+        UI("Convex Mesh (envoltória convexa)"), UI("Smart Mesh (colisão inteligente)")
     };
     const char* colliderShapes2D[] = {
         "Caixa 2D", "Círculo 2D"
@@ -2782,19 +2783,19 @@ void InspectorPanel::DrawPhysicsInspector(
         app.MarkDirty();
     }
     if (!app.Is2DWorldMode() && entity.Collider == Entity::ColliderShape::Mesh)
-        ImGui::TextWrapped(UI("Mesh Bounds usa a caixa alinhada ? malha; use Convex Mesh para seguir uma forma convexa. Cavidades de meshes c?ncavos não são colisores f?sicos.") );
+        ImGui::TextWrapped(UI("Mesh Bounds usa a caixa alinhada à malha; use Convex Mesh para seguir uma forma convexa. Cavidades de meshes côncavos não são colisores físicos.") );
     else if (!app.Is2DWorldMode() && entity.Collider == Entity::ColliderShape::ConvexMesh)
-        ImGui::TextWrapped(UI("A envolt?ria convexa acompanha meshes convexos. Cavidades e reentr?ncias são preenchidas; para cen?rios use Mesh Bounds ou collider composto.") );
+        ImGui::TextWrapped(UI("A envoltória convexa acompanha meshes convexos. Cavidades e reentrâncias são preenchidas; para cenários use Mesh Bounds ou collider composto.") );
     else if (!app.Is2DWorldMode() && entity.Collider == Entity::ColliderShape::SmartMesh)
         ImGui::TextWrapped(UI(entity.IsStatic
-            ? "Smart Mesh est?tico usa os tri?ngulos reais da malha, incluindo concavidades."
-            : "Smart Mesh din?mico usa a envolt?ria convexa para manter a resposta f?sica est?vel; marque o objeto como est?tico para respeitar cavidades e reentr?ncias."));
+            ? "Smart Mesh estático usa os triângulos reais da malha, incluindo concavidades."
+            : "Smart Mesh dinâmico usa a envoltória convexa para manter a resposta física estável; marque o objeto como estático para respeitar cavidades e reentrâncias."));
 
     if (!app.Is2DWorldMode())
     {
-        if (ImGui::Checkbox(UI("Colisão cont?nua##Physics"), &entity.ContinuousCollision))
+        if (ImGui::Checkbox(UI("Colisão contínua##Physics"), &entity.ContinuousCollision))
             app.MarkDirty();
-        if (ImGui::Checkbox(UI("Congelar rota??o##Physics"), &entity.FreezeRotation))
+        if (ImGui::Checkbox(UI("Congelar rotação##Physics"), &entity.FreezeRotation))
             app.MarkDirty();
     }
 
@@ -2846,8 +2847,8 @@ void InspectorPanel::DrawAnimationInspector(
 
 	if (!anim.Clip || anim.Clip->Name.empty())
 	{
-		ImGui::TextWrapped(UI("Esta entidade ainda não possui uma anima??o."));
-		if (ImGui::Button(UI("Criar anima??o padr?o##AnimationCreate"), ImVec2(-1.0f, 0.0f)))
+		ImGui::TextWrapped(UI("Esta entidade ainda não possui uma animação."));
+		if (ImGui::Button(UI("Criar animação padrão##AnimationCreate"), ImVec2(-1.0f, 0.0f)))
 		{
 			const Transform& transform = entity.GetTransform();
 			const glm::vec3 position(transform.Position.X, transform.Position.Y, transform.Position.Z);
@@ -2888,7 +2889,7 @@ void InspectorPanel::DrawAnimationInspector(
 
 	ImGui::Text(UI("%s: %s"), L("inspector.clip"), anim.Clip->Name.c_str());
 	ImGui::Text(UI("%s: %.2f s"), L("inspector.duration"), anim.Clip->Duration);
-	ImGui::TextWrapped(UI("ID da anima??o: %s"), anim.Clip->ID.c_str());
+	ImGui::TextWrapped(UI("ID da animação: %s"), anim.Clip->ID.c_str());
 	if (ImGui::SmallButton(UI("Copiar ID##AnimationID")))
 		ImGui::SetClipboardText(anim.Clip->ID.c_str());
 	changed |= ImGui::DragFloat((std::string(L("inspector.speed")) + "##AnimSpeed").c_str(), &anim.Speed, 0.1f, 0.0f, 10.0f, "%.2f");
@@ -2896,8 +2897,8 @@ void InspectorPanel::DrawAnimationInspector(
 	changed |= ImGui::Checkbox(L("inspector.loop"), &anim.Clip->Loop);
 
     ImGui::Separator();
-    ImGui::TextUnformatted(UI("Suaviza??o e easing"));
-    changed |= ImGui::Checkbox(UI("Ativar suaviza??o##AnimationSmoothing"), &anim.UseSmoothing);
+    ImGui::TextUnformatted(UI("Suavização e easing"));
+    changed |= ImGui::Checkbox(UI("Ativar suavização##AnimationSmoothing"), &anim.UseSmoothing);
     changed |= ImGui::DragFloat(UI("Intensidade##AnimationSmoothness"), &anim.Smoothness,
         0.25f, 0.0f, 50.0f, "%.2f");
     const char* easingNames[] = { "Linear", "SmoothStep", "Ease In", "Ease Out", "Ease In Out" };
@@ -2913,8 +2914,8 @@ void InspectorPanel::DrawAnimationInspector(
         0.05f, 0.0f, 60.0f, "%.2f s");
 
 	ImGui::Separator();
-	ImGui::TextUnformatted(UI("Controles da anima??o"));
-	if (ImGui::Button(UI("Executar anima??o##AnimationPlay"), ImVec2(-1.0f, 0.0f)))
+	ImGui::TextUnformatted(UI("Controles da animação"));
+	if (ImGui::Button(UI("Executar animação##AnimationPlay"), ImVec2(-1.0f, 0.0f)))
 	{
 		anim.Time = 0.0f;
 		anim.Play();
@@ -2940,10 +2941,10 @@ void InspectorPanel::DrawAnimationInspector(
 
 	ImGui::Separator();
 	ImGui::TextUnformatted(UI("Máquina de estados"));
-	if (ImGui::Checkbox(UI("Ativar controller de anima??o##AnimFSM"), &anim.StateMachineEnabled))
+	if (ImGui::Checkbox(UI("Ativar controller de animação##AnimFSM"), &anim.StateMachineEnabled))
 		changed = true;
 	if (ImGui::IsItemHovered())
-		ImGui::SetTooltip(UI("Escolhe clips por estados e troca por parâmetros bool ou tempo de sa?da."));
+		ImGui::SetTooltip(UI("Escolhe clips por estados e troca por parâmetros bool ou tempo de saída."));
 	if (anim.StateMachineEnabled)
 	{
 		if (anim.States.empty())
@@ -3057,7 +3058,7 @@ void InspectorPanel::DrawAnimationInspector(
 			drawStateCombo(UI("De##AnimFSMFrom"), transitionFrom);
 			ImGui::SameLine(); drawStateCombo(UI("Para##AnimFSMTo"), transitionTo);
 			ImGui::SetNextItemWidth(130.0f);
-			ImGui::InputText(UI("Par?metro bool##AnimFSMParam"), transitionParameter, sizeof(transitionParameter));
+			ImGui::InputText(UI("Parâmetro bool##AnimFSMParam"), transitionParameter, sizeof(transitionParameter));
 			static bool expectedValue = true;
 			ImGui::SameLine(); ImGui::Checkbox(UI("Ativo##AnimFSMExpected"), &expectedValue);
 			static float exitTime = 0.0f;
@@ -3078,7 +3079,7 @@ void InspectorPanel::DrawAnimationInspector(
 			auto& transition = anim.Transitions[i];
 			ImGui::TextWrapped(UI("%s → %s  |  %s = %s  |  saída %.2f"), transition.From.c_str(), transition.To.c_str(),
 				transition.BoolParameter.c_str(), transition.ExpectedValue ? "true" : "false", transition.ExitTimeNormalized);
-			if (ImGui::DragFloat(UI("Dura??o do blend (s)##AnimFSMBlend"), &transition.BlendDuration, 0.01f, 0.0f, 10.0f, "%.2f"))
+			if (ImGui::DragFloat(UI("Duração do blend (s)##AnimFSMBlend"), &transition.BlendDuration, 0.01f, 0.0f, 10.0f, "%.2f"))
 			{
 				transition.BlendDuration = std::clamp(transition.BlendDuration, 0.0f, 30.0f);
 				changed = true;
@@ -3170,7 +3171,7 @@ void InspectorPanel::DrawComponentInspector(
     else if ((componentID & mask) == 0x300000000ULL)
     {
         if (app.Is2DWorldMode())
-            ImGui::TextDisabled(UI("F?sica 3D não pertence a um mundo 2D."));
+            ImGui::TextDisabled(UI("Física 3D não pertence a um mundo 2D."));
         else
             DrawPhysicsInspector(app, entity);
     }
@@ -3276,7 +3277,7 @@ static void DrawModelAggregateInspector(Application& app, Entity& model)
         ImGui::EndDisabled();
 
         ImGui::TextDisabled("Transform");
-        ImGui::Text(UI("Posi??o: %.2f, %.2f, %.2f"),
+        ImGui::Text(UI("Posição: %.2f, %.2f, %.2f"),
             child.GetTransform().Position.X, child.GetTransform().Position.Y,
             child.GetTransform().Position.Z);
 
@@ -3403,7 +3404,7 @@ void InspectorPanel::Draw(Application& app)
         if (entity.IsGlobalLight())
         {
             if (app.Is2DWorldMode())
-                ImGui::TextDisabled(UI("A ilumina??o ? desativada no mundo 2D."));
+                ImGui::TextDisabled(UI("A iluminação é desativada no mundo 2D."));
             else
                 DrawGlobalLightInspector(app, entity);
             ImGui::End();
@@ -3434,7 +3435,7 @@ void InspectorPanel::Draw(Application& app)
         if (entity.IsFolder)
         {
             ImGui::TextUnformatted(UI("Pasta"));
-            ImGui::TextDisabled(UI("Cont?iner organizacional; não possui mesh, f?sica nem transform pr?prio."));
+            ImGui::TextDisabled(UI("Contêiner organizacional; não possui mesh, física nem transform próprio."));
             ImGui::Separator();
             char folderName[256]{};
             strcpy_s(folderName, entity.GetName().c_str());
@@ -3457,7 +3458,7 @@ void InspectorPanel::Draw(Application& app)
         }
 
         // UI tem um Inspector próprio em qualquer modo. Nunca exibir os
-        // componentes padr?o de mesh/f?sica como se um GuiObject fosse um cubo.
+        // componentes padrão de mesh/física como se um GuiObject fosse um cubo.
         if (entity.HasUI())
         {
             ImGui::TextUnformatted(UI("UI 2D"));
@@ -3470,8 +3471,8 @@ void InspectorPanel::Draw(Application& app)
         }
 
         // O modo Modelador ocupa o mesmo painel do Inspector para não criar
-        // uma janela extra e para manter o fluxo de sele??o do editor.
-        ImGui::TextDisabled(UI("Modo de edi??o"));
+        // uma janela extra e para manter o fluxo de seleção do editor.
+        ImGui::TextDisabled(UI("Modo de edição"));
         const float modeGap = ImGui::GetStyle().ItemSpacing.x;
         const float modeButtonWidth = std::max(1.0f,
             (ImGui::GetContentRegionAvail().x - modeGap) * 0.5f);
@@ -3528,7 +3529,7 @@ void InspectorPanel::Draw(Application& app)
             ImGui::TextDisabled(UI("Heightmap editável com pincel e mesh triangulado."));
 
             int resolution = terrain.Resolution;
-            if (ImGui::SliderInt(UI("Resolu??o##Terrain"), &resolution, 3, 129))
+            if (ImGui::SliderInt(UI("Resolução##Terrain"), &resolution, 3, 129))
             {
                 if ((resolution & 1) == 0) ++resolution;
                 terrain.Initialize(resolution);
@@ -3554,11 +3555,11 @@ void InspectorPanel::Draw(Application& app)
                     terrain.BuildVertices(), "Terrain::Rebuild");
                 app.MarkDirty();
             }
-            ImGui::TextWrapped(UI("No viewport: segure o bot?o esquerdo sobre o terreno para esculpir. Use o gizmo para posicionar."));
+            ImGui::TextWrapped(UI("No viewport: segure o botão esquerdo sobre o terreno para esculpir. Use o gizmo para posicionar."));
         }
 
         // O Inspector usa o objeto ativo para exibir os valores, mas aplica
-        // altera??es de transforma??o em todo o conjunto selecionado.
+        // alterações de transformação em todo o conjunto selecionado.
         auto forEachSelectedTransform = [&](auto&& callback)
         {
             const auto& selectedIndices = app.GetMultiSelectedEntities();
@@ -3596,37 +3597,37 @@ void InspectorPanel::Draw(Application& app)
             app.MarkDirty();
         }
 
-        // Bot?o de Bloquear / Desbloquear Sele??o
+        // Botão de Bloquear / Desbloquear Seleção
         if (entity.SelectionLocked)
         {
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.78f, 0.40f, 0.10f, 1.0f));
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.88f, 0.50f, 0.15f, 1.0f));
             ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.68f, 0.32f, 0.08f, 1.0f));
-            if (MaraeUI::IconButton(MaraeUI::EditorIcon::Unlock, UI("Desbloquear sele??o##LockTopBtn"), ImVec2(-1.0f, 0.0f)))
+            if (MaraeUI::IconButton(MaraeUI::EditorIcon::Unlock, UI("Desbloquear seleção##LockTopBtn"), ImVec2(-1.0f, 0.0f)))
             {
                 entity.SelectionLocked = false;
                 app.MarkDirty();
             }
             ImGui::PopStyleColor(3);
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip(UI("A sele??o deste objeto no viewport est? bloqueada. Clique aqui para desbloquear."));
+                ImGui::SetTooltip(UI("A seleção deste objeto no viewport está bloqueada. Clique aqui para desbloquear."));
         }
         else
         {
-            if (MaraeUI::IconButton(MaraeUI::EditorIcon::Lock, UI("Bloquear sele??o##LockTopBtn"), ImVec2(-1.0f, 0.0f)))
+            if (MaraeUI::IconButton(MaraeUI::EditorIcon::Lock, UI("Bloquear seleção##LockTopBtn"), ImVec2(-1.0f, 0.0f)))
             {
                 entity.SelectionLocked = true;
                 app.MarkDirty();
             }
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip(UI("Bloqueia a sele??o deste objeto no viewport.\nEle não poder? ser clicado ou selecionado pelo viewport, apenas pela Hierarquia."));
+                ImGui::SetTooltip(UI("Bloqueia a seleção deste objeto no viewport.\nEle não poder? ser clicado ou selecionado pelo viewport, apenas pela Hierarquia."));
         }
 
         DrawUIInspector(app, entity);
         DrawAIInspector(app, entity);
 
         // ── PREFAB VINCULADO ──────────────────────────────────
-        // S? aparece quando a entidade ? inst?ncia de um prefab
+        // Só aparece quando a entidade é instância de um prefab
         if (!entity.PrefabPath.empty())
         {
             ImGui::Dummy({0.f, 2.f});
@@ -3651,7 +3652,7 @@ void InspectorPanel::Draw(Application& app)
 
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 2.f);
 
-            // Aplicar salva o prefab e propaga as altera??es para suas inst?ncias.
+            // Aplicar salva o prefab e propaga as alterações para suas instâncias.
             ImGui::PushStyleColor(ImGuiCol_Button,        ImVec4(0.06f, 0.46f, 0.80f, 1.f));
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.10f, 0.60f, 1.00f, 1.f));
             ImGui::PushStyleColor(ImGuiCol_ButtonActive,  ImVec4(0.04f, 0.35f, 0.65f, 1.f));
@@ -3660,7 +3661,7 @@ void InspectorPanel::Draw(Application& app)
             {
                 if (Prefab::ApplyToFile(entity, &app.GetScene()))
                 {
-                    // Propaga para todas as outras inst?ncias da cena (incluindo filhos!)
+                    // Propaga para todas as outras instâncias da cena (incluindo filhos!)
                     Prefab::ApplyToAllInstances(app.GetScene(), entity.PrefabPath, true);
                     app.MarkDirty();
                 }
@@ -3681,7 +3682,7 @@ void InspectorPanel::Draw(Application& app)
                 app.MarkDirty();
             }
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip(UI("Descarta as altera??es locais e restaura esta inst?ncia a partir do prefab."));
+                ImGui::SetTooltip(UI("Descarta as alterações locais e restaura esta instância a partir do prefab."));
             ImGui::PopStyleColor(3);
 
             ImGui::SameLine(0.f, 6.f);
@@ -3708,9 +3709,9 @@ void InspectorPanel::Draw(Application& app)
         // Unity: Transform é sempre o 1º componente, logo após Nome/Active
         if (app.Is2DWorldMode())
         {
-            ImGui::TextUnformatted(UI("Transforma??o 2D"));
+            ImGui::TextUnformatted(UI("Transformação 2D"));
             float pos2D[2] = { transform.Position.X, transform.Position.Y };
-            if (ImGui::DragFloat2(UI("Posi??o XY##2DTransform"), pos2D, 0.1f))
+            if (ImGui::DragFloat2(UI("Posição XY##2DTransform"), pos2D, 0.1f))
             {
                 const glm::vec2 delta(pos2D[0] - transform.Position.X,
                                       pos2D[1] - transform.Position.Y);
@@ -3724,7 +3725,7 @@ void InspectorPanel::Draw(Application& app)
                 app.MarkDirty();
             }
             float angle2D = transform.EulerRotation.Z;
-            if (ImGui::DragFloat(UI("Rota??o##2DTransform"), &angle2D, 0.5f, -360.0f, 360.0f, "%.1f?"))
+            if (ImGui::DragFloat(UI("Rotação##2DTransform"), &angle2D, 0.5f, -360.0f, 360.0f, "%.1f°"))
             {
                 const float delta = angle2D - transform.EulerRotation.Z;
                 forEachSelectedTransform([&](Transform& value)
@@ -3877,7 +3878,7 @@ void InspectorPanel::Draw(Application& app)
         const float scaleActionGap = ImGui::GetStyle().ItemSpacing.x;
         const float scaleResetWidth = 38.0f;
         const float scaleLockWidth = std::max(1.0f, scaleActionAvailable - scaleResetWidth - scaleActionGap);
-        // Bot?o de Propor??o / Trava Uniforme [=] ou [?]
+        // Botão de Proporção / Trava Uniforme [=] ou [?]
         {
             bool toggleScaleLock = false;
             {
@@ -3895,7 +3896,7 @@ void InspectorPanel::Draw(Application& app)
             {
                 ImGui::SetTooltip(s_ScaleUniformLocked ?
                     "Escala Uniforme ATIVA: alterar qualquer eixo ajusta os outros proporcionalmente.\nClique para destravar (ajuste por eixo livre)." :
-                    "Escala Livre: altera??o independente por eixo (X, Y, Z).\nClique para travar propor??o uniforme.");
+                    "Escala Livre: alteração independente por eixo (X, Y, Z).\nClique para travar proporção uniforme.");
             }
         }
         ImGui::SameLine();
@@ -3983,7 +3984,7 @@ void InspectorPanel::Draw(Application& app)
             glm::vec3 factor(1.0f);
             if (s_ScaleUniformLocked)
             {
-                // Se proporcional/travado, pega o eixo que mudou e aplica a mesma raz?o a todos
+                // Se proporcional/travado, pega o eixo que mudou e aplica a mesma razão a todos
                 float ratio = 1.0f;
                 if (std::abs(scl[0] - oldScl[0]) > 0.00001f && std::abs(oldScl[0]) > 0.0001f)
                     ratio = scl[0] / oldScl[0];
@@ -4060,7 +4061,7 @@ void InspectorPanel::Draw(Application& app)
         {
             app.MarkDirty();
         }
-        if (ImGui::Checkbox(UI("Bloquear sele??o##EntityLockCheck"), &entity.SelectionLocked))
+        if (ImGui::Checkbox(UI("Bloquear seleção##EntityLockCheck"), &entity.SelectionLocked))
         {
             app.MarkDirty();
         }
@@ -4105,7 +4106,7 @@ void InspectorPanel::Draw(Application& app)
         if (!app.Is2DWorldMode() && entity.HasCamera())
         {
             ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.20f, 0.45f, 0.78f, 0.88f));
-            const bool cameraOpen = ImGui::CollapsingHeader(UI("C?mera de Cena"), ImGuiTreeNodeFlags_DefaultOpen);
+            const bool cameraOpen = ImGui::CollapsingHeader(UI("Câmera de Cena"), ImGuiTreeNodeFlags_DefaultOpen);
             ImGui::PopStyleColor();
             if (cameraOpen)
                 DrawCameraInspector(app, entity);
@@ -4261,7 +4262,7 @@ void InspectorPanel::Draw(Application& app)
             }
             else if (material->ScaleMode == UVScaleMode::FixedDrawing)
             {
-                ImGui::TextDisabled(UI("O desenho mantem seu tamanho real, sem esticar e sem duplicar."));
+                ImGui::TextDisabled(UI("O desenho e exibido uma unica vez na face, mantendo a proporcao original (sem esticar e sem duplicar)."));
                 const char* alignNames[] = {
                     "Centro",
                     "Canto Inferior-Esquerdo",
@@ -4270,7 +4271,9 @@ void InspectorPanel::Draw(Application& app)
                     "Canto Superior-Direito"
                 };
                 int align = std::clamp(material->FixedAlignment, 0, 4);
-                if (ImGui::Combo(UI("Alinhamento do Desenho##FixedAlign"), &align, alignNames, 5))
+                ImGui::TextUnformatted(UI("Alinhamento do Desenho"));
+                ImGui::SetNextItemWidth(-1.0f);
+                if (ImGui::Combo("##FixedAlign", &align, alignNames, 5))
                 {
                     material->FixedAlignment = align;
                     app.MarkDirty();
@@ -4313,7 +4316,7 @@ void InspectorPanel::Draw(Application& app)
                 ImGui::TextDisabled(UI("World-space triplanar texture: blends seamlessly across walls and floors."));
             }
             ImGui::Separator();
-            ImGui::TextUnformatted(UI("Par?metros PBR"));
+            ImGui::TextUnformatted(UI("Parâmetros PBR"));
             if (ImGui::Checkbox(UI("Usar parâmetros personalizados##MaterialPBR"),
                                 &material->PBRParametersEnabled))
                 app.MarkDirty();
@@ -4520,7 +4523,7 @@ void InspectorPanel::Draw(Application& app)
 
         ImGui::Separator();
 
-        // A anima??o s? vira um componente vis?vel depois que o usu?rio a
+        // A animação só vira um componente visível depois que o usuário a
         // adiciona pelo menu da Hierarchy. Entidades comuns não exibem este
         // painel vazio.
         const AnimationComponent& entityAnimation = entity.GetAnimationComponent();
@@ -4528,7 +4531,7 @@ void InspectorPanel::Draw(Application& app)
         {
             ImGui::Separator();
             ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.20f, 0.45f, 0.78f, 0.88f));
-            if (ImGui::CollapsingHeader(UI("Anima??o##EntityAnimation"),
+            if (ImGui::CollapsingHeader(UI("Animação##EntityAnimation"),
                                         ImGuiTreeNodeFlags_DefaultOpen))
             {
                 ImGui::PopStyleColor();
@@ -4551,7 +4554,7 @@ void InspectorPanel::Draw(Application& app)
             if (physics2DOpen)
             {
                 DrawPhysicsInspector(app, entity);
-                ImGui::TextDisabled(UI("Simula??o 2D no plano XY; caixas usam limites alinhados ao eixo e c?rculos usam raio."));
+                ImGui::TextDisabled(UI("Simulação 2D no plano XY; caixas usam limites alinhados ao eixo e círculos usam raio."));
             }
         }
         else
@@ -4645,7 +4648,7 @@ void InspectorPanel::Draw(Application& app)
                     &particles.StartSize, 0.005f, 0.001f, 20.0f, "%.3f");
                 changed |= ImGui::DragFloat(UI("Tamanho final##ParticleSystem"),
                     &particles.EndSize, 0.005f, 0.001f, 20.0f, "%.3f");
-                const char* particleShapes[] = { "C?rculo", "Quadrado", "Tri?ngulo", "Losango", "Pent?gono", "Estrela" };
+                const char* particleShapes[] = { "Círculo", "Quadrado", "Triângulo", "Losango", "Pentágono", "Estrela" };
                 changed |= ImGui::Combo(UI("Forma##ParticleSystem"), &particles.Shape,
                     particleShapes, IM_ARRAYSIZE(particleShapes));
                 changed |= ImGui::SliderFloat(UI("Brilho aditivo##ParticleSystem"),
@@ -4718,18 +4721,18 @@ void InspectorPanel::Draw(Application& app)
                 if (ImGui::TreeNode(UI("Emissão e rajadas##ParticleSystem")))
                 {
                     const char* emissionShapes[] = { "Ponto", "Esfera", "Caixa" };
-                    changed |= ImGui::Combo(UI("Regi?o de emissão##ParticleSystem"),
+                    changed |= ImGui::Combo(UI("Região de emissão##ParticleSystem"),
                         &particles.EmissionShape, emissionShapes, IM_ARRAYSIZE(emissionShapes));
                     changed |= ImGui::SliderInt(UI("Partículas por rajada##ParticleSystem"),
                         &particles.BurstCount, 1, 64);
                     ImGui::TextDisabled(UI("A taxa define intervalos; cada intervalo emite uma rajada."));
                     ImGui::TreePop();
                 }
-                if (ImGui::TreeNode(UI("Varia??o##ParticleSystem")))
+                if (ImGui::TreeNode(UI("Variação##ParticleSystem")))
                 {
-                    changed |= ImGui::SliderFloat(UI("Varia??o de velocidade##ParticleSystem"),
+                    changed |= ImGui::SliderFloat(UI("Variação de velocidade##ParticleSystem"),
                         &particles.SpeedVariation, 0.0f, 1.0f, "%.0f%%");
-                    changed |= ImGui::SliderFloat(UI("Varia??o de dura??o##ParticleSystem"),
+                    changed |= ImGui::SliderFloat(UI("Variação de duração##ParticleSystem"),
                         &particles.LifetimeVariation, 0.0f, 0.95f, "%.0f%%");
                     ImGui::TreePop();
                 }
@@ -4747,9 +4750,9 @@ void InspectorPanel::Draw(Application& app)
                         &particles.Turbulence, 0.01f, 0.0f, 50.0f, "%.2f");
                     ImGui::TreePop();
                 }
-                if (ImGui::TreeNode(UI("Rota??o##ParticleSystem")))
+                if (ImGui::TreeNode(UI("Rotação##ParticleSystem")))
                 {
-                    changed |= ImGui::SliderAngle(UI("Rota??o inicial##ParticleSystem"),
+                    changed |= ImGui::SliderAngle(UI("Rotação inicial##ParticleSystem"),
                         &particles.StartRotation, -360.0f, 360.0f, "%.0f deg");
                     changed |= ImGui::DragFloat(UI("Velocidade angular##ParticleSystem"),
                         &particles.RotationSpeed, 0.01f, -100.0f, 100.0f, "%.2f rad/s");
@@ -4771,14 +4774,14 @@ void InspectorPanel::Draw(Application& app)
                     }
                     ImGui::TreePop();
                 }
-                if (ImGui::TreeNode(UI("Ilumina??o e desempenho##ParticleSystem")))
+                if (ImGui::TreeNode(UI("Iluminação e desempenho##ParticleSystem")))
                 {
-                    changed |= ImGui::Checkbox(UI("Receber ilumina??o da cena##ParticleSystem"), &particles.Lit);
-                    ImGui::TextDisabled(UI("Limite global: 4096 part?culas por quadro. Part?culas não projetam sombras."));
+                    changed |= ImGui::Checkbox(UI("Receber iluminação da cena##ParticleSystem"), &particles.Lit);
+                    ImGui::TextDisabled(UI("Limite global: 4096 partículas por quadro. Partículas não projetam sombras."));
                     ImGui::TreePop();
                 }
-                ImGui::TextDisabled(UI("Sprites billboard. Colisão com meshes, m?dulos GPU e sub-emissores ainda não est?o dispon?veis."));
-                ImGui::TextDisabled(UI("Brilho usa composi??o aditiva; para bloom, ative-o no Global Light."));
+                ImGui::TextDisabled(UI("Sprites billboard. Colisão com meshes, módulos GPU e sub-emissores ainda não estão disponíveis."));
+                ImGui::TextDisabled(UI("Brilho usa composição aditiva; para bloom, ative-o no Global Light."));
                 particles.Clamp();
                 if (changed) app.MarkDirty();
             }
@@ -4803,12 +4806,12 @@ void InspectorPanel::Draw(Application& app)
             }
         }
 
-        // ?? ADD COMPONENT - bot?o no rodap?, exatamente como Unity ????????
+        // ?? ADD COMPONENT - botão no rodapé, exatamente como Unity ????????
         ImGui::Dummy({0.f, 8.f});
         ImGui::Separator();
         ImGui::Dummy({0.f, 4.f});
         {
-            // Centraliza o bot?o
+            // Centraliza o botão
             const float btnW = 200.f;
             float indent = (ImGui::GetContentRegionAvail().x - btnW) * 0.5f;
             if (indent > 0.f) ImGui::SetCursorPosX(ImGui::GetCursorPosX() + indent);
@@ -4828,7 +4831,7 @@ void InspectorPanel::Draw(Application& app)
             ImGui::TextColored(ImVec4(0.6f, 0.8f, 1.0f, 1.0f), L("component.add"));
             ImGui::Separator();
 
-            // Criar formas/c?meras cria novas entidades na cena; não anexa
+            // Criar formas/câmeras cria novas entidades na cena; não anexa
             // geometria ao objeto atualmente inspecionado.
             MaraeUI::DrawIconLabel(MaraeUI::EditorIcon::Cube,
                 UI("Criar objeto na cena"), ImVec4(0.75f, 0.82f, 0.92f, 1.0f));
@@ -4854,12 +4857,12 @@ void InspectorPanel::Draw(Application& app)
                 createSceneObject(UI("Wedge"), MaraeUI::EditorIcon::Wedge, [&]() { app.CreateWedgeEntity(); });
             }
 
-            createSceneObject(UI("Tri?ngulo 2D"), MaraeUI::EditorIcon::Triangle, [&]() { app.CreateTriangleEntity(); });
+            createSceneObject(UI("Triângulo 2D"), MaraeUI::EditorIcon::Triangle, [&]() { app.CreateTriangleEntity(); });
             createSceneObject(UI("Quad / Plano 2D"), MaraeUI::EditorIcon::Image, [&]() { app.CreateQuadEntity(); });
             if (!app.Is2DWorldMode())
             {
                 createSceneObject(UI("Plano 3D"), MaraeUI::EditorIcon::Plane, [&]() { app.CreatePlaneEntity(); });
-                createSceneObject(UI("C?mera"), MaraeUI::EditorIcon::Camera, [&]() { app.CreateCameraEntity(); });
+                createSceneObject(UI("Câmera"), MaraeUI::EditorIcon::Camera, [&]() { app.CreateCameraEntity(); });
             }
             ImGui::Dummy({0.f, 4.f});
             ImGui::Separator();
@@ -5021,18 +5024,18 @@ void InspectorPanel::DrawCameraInspector(Application& app, Entity& entity)
     bool changed = false;
     changed |= ImGui::Checkbox(UI("Ativa no runtime##Camera"), &camera.Enabled);
     DrawHelpMarker("CameraEnabled",
-        "Define se esta ? uma c?mera dispon?vel para assumir a visão da cena. "
-        "A primeira c?mera ativa encontrada ? usada; se nenhuma estiver ativa, o fly camera permanece em uso.");
+        "Define se esta é uma câmera disponível para assumir a visão da cena. "
+        "A primeira câmera ativa encontrada é usada; se nenhuma estiver ativa, o fly camera permanece em uso.");
     changed |= ImGui::Checkbox(UI("Mostrar preview##Camera"), &camera.PreviewEnabled);
     DrawHelpMarker("CameraPreview",
-        "Mostra no Inspector a imagem renderizada exatamente pela posi??o e orienta??o desta c?mera.");
+        "Mostra no Inspector a imagem renderizada exatamente pela posição e orientação desta câmera.");
     changed |= ImGui::Checkbox(UI("Mostrar linhas na viewport (Gizmo/Frustum)##CameraGizmo"), &camera.ShowFrustumGizmo);
     DrawHelpMarker("CameraGizmo",
-        "Desenha as linhas amareladas/azuis do corpo e pir?mide de proje??o da c?mera na viewport do editor.");
+        "Desenha as linhas amareladas/azuis do corpo e pirâmide de projeção da câmera na viewport do editor.");
     if (camera.Orthographic)
-        ImGui::TextDisabled(UI("Proje??o ortogr?fica"));
+        ImGui::TextDisabled(UI("Projeção ortográfica"));
     else
-        ImGui::TextDisabled(UI("Proje??o perspectiva"));
+        ImGui::TextDisabled(UI("Projeção perspectiva"));
 
     changed |= ImGui::Checkbox(UI("Ortográfica##Camera"), &camera.Orthographic);
     DrawHelpMarker("CameraProjection",
@@ -5041,13 +5044,13 @@ void InspectorPanel::DrawCameraInspector(Application& app, Entity& entity)
     if (camera.Orthographic)
         changed |= ImGui::DragFloat(UI("Tamanho##Camera"), &camera.OrthographicSize, 0.05f, 0.1f, 10000.0f, "%.2f");
     else
-        changed |= ImGui::SliderFloat(UI("Campo de visão##Camera"), &camera.FieldOfView, 1.0f, 179.0f, "%.1f?");
+        changed |= ImGui::SliderFloat(UI("Campo de visão##Camera"), &camera.FieldOfView, 1.0f, 179.0f, "%.1f°");
     changed |= ImGui::DragFloat(UI("Near Clip##Camera"), &camera.NearClip, 0.01f, 0.001f, 1000.0f, "%.3f");
     DrawHelpMarker("CameraNearClip",
-        "Dist?ncia m?nima vis?vel a partir da c?mera. Aumentar demais pode esconder objetos pr?ximos.");
+        "Distância mínima visível a partir da câmera. Aumentar demais pode esconder objetos próximos.");
     changed |= ImGui::DragFloat(UI("Far Clip##Camera"), &camera.FarClip, 1.0f, 1.0f, 100000.0f, "%.1f");
     DrawHelpMarker("CameraFarClip",
-        "Dist?ncia m?xima vis?vel. Use o menor valor que cubra a cena para melhorar a precisão do depth buffer.");
+        "Distância máxima visível. Use o menor valor que cubra a cena para melhorar a precisão do depth buffer.");
     camera.NearClip = std::max(0.001f, camera.NearClip);
     camera.FarClip = std::max(camera.NearClip + 0.01f, camera.FarClip);
     camera.FieldOfView = std::clamp(camera.FieldOfView, 1.0f, 179.0f);
@@ -5064,17 +5067,17 @@ void InspectorPanel::DrawCameraInspector(Application& app, Entity& entity)
         const uint32_t texture = app.GetCameraPreviewTexture();
         if (texture != 0 && app.GetWindow().GetGraphicsAPI() == GraphicsAPI::OpenGL)
         {
-            ImGui::TextColored(ImVec4(0.45f, 0.80f, 1.0f, 1.0f), UI("Preview da c?mera"));
+            ImGui::TextColored(ImVec4(0.45f, 0.80f, 1.0f, 1.0f), UI("Preview da câmera"));
             ImGui::Image((ImTextureID)(intptr_t)texture,
                          ImVec2(previewWidth, previewHeight),
                          ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f));
         }
         else if (texture != 0)
-            ImGui::TextDisabled(UI("Preview usa OpenGL; indispon?vel na apresenta??o Vulkan."));
+            ImGui::TextDisabled(UI("Preview usa OpenGL; indisponível na apresentação Vulkan."));
     }
     else
     {
-        ImGui::TextDisabled(UI("Ative a c?mera e o preview para visualizar a imagem."));
+        ImGui::TextDisabled(UI("Ative a câmera e o preview para visualizar a imagem."));
     }
 }
 
@@ -5084,7 +5087,7 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
     if (!component.MeshData || !component.MeshData->IsValid() ||
         component.MeshData->GetVertices().empty())
     {
-        ImGui::TextWrapped(UI("Este objeto não possui uma malha edit?vel."));
+        ImGui::TextWrapped(UI("Este objeto não possui uma malha editável."));
         ImGui::TextDisabled(UI("Importe um modelo ou crie um primitivo para começar."));
         return;
     }
@@ -5114,7 +5117,7 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
     const size_t faceCount = topologySnapshot.Faces.size();
     ImGui::TextColored(ImVec4(0.45f, 0.80f, 1.0f, 1.0f), UI("Modo Modelador"));
     ImGui::TextWrapped(
-        UI("Edite a malha diretamente no objeto. A primeira opera??o cria uma c?pia local, "
+        UI("Edite a malha diretamente no objeto. A primeira operação cria uma cópia local, "
            "para não alterar outros objetos que usam o mesmo mesh."));
     ImGui::Separator();
 
@@ -5161,11 +5164,11 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
         }
     }
 
-    ImGui::TextUnformatted(UI("Sele??o"));
+    ImGui::TextUnformatted(UI("Seleção"));
     DrawHelpMarker("SelectionScope",
         "Escolha o tipo de componente que será selecionado na Viewport. "
-        "V?rtices são pontos, arestas são linhas e faces são tri?ngulos. "
-        "Clique na malha ou arraste um ret?ngulo para selecionar.");
+        "Vértices são pontos, arestas são linhas e faces são triângulos. "
+        "Clique na malha ou arraste um retângulo para selecionar.");
     if (ImGui::Button(UI("Vértices##ModelSelection")))
     {
         s_ModelingSelectionMode = 0;
@@ -5202,7 +5205,7 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
             s_ModelingSelection.push_back(static_cast<int>(index));
     }
     ImGui::SameLine();
-    if (ImGui::SmallButton(UI("Limpar sele??o##ModelSelection")))
+    if (ImGui::SmallButton(UI("Limpar seleção##ModelSelection")))
         s_ModelingSelection.clear();
     ImGui::SameLine();
     if (ImGui::SmallButton(UI("Inverter##ModelSelection")))
@@ -5219,12 +5222,12 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
         s_ModelingSelection = std::move(inverted);
     }
 
-    // ?? DIVIS?O DE MINI-FACES (GRADE E FORMAS) ??????????????????????????
+    // ?? DIVISÃO DE MINI-FACES (GRADE E FORMAS) ??????????????????????????
     if (ImGui::CollapsingHeader(UI("Divisão de Mini-Faces (Grade e Formas)##MiniFacesHeader"), ImGuiTreeNodeFlags_DefaultOpen))
     {
         ImGui::TextDisabled(UI("Configure as formas e o número de linhas verticais/horizontais desenhadas nas faces."));
 
-        const char* shapeItems[] = { "Quadrados (Quads)", "Ret?ngulos", "Tri?ngulos" };
+        const char* shapeItems[] = { "Quadrados (Quads)", "Retângulos", "Triângulos" };
         int currentShape = static_cast<int>(s_MiniFaceShape);
         if (ImGui::Combo(UI("Forma das Mini-Faces##MiniFaceShapeCombo"), &currentShape, shapeItems, IM_ARRAYSIZE(shapeItems)))
         {
@@ -5234,7 +5237,7 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
 
         const char* orientItems[] = { "Grade (Vertical e Horizontal)", "Vertical", "Horizontal" };
         int currentOrient = static_cast<int>(s_MiniFaceOrientation);
-        if (ImGui::Combo(UI("Orienta??o de Desenho##MiniFaceOrientCombo"), &currentOrient, orientItems, IM_ARRAYSIZE(orientItems)))
+        if (ImGui::Combo(UI("Orientação de Desenho##MiniFaceOrientCombo"), &currentOrient, orientItems, IM_ARRAYSIZE(orientItems)))
         {
             s_MiniFaceOrientation = static_cast<MiniFaceOrientation>(currentOrient);
             app.MarkDirty();
@@ -5259,7 +5262,7 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
             }
         }
 
-        if (ImGui::Checkbox(UI("Ocultar diagonais internas (evita tri?ngulo dentro de quadrado)##HideDiags"), &s_HideDiagonalLines))
+        if (ImGui::Checkbox(UI("Ocultar diagonais internas (evita triângulo dentro de quadrado)##HideDiags"), &s_HideDiagonalLines))
         {
             app.MarkDirty();
         }
@@ -5315,7 +5318,7 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
 
         ImGui::Dummy(ImVec2(0.0f, 4.0f));
 
-        // Bot?o para pintar faces selecionadas
+        // Botão para pintar faces selecionadas
         const bool canPaintFaces = (s_ModelingSelectionMode == 2 && !s_ModelingSelection.empty());
         if (!canPaintFaces) ImGui::BeginDisabled();
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.15f, 0.50f, 0.85f, 1.0f));
@@ -5352,7 +5355,7 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
                 "Define o raio do pincel em pixels da textura. Valores maiores pintam uma área maior.");
             ImGui::SliderFloat(UI("Suavidade (Falloff)##BrushSoft"), &MeshPainter::GetBrushSoftness(), 0.0f, 1.0f, "%.2f");
             DrawHelpMarker("BrushSoftness",
-                "Controla a suavidade da borda: 0 pinta com borda firme; 1 cria uma transição suave at? a borda.");
+                "Controla a suavidade da borda: 0 pinta com borda firme; 1 cria uma transição suave até a borda.");
             ImGui::SliderFloat(UI("Opacidade##BrushOpacity"), &MeshPainter::GetBrushOpacity(), 0.05f, 1.0f, "%.2f");
             DrawHelpMarker("BrushOpacity",
                 "Define quanto da nova cor mistura com a cor existente a cada passada do pincel.");
@@ -5410,7 +5413,7 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
         command.MeshBefore = beforeVertices;
         command.MeshAfter = std::move(vertices);
         app.GetUndoRedoManager().Push(command);
-        // ?ndices de faces deixam de ser confi?veis ap?s alterar a topologia se não forem atualizados.
+        // índices de faces deixam de ser confiáveis após alterar a topologia se não forem atualizados.
         if (nextSelection.empty())
             s_ModelingSelection.clear();
         else
@@ -5419,9 +5422,9 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
     };
 
     // As ferramentas novas operam no domínio topológico compartilhado e só
-    // convertem de volta para o formato do renderer no fim da transa??o. Isso
+    // convertem de volta para o formato do renderer no fim da transação. Isso
     // mantém Undo/Redo, assets e o objeto da cena no mesmo fluxo.
-    auto applyTopology = [&](auto operation, const char* tag)
+    auto applyTopology = [&](auto operation, const char* tag, bool smoothOutput = false)
     {
         nextSelection.clear();
         MeshTopology mesh = MeshTopology::FromVertices(component.MeshData->GetVertices());
@@ -5438,18 +5441,18 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
         }
         if (!mesh.IsValid())
             return;
-        applyMesh(mesh.ToVertices(false), tag);
+        applyMesh(mesh.ToVertices(smoothOutput), tag);
     };
 
     if (ImGui::CollapsingHeader(UI("Ferramentas de topologia##ModelingTopology"),
                                ImGuiTreeNodeFlags_DefaultOpen))
     {
         ImGui::TextDisabled(
-            "Edi??o integrada: o resultado continua sendo uma Mesh da cena e pode ser usado imediatamente em materiais, f?sica e gameplay.");
-        ImGui::Checkbox(UI("Edi??o proporcional##ModelingTopology"), &s_ModelingProportional);
+            "Edição integrada: o resultado continua sendo uma Mesh da cena e pode ser usado imediatamente em materiais, física e gameplay.");
+        ImGui::Checkbox(UI("Edição proporcional##ModelingTopology"), &s_ModelingProportional);
         DrawHelpMarker("ProportionalEdit",
-            "A edi??o proporcional tamb?m move, gira ou escala componentes pr?ximos da sele??o. "
-            "O Raio define at? que dist?ncia essa influ?ncia alcan?a.");
+            "A edição proporcional também move, gira ou escala componentes próximos da seleção. "
+            "O Raio define até que distância essa influência alcança.");
         ImGui::SameLine();
         ImGui::DragFloat(UI("Raio##ModelingTopology"), &s_ModelingProportionalRadius,
                          0.01f, 0.01f, 100.0f, "%.2f");
@@ -5458,7 +5461,7 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
                           0.01f, -1000.0f, 1000.0f, "%.3f");
         ImGui::DragFloat3("Girar (graus)##ModelingTransform", &s_ModelingRotation.x,
                           0.25f, -360.0f, 360.0f, "%.2f");
-        ImGui::TextUnformatted(UI("Escalar sele??o"));
+        ImGui::TextUnformatted(UI("Escalar seleção"));
         const float modelingScaleAvail = ImGui::GetContentRegionAvail().x;
         const float modelingScaleGap = ImGui::GetStyle().ItemSpacing.x;
         const float modelingResetWidth = 38.0f;
@@ -5471,7 +5474,7 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
         }
         if (ImGui::IsItemHovered())
         {
-            ImGui::SetTooltip(UI("Trava ou libera propor??o uniforme da escala ao transformar a sele??o."));
+            ImGui::SetTooltip(UI("Trava ou libera proporção uniforme da escala ao transformar a seleção."));
         }
         ImGui::SameLine();
         if (MaraeUI::IconButton(MaraeUI::EditorIcon::Reset,
@@ -5480,7 +5483,7 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
             s_ModelingScale = glm::vec3(1.0f);
         }
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip(UI("Redefine a escala da sele??o para 1 ? 1 ? 1."));
+            ImGui::SetTooltip(UI("Redefine a escala da seleção para 1 × 1 × 1."));
 
         glm::vec3 oldModScale = s_ModelingScale;
         if (ImGui::DragFloat3(UI("Escalar##ModelingTransform"), &s_ModelingScale.x,
@@ -5502,7 +5505,7 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
                     std::max(0.001f, oldModScale.z * ratio));
             }
         }
-        if (ImGui::Button(UI("Aplicar transforma??o precisa##ModelingTransform"), ImVec2(-1.0f, 0.0f)))
+        if (ImGui::Button(UI("Aplicar transformação precisa##ModelingTransform"), ImVec2(-1.0f, 0.0f)))
         {
             applyTopology([&](MeshTopology& mesh, const ModelingSelection& selection)
             {
@@ -5516,7 +5519,7 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
         ImGui::Separator();
         ImGui::TextUnformatted(UI("Operações de topologia"));
         DrawHelpMarker("TopologyOperations",
-            "Extrude cria uma nova regi?o a partir das faces. Inset cria uma borda interna. "
+            "Extrude cria uma nova região a partir das faces. Inset cria uma borda interna. "
             "Bevel arredonda ou chanfrar as bordas. Loop Cut adiciona uma divisão e Knife corta a malha.");
         // Atalhos de teclado no topo das ferramentas
         ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.12f, 0.16f, 0.22f, 0.60f));
@@ -5580,11 +5583,11 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
             applyTopology([](MeshTopology& mesh, const ModelingSelection& selection)
             { ModelingToolset::PokeSelectedFaces(mesh, selection, 0.0f); }, "Modeling::Poke");
         ImGui::SameLine();
-        if (ImGui::Button(UI("Soldar por dist?ncia##ModelingTopology"), ImVec2(150.0f, 0.0f)))
+        if (ImGui::Button(UI("Soldar por distância##ModelingTopology"), ImVec2(150.0f, 0.0f)))
             applyTopology([](MeshTopology& mesh, const ModelingSelection&)
             { ModelingToolset::WeldByDistance(mesh, 0.02f); }, "Modeling::Weld");
 
-        if (ImGui::Button(UI("Tor??o Y (Twist)##ModelingTopology"), ImVec2(150.0f, 0.0f)))
+        if (ImGui::Button(UI("Torção Y (Twist)##ModelingTopology"), ImVec2(150.0f, 0.0f)))
             applyTopology([](MeshTopology& mesh, const ModelingSelection& selection)
             { ModelingToolset::TwistSelected(mesh, selection, 1, 45.0f); }, "Modeling::Twist");
 
@@ -5688,7 +5691,7 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
         ImGui::SameLine();
         if (ImGui::Button(UI("Smooth Shading##ModelingTopology"), ImVec2(180.0f, 0.0f)))
             applyTopology([](MeshTopology& mesh, const ModelingSelection&)
-            { ModelingToolset::SetSmoothShading(mesh); }, "Modeling::SmoothShading");
+            { ModelingToolset::SetSmoothShading(mesh); }, "Modeling::SmoothShading", true);
     }
 
     const bool hasFaceSelection =
@@ -5761,16 +5764,16 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
     ImGui::Spacing();
     ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.18f, 0.40f, 0.65f, 0.85f));
     const bool polygonDetailsOpen = ImGui::CollapsingHeader(
-        UI("Quantidade de Pol?gonos e Resolu??o##ModelPolyDetail"),
+        UI("Quantidade de Polígonos e Resolução##ModelPolyDetail"),
         ImGuiTreeNodeFlags_DefaultOpen);
     ImGui::PopStyleColor();
     if (polygonDetailsOpen)
     {
         const size_t renderVertexCount = component.MeshData->GetVertexCount();
         const size_t triangleCount = renderVertexCount / 3;
-        ImGui::Text(UI("%zu tri?ngulos | %zu v?rtices ?nicos | %zu v?rtices renderizados"),
+        ImGui::Text(UI("%zu triângulos | %zu vértices únicos | %zu vértices renderizados"),
                     triangleCount, vertexCount, renderVertexCount);
-        ImGui::TextDisabled(UI("Altera??es de topologia entram no Undo/Redo e são salvas como mesh local."));
+        ImGui::TextDisabled(UI("Alterações de topologia entram no Undo/Redo e são salvas como mesh local."));
 
         size_t selectedFaceCount = 0;
         if (hasFaceSelection)
@@ -5807,12 +5810,12 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
         ImGui::Separator();
         if (hasFaceSelection)
         {
-            ImGui::Text(UI("Subdivisão da sele??o: %zu faces ? estimativa de %zu v?rtices"),
+            ImGui::Text(UI("Subdivisão da seleção: %zu faces → estimativa de %zu vértices"),
                         selectedFaceCount, projectedVertices);
         }
         else if (maxDensityLevels > 0)
         {
-            ImGui::SliderInt(UI("N?veis de subdivisão##ModelResolution"),
+            ImGui::SliderInt(UI("Níveis de subdivisão##ModelResolution"),
                              &s_ModelingResolutionLevels, 1, maxDensityLevels);
             projectedVertices = renderVertexCount;
             for (int level = 0; level < s_ModelingResolutionLevels; ++level)
@@ -5822,7 +5825,7 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
         }
         else
         {
-            ImGui::TextDisabled(UI("Mesh acima do limite seguro para subdivisão (%zu v?rtices)."),
+            ImGui::TextDisabled(UI("Mesh acima do limite seguro para subdivisão (%zu vértices)."),
                                 kMaxModelingVertices);
         }
 
@@ -5848,14 +5851,14 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
         }
         if (!canSubdivide) ImGui::EndDisabled();
         if (hasFaceSelection)
-            ImGui::TextDisabled(UI("Cada tri?ngulo selecionado vira quatro; as normais de origem são preservadas."));
+            ImGui::TextDisabled(UI("Cada triângulo selecionado vira quatro; as normais de origem são preservadas."));
         else
             ImGui::TextDisabled(UI("A subdivisão aumenta a densidade, mas não arredonda nem suaviza o contorno."));
 
         ImGui::Separator();
-        ImGui::TextUnformatted(UI("Simplifica??o segura"));
-        ImGui::TextWrapped(UI("Colapsa arestas curtas e protege a forma; a propor??o ? aproximada e pode não ser atingida em malhas que exigiriam abrir buracos."));
-        ImGui::DragFloat(UI("Propor??o de tri?ngulos##ModelPolyDecimate"),
+        ImGui::TextUnformatted(UI("Simplificação segura"));
+        ImGui::TextWrapped(UI("Colapsa arestas curtas e protege a forma; a proporção é aproximada e pode não ser atingida em malhas que exigiriam abrir buracos."));
+        ImGui::DragFloat(UI("Proporção de triângulos##ModelPolyDecimate"),
                          &s_ModelingDecimateRatio, 0.01f, 0.05f, 1.0f, "%.2f");
         if (ImGui::Button(UI("Simplificar malha##ModelPolyDecimate"), ImVec2(-1.0f, 0.0f)))
         {
@@ -5870,8 +5873,8 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
         if (SupportsRadialResolution(entity))
         {
             ImGui::Separator();
-            ImGui::TextUnformatted(UI("Resolu??o radial da primitiva"));
-            ImGui::TextWrapped(UI("Dispon?vel somente antes de editar a malha; a aplica??o recria a primitiva base e ? revers?vel pelo Undo."));
+            ImGui::TextUnformatted(UI("Resolução radial da primitiva"));
+            ImGui::TextWrapped(UI("Disponível somente antes de editar a malha; a aplicação recria a primitiva base e é reversível pelo Undo."));
             ImGui::SliderInt(UI("Setores##ModelRadialResolution"),
                              &s_ModelingRadialSectors, 3, 128);
             if (ImGui::Button(UI("Aplicar setores radiais##ModelRadialResolution"),
@@ -5895,7 +5898,7 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
     }
 
     ImGui::Separator();
-    ImGui::TextUnformatted(UI("Limpeza e otimiza??o"));
+    ImGui::TextUnformatted(UI("Limpeza e otimização"));
     if (ImGui::Button(UI("Otimizar malha##Modeling"), ImVec2(-1.0f, 0.0f)))
     {
         std::vector<Vertex> vertices = component.MeshData->GetVertices();
@@ -5908,7 +5911,7 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
         ModelingOperations::RemoveInternalFaces(vertices);
         applyMesh(std::move(vertices), "Modeling::RemoveInternalFaces");
     }
-    if (ImGui::Button(UI("Remover tri?ngulos degenerados##Modeling"), ImVec2(-1.0f, 0.0f)))
+    if (ImGui::Button(UI("Remover triângulos degenerados##Modeling"), ImVec2(-1.0f, 0.0f)))
     {
         std::vector<Vertex> vertices = component.MeshData->GetVertices();
         ModelingOperations::RemoveDegenerate(vertices);
@@ -5935,19 +5938,30 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
 
     ImGui::Spacing();
     ImGui::TextDisabled(
-        "As edi??es são gravadas em Library/Generated e continuam depois de salvar o projeto.");
+        "As edições são gravadas em Library/Generated e continuam depois de salvar o projeto.");
 }
 
 void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
 {
     GlobalLightComponent& global = entity.GetGlobalLightComponent();
 
+    // Salvamento imediato das configurações de iluminação: cada ajuste marca a
+    // cena como suja e acumula um pedido de gravação. A gravação em disco só
+    // acontece quando nenhum controle está ativo (o usuário soltou o slider ou
+    // confirmou o campo), evitando gravar a cena a cada frame do arrasto.
+    static bool s_LightingSavePending = false;
+    const auto touch = [&app]()
+    {
+        app.MarkDirty();
+        s_LightingSavePending = true;
+    };
+
     ImGui::TextColored(ImVec4(0.55f, 0.82f, 1.0f, 1.0f), UI("Global Light"));
     ImGui::TextWrapped(UI("Controla o clima visual da cena sem alterar as cores dos meshes."));
     ImGui::Separator();
 
-    if (ImGui::Checkbox(UI("Ativo"), &global.Enabled)) app.MarkDirty();
-    ImGui::TextDisabled(UI("Afeta o c?u, a ilumina??o renderizada e as sombras."));
+    if (ImGui::Checkbox(UI("Ativo"), &global.Enabled)) touch();
+    ImGui::TextDisabled(UI("Afeta o céu, a iluminação renderizada e as sombras."));
 
     auto& lighting = app.GetScene().GetLightingManager();
     if (ImGui::CollapsingHeader(UI("Céu e nuvens"), ImGuiTreeNodeFlags_DefaultOpen))
@@ -5960,23 +5974,23 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
                 color = Vector3(std::clamp(rgb[0], 0.0f, 3.0f),
                                 std::clamp(rgb[1], 0.0f, 3.0f),
                                 std::clamp(rgb[2], 0.0f, 3.0f));
-                app.MarkDirty();
+                touch();
             }
         };
         editSkyColor("Cor do céu (zênite)", global.Lighting.SkyZenithColor);
         editSkyColor("Cor do horizonte", global.Lighting.SkyHorizonColor);
         editSkyColor("Cor abaixo do horizonte", global.Lighting.SkyGroundColor);
-        if (ImGui::Checkbox(UI("Nuvens"), &global.Lighting.CloudsEnabled)) app.MarkDirty();
+        if (ImGui::Checkbox(UI("Nuvens"), &global.Lighting.CloudsEnabled)) touch();
         if (global.Lighting.CloudsEnabled)
         {
             editSkyColor("Cor das nuvens", global.Lighting.CloudColor);
-            if (ImGui::SliderFloat(UI("Quantidade de nuvens"), &global.Lighting.CloudAmount, 0.0f, 1.0f, "%.2f")) app.MarkDirty();
-            if (ImGui::SliderInt(UI("Detalhe das nuvens"), &global.Lighting.CloudOctaves, 1, 5)) app.MarkDirty();
-            if (ImGui::Checkbox(UI("Movimento das nuvens"), &global.Lighting.CloudMovementEnabled)) app.MarkDirty();
+            if (ImGui::SliderFloat(UI("Quantidade de nuvens"), &global.Lighting.CloudAmount, 0.0f, 1.0f, "%.2f")) touch();
+            if (ImGui::SliderInt(UI("Detalhe das nuvens"), &global.Lighting.CloudOctaves, 1, 5)) touch();
+            if (ImGui::Checkbox(UI("Movimento das nuvens"), &global.Lighting.CloudMovementEnabled)) touch();
             if (global.Lighting.CloudMovementEnabled)
-                if (ImGui::SliderFloat(UI("Velocidade das nuvens"), &global.Lighting.CloudSpeed, 0.0f, 10.0f, "%.2fx")) app.MarkDirty();
+                if (ImGui::SliderFloat(UI("Velocidade das nuvens"), &global.Lighting.CloudSpeed, 0.0f, 10.0f, "%.2fx")) touch();
             ImGui::Separator();
-            if (ImGui::Checkbox(UI("Nuvens volumétricas 3D"), &global.Lighting.VolumetricCloudsEnabled)) app.MarkDirty();
+            if (ImGui::Checkbox(UI("Nuvens volumétricas 3D"), &global.Lighting.VolumetricCloudsEnabled)) touch();
             if (global.Lighting.VolumetricCloudsEnabled)
             {
                 ImGui::TextDisabled(UI("Camada volumétrica por ray marching; pode reduzir o FPS. Use o perfil Ultra para mais passos."));
@@ -5985,56 +5999,56 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
                     ImGui::TextColored(ImVec4(1.0f, 0.72f, 0.28f, 1.0f), UI("O perfil gráfico atual desativa nuvens volumétricas para preservar desempenho."));
                 else if (app.GetGraphicsQuality() == GraphicsQuality::Balanced)
                     ImGui::TextDisabled(UI("No perfil Equilibrado, a quantidade de passos é limitada para manter o custo menor."));
-                if (ImGui::DragFloat(UI("Altura da base"), &global.Lighting.VolumetricCloudBaseHeight, 10.0f, 0.0f, 10000.0f, "%.0f m")) app.MarkDirty();
-                if (ImGui::DragFloat(UI("Espessura da camada"), &global.Lighting.VolumetricCloudThickness, 10.0f, 10.0f, 5000.0f, "%.0f m")) app.MarkDirty();
-                if (ImGui::SliderFloat(UI("Volume / densidade"), &global.Lighting.VolumetricCloudDensity, 0.0f, 3.0f, "%.2f")) app.MarkDirty();
-                if (ImGui::SliderFloat(UI("Escala das nuvens"), &global.Lighting.VolumetricCloudScale, 0.25f, 4.0f, "%.2fx")) app.MarkDirty();
-                if (ImGui::SliderInt(UI("Passos de ray marching"), &global.Lighting.VolumetricCloudSteps, 4, 16)) app.MarkDirty();
-                ImGui::TextDisabled(UI("A altura e a espessura são medidas em metros do mundo; as nuvens s? aparecem acima do horizonte."));
+                if (ImGui::DragFloat(UI("Altura da base"), &global.Lighting.VolumetricCloudBaseHeight, 10.0f, 0.0f, 10000.0f, "%.0f m")) touch();
+                if (ImGui::DragFloat(UI("Espessura da camada"), &global.Lighting.VolumetricCloudThickness, 10.0f, 10.0f, 5000.0f, "%.0f m")) touch();
+                if (ImGui::SliderFloat(UI("Volume / densidade"), &global.Lighting.VolumetricCloudDensity, 0.0f, 3.0f, "%.2f")) touch();
+                if (ImGui::SliderFloat(UI("Escala das nuvens"), &global.Lighting.VolumetricCloudScale, 0.25f, 4.0f, "%.2fx")) touch();
+                if (ImGui::SliderInt(UI("Passos de ray marching"), &global.Lighting.VolumetricCloudSteps, 4, 16)) touch();
+                ImGui::TextDisabled(UI("A altura e a espessura são medidas em metros do mundo; as nuvens só aparecem acima do horizonte."));
             }
             ImGui::TextDisabled(UI("Colors and density appear immediately in the 3D viewport."));
         }
     }
 
-    if (ImGui::CollapsingHeader(UI("Efeitos de renderiza??o avan?ada")))
+    if (ImGui::CollapsingHeader(UI("Efeitos de renderização avançada")))
     {
         ImGui::TextWrapped(UI("Efeitos opcionais de alto custo. Recomendados no perfil Ultra; podem ser desligados individualmente."));
-        if (ImGui::Checkbox(UI("Oclusão de ambiente em espa?o de tela (SSAO)"), &global.Lighting.ScreenSpaceAOEnabled)) app.MarkDirty();
+        if (ImGui::Checkbox(UI("Oclusão de ambiente em espaço de tela (SSAO)"), &global.Lighting.ScreenSpaceAOEnabled)) touch();
         if (global.Lighting.ScreenSpaceAOEnabled)
         {
-            if (ImGui::SliderFloat(UI("Força do SSAO"), &global.Lighting.ScreenSpaceAOIntensity, 0.0f, 1.0f, "%.2f")) app.MarkDirty();
-            if (ImGui::SliderFloat(UI("Raio do SSAO"), &global.Lighting.ScreenSpaceAORadius, 0.1f, 5.0f, "%.2f m")) app.MarkDirty();
+            if (ImGui::SliderFloat(UI("Força do SSAO"), &global.Lighting.ScreenSpaceAOIntensity, 0.0f, 1.0f, "%.2f")) touch();
+            if (ImGui::SliderFloat(UI("Raio do SSAO"), &global.Lighting.ScreenSpaceAORadius, 0.1f, 5.0f, "%.2f m")) touch();
         }
 
-        if (ImGui::Checkbox(UI("Reflexos em espaço de tela (SSR)"), &global.Lighting.ScreenSpaceReflectionsEnabled)) app.MarkDirty();
+        if (ImGui::Checkbox(UI("Reflexos em espaço de tela (SSR)"), &global.Lighting.ScreenSpaceReflectionsEnabled)) touch();
         if (global.Lighting.ScreenSpaceReflectionsEnabled)
         {
-            if (ImGui::SliderFloat(UI("Intensidade do SSR"), &global.Lighting.ScreenSpaceReflectionsStrength, 0.0f, 0.6f, "%.2f")) app.MarkDirty();
-            if (ImGui::SliderFloat(UI("Dist?ncia m?xima do SSR"), &global.Lighting.ScreenSpaceReflectionsDistance, 1.0f, 100.0f, "%.0f m")) app.MarkDirty();
-            ImGui::TextDisabled(UI("SSR s? reflete o que est? vis?vel na tela e não usa roughness por material."));
+            if (ImGui::SliderFloat(UI("Intensidade do SSR"), &global.Lighting.ScreenSpaceReflectionsStrength, 0.0f, 0.6f, "%.2f")) touch();
+            if (ImGui::SliderFloat(UI("Distância máxima do SSR"), &global.Lighting.ScreenSpaceReflectionsDistance, 1.0f, 100.0f, "%.0f m")) touch();
+            ImGui::TextDisabled(UI("SSR só reflete o que está visível na tela e não usa roughness por material."));
         }
 
-        if (ImGui::Checkbox(UI("Antisserrilhado temporal (TAA)"), &global.Lighting.TemporalAAEnabled)) app.MarkDirty();
+        if (ImGui::Checkbox(UI("Antisserrilhado temporal (TAA)"), &global.Lighting.TemporalAAEnabled)) touch();
         if (global.Lighting.TemporalAAEnabled)
         {
-            if (ImGui::SliderFloat(UI("Peso do histórico TAA"), &global.Lighting.TemporalAAHistoryWeight, 0.02f, 0.25f, "%.2f")) app.MarkDirty();
-            ImGui::TextDisabled(UI("TAA conservador com rejei??o por profundidade. O renderer ainda não fornece vetores de movimento, ent?o objetos r?pidos podem deixar rastros leves."));
+            if (ImGui::SliderFloat(UI("Peso do histórico TAA"), &global.Lighting.TemporalAAHistoryWeight, 0.02f, 0.25f, "%.2f")) touch();
+            ImGui::TextDisabled(UI("TAA conservador com rejeição por profundidade. O renderer ainda não fornece vetores de movimento, então objetos rápidos podem deixar rastros leves."));
         }
     }
 
-    if (ImGui::CollapsingHeader(UI("Luz principal e ilumina??o"), ImGuiTreeNodeFlags_DefaultOpen))
+    if (ImGui::CollapsingHeader(UI("Luz principal e iluminação"), ImGuiTreeNodeFlags_DefaultOpen))
     {
         float sunDir[3] = {
             lighting.Sun.Direction.X,
             lighting.Sun.Direction.Y,
             lighting.Sun.Direction.Z
         };
-        if (ImGui::DragFloat3(UI("Dire??o da luz principal"), sunDir, 0.01f, -1.0f, 1.0f))
+        if (ImGui::DragFloat3(UI("Direção da luz principal"), sunDir, 0.01f, -1.0f, 1.0f))
         {
             lighting.Sun.Direction.X = sunDir[0];
             lighting.Sun.Direction.Y = sunDir[1];
             lighting.Sun.Direction.Z = sunDir[2];
-            app.MarkDirty();
+            touch();
         }
 
         float sunColor[3] = {
@@ -6047,30 +6061,30 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
             lighting.Sun.Color.X = sunColor[0];
             lighting.Sun.Color.Y = sunColor[1];
             lighting.Sun.Color.Z = sunColor[2];
-            app.MarkDirty();
+            touch();
         }
-        if (ImGui::SliderFloat(UI("Intensidade da luz principal"), &lighting.Sun.Intensity, 0.0f, 10.0f)) app.MarkDirty();
-        if (ImGui::Checkbox(UI("Usar temperatura da luz"), &lighting.Sun.UseTemperature)) app.MarkDirty();
+        if (ImGui::SliderFloat(UI("Intensidade da luz principal"), &lighting.Sun.Intensity, 0.0f, 10.0f)) touch();
+        if (ImGui::Checkbox(UI("Usar temperatura da luz"), &lighting.Sun.UseTemperature)) touch();
         if (lighting.Sun.UseTemperature)
             if (ImGui::DragFloat(UI("Temperatura da luz"), &lighting.Sun.TemperatureKelvin,
-                                 50.0f, 1000.0f, 40000.0f, "%.0f K")) app.MarkDirty();
+                                 50.0f, 1000.0f, 40000.0f, "%.0f K")) touch();
 
-        if (ImGui::SliderFloat(UI("Intensidade ambiente"), &app.GetAmbientLight(), 0.0f, 2.0f, "%.2f")) app.MarkDirty();
+        if (ImGui::SliderFloat(UI("Intensidade ambiente"), &app.GetAmbientLight(), 0.0f, 2.0f, "%.2f")) touch();
     }
 
-    if (ImGui::CollapsingHeader(UI("Ilumina??o avan?ada"), ImGuiTreeNodeFlags_DefaultOpen))
+    if (ImGui::CollapsingHeader(UI("Iluminação avançada"), ImGuiTreeNodeFlags_DefaultOpen))
     {
-        ImGui::TextWrapped(UI("Op??es avan?adas de luz e sombra pertencem ? cena e são controladas pelo Global Lighting."));
-        ImGui::TextDisabled(UI("Qualidade da ilumina??o e perfil gr?fico do projeto são controles diferentes. O perfil gr?fico pode limitar o n?mero de cascatas efetivas. Ray tracing real e reflexos por hardware ainda não são suportados."));
-        if (ImGui::Checkbox(UI("Ativar sistema de ilumina??o avan?ado"), &lighting.Settings.Enabled)) app.MarkDirty();
+        ImGui::TextWrapped(UI("Opções avançadas de luz e sombra pertencem à cena e são controladas pelo Global Lighting."));
+        ImGui::TextDisabled(UI("Qualidade da iluminação e perfil gráfico do projeto são controles diferentes. O perfil gráfico pode limitar o número de cascatas efetivas. Ray tracing real e reflexos por hardware ainda não são suportados."));
+        if (ImGui::Checkbox(UI("Ativar sistema de iluminação avançado"), &lighting.Settings.Enabled)) touch();
         if (lighting.Settings.Enabled)
         {
             const char* qualityNames[] = { "Performance", "Balanced", "High", "Ultra" };
             int quality = static_cast<int>(lighting.Settings.Quality);
-            if (ImGui::Combo(UI("Qualidade da ilumina??o"), &quality, qualityNames, 4))
+            if (ImGui::Combo(UI("Qualidade da iluminação"), &quality, qualityNames, 4))
             {
                 lighting.Settings.Quality = static_cast<LightingQuality>(std::clamp(quality, 0, 3));
-                app.MarkDirty();
+                touch();
             }
             const auto& shadowRenderer = app.GetRenderer().GetSceneRenderer();
             const int rendererCascadeBudget = std::clamp(
@@ -6086,7 +6100,7 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
                 ? std::min(lighting.Settings.ShadowDistance, 120.0f)
                 : lighting.Settings.ShadowDistance;
             // O renderer limita o alcance à densidade de texels do shadow map
-            // atual, para não esticar a resolu??o fixa at? virar borr?o.
+            // atual, para não esticar a resolução fixa até virar borrão.
             const float densityLimitedShadowDistance = ShadowSystem::ResolveEffectiveShadowDistance(
                 effectiveShadowDistance, shadowRenderer.GetShadowMapSize());
             const bool effectiveShadowsEnabled = shadowRenderer.AreShadowsEnabled() &&
@@ -6108,26 +6122,26 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
                 shadowRenderer.GetShadowMapSize());
             if (densityLimitedShadowDistance + 0.5f < effectiveShadowDistance)
             {
-                ImGui::TextWrapped(UI("Alcance efetivo limitado a %.0f m pela densidade de texels do shadow map. Aumente a resolu??o do mapa de sombras para estender o alcance com nitidez."),
+                ImGui::TextWrapped(UI("Alcance efetivo limitado a %.0f m pela densidade de texels do shadow map. Aumente a resolução do mapa de sombras para estender o alcance com nitidez."),
                     densityLimitedShadowDistance);
             }
             if (rendererCascadeBudget < lightingCascadeCaps[lightingQualityIndex] ||
                 ultraPerformanceProfile || app.IsGraphicsSafetyFallbackActive())
             {
-                ImGui::TextWrapped(UI("O perfil gr?fico limita o or?amento real das sombras. A qualidade Ultra desta se??o não remove esse limite."));
+                ImGui::TextWrapped(UI("O perfil gráfico limita o orçamento real das sombras. A qualidade Ultra desta seção não remove esse limite."));
             }
-            if (ImGui::Checkbox(UI("Sombras din?micas"), &lighting.Settings.DynamicShadows)) app.MarkDirty();
-            if (ImGui::Checkbox(UI("Contact shadows (PCF local)"), &lighting.Settings.ContactShadows)) app.MarkDirty();
-            if (ImGui::Checkbox(UI("Ilumina??o indireta / irradi?ncia hemisf?rica"), &lighting.Settings.IndirectLighting)) app.MarkDirty();
-            if (ImGui::Checkbox(UI("Ilumina??o de ambiente"), &lighting.Settings.EnvironmentLighting)) app.MarkDirty();
-            if (ImGui::SliderFloat(UI("Intensidade indireta"), &lighting.Settings.IndirectIntensity, 0.0f, 2.0f, "%.2f")) app.MarkDirty();
-            if (ImGui::SliderFloat(UI("Força contact shadow"), &lighting.Settings.ContactShadowStrength, 0.0f, 1.0f, "%.2f")) app.MarkDirty();
-            if (ImGui::Checkbox(UI("Desfoque por dist?ncia - sol"), &lighting.Settings.DirectionalDistanceSoftening)) app.MarkDirty();
-            if (ImGui::SliderFloat(UI("Dist?ncia contact shadow"), &lighting.Settings.ContactShadowDistance, 0.01f, 10.0f, "%.2f m")) app.MarkDirty();
-            if (ImGui::SliderFloat(UI("Dist?ncia m?xima das sombras"), &lighting.Settings.ShadowDistance, 10.0f, 10000.0f, "%.0f m")) app.MarkDirty();
-            if (ImGui::SliderInt(UI("Máximo de Point Lights"), &lighting.Settings.MaxPointLights, 0, 8)) app.MarkDirty();
-            if (ImGui::SliderInt(UI("Máximo de Spot Lights"), &lighting.Settings.MaxSpotLights, 0, 8)) app.MarkDirty();
-            if (ImGui::SliderInt(UI("Luzes locais com sombra"), &lighting.Settings.MaxShadowedLocalLights, 0, 4)) app.MarkDirty();
+            if (ImGui::Checkbox(UI("Sombras dinâmicas"), &lighting.Settings.DynamicShadows)) touch();
+            if (ImGui::Checkbox(UI("Contact shadows (PCF local)"), &lighting.Settings.ContactShadows)) touch();
+            if (ImGui::Checkbox(UI("Iluminação indireta / irradiância hemisférica"), &lighting.Settings.IndirectLighting)) touch();
+            if (ImGui::Checkbox(UI("Iluminação de ambiente"), &lighting.Settings.EnvironmentLighting)) touch();
+            if (ImGui::SliderFloat(UI("Intensidade indireta"), &lighting.Settings.IndirectIntensity, 0.0f, 2.0f, "%.2f")) touch();
+            if (ImGui::SliderFloat(UI("Força contact shadow"), &lighting.Settings.ContactShadowStrength, 0.0f, 1.0f, "%.2f")) touch();
+            if (ImGui::Checkbox(UI("Desfoque por distância - sol"), &lighting.Settings.DirectionalDistanceSoftening)) touch();
+            if (ImGui::SliderFloat(UI("Distância contact shadow"), &lighting.Settings.ContactShadowDistance, 0.01f, 10.0f, "%.2f m")) touch();
+            if (ImGui::SliderFloat(UI("Distância máxima das sombras"), &lighting.Settings.ShadowDistance, 10.0f, 10000.0f, "%.0f m")) touch();
+            if (ImGui::SliderInt(UI("Máximo de Point Lights"), &lighting.Settings.MaxPointLights, 0, 8)) touch();
+            if (ImGui::SliderInt(UI("Máximo de Spot Lights"), &lighting.Settings.MaxSpotLights, 0, 8)) touch();
+            if (ImGui::SliderInt(UI("Luzes locais com sombra"), &lighting.Settings.MaxShadowedLocalLights, 0, 4)) touch();
             // Travas em potências de 2 para evitar resoluções ímpares/arbitrárias.
             {
                 static constexpr int kDirectionalResOptions[] = { 256, 512, 1024, 2048, 4096, 8192 };
@@ -6139,12 +6153,12 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
                     const int diff = std::abs(lighting.Settings.ShadowMapResolution - kDirectionalResOptions[i]);
                     if (diff < bestDiff) { bestDiff = diff; dirIdx = i; }
                 }
-                if (ImGui::Combo(UI("Resolu??o shadow map"), &dirIdx, kDirectionalResLabels, 6))
+                if (ImGui::Combo(UI("Resolução shadow map"), &dirIdx, kDirectionalResLabels, 6))
                 {
                     lighting.Settings.ShadowMapResolution = kDirectionalResOptions[dirIdx];
-                    app.MarkDirty();
+                    touch();
                 }
-                ImGui::SetItemTooltip(UI("Resolu??o m?xima aplicada nas bordas da sombra; o interior usa metade da densidade para poupar GPU. 8192 exige bastante VRAM (v?rias cascatas)."));
+                ImGui::SetItemTooltip(UI("Resolução máxima aplicada nas bordas da sombra; o interior usa metade da densidade para poupar GPU. 8192 exige bastante VRAM (várias cascatas)."));
             }
 
             {
@@ -6157,65 +6171,66 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
                     const int diff = std::abs(lighting.Settings.PointShadowMapResolution - kLocalResOptions[i]);
                     if (diff < bestDiff) { bestDiff = diff; localIdx = i; }
                 }
-                if (ImGui::Combo(UI("Resolu??o sombras locais"), &localIdx, kLocalResLabels, 6))
+                if (ImGui::Combo(UI("Resolução sombras locais"), &localIdx, kLocalResLabels, 6))
                 {
                     lighting.Settings.PointShadowMapResolution = kLocalResOptions[localIdx];
-                    app.MarkDirty();
+                    touch();
                 }
-                ImGui::SetItemTooltip(UI("Resolu??o das luzes artificiais (Point/Spot) travada em pot?ncias de 2, com bordas em resolu??o m?xima. 4096 multiplica por 6 faces (cubemap): use com modera??o."));
+                ImGui::SetItemTooltip(UI("Resolução das luzes artificiais (Point/Spot) travada em potências de 2, com bordas em resolução máxima. 4096 multiplica por 6 faces (cubemap): use com moderação."));
             }
             ImGui::Separator();
-            if (ImGui::Checkbox(UI("Ciclo de dia/noite"), &lighting.Settings.DayNightCycleEnabled)) app.MarkDirty();
-            if (ImGui::SliderFloat(UI("Hora local"), &lighting.Settings.DayTimeHours, 0.0f, 24.0f, "%.2f h")) app.MarkDirty();
+            if (ImGui::Checkbox(UI("Ciclo de dia/noite"), &lighting.Settings.DayNightCycleEnabled)) touch();
+            if (ImGui::SliderFloat(UI("Hora local"), &lighting.Settings.DayTimeHours, 0.0f, 24.0f, "%.2f h")) touch();
             if (ImGui::DragFloat(UI("Velocidade do ciclo"), &lighting.Settings.DayNightCycleSpeedHoursPerSecond,
-                                 0.0001f, 0.00001f, 0.5f, "%.5f h/s")) app.MarkDirty();
-            if (ImGui::SliderFloat(UI("Azimute do sol"), &lighting.Settings.SunAzimuthDegrees, -180.0f, 180.0f, "%.1f°")) app.MarkDirty();
-            if (ImGui::SliderFloat(UI("Di?metro angular do Sol/Lua"),
+                                 0.0001f, 0.00001f, 0.5f, "%.5f h/s")) touch();
+            if (ImGui::SliderFloat(UI("Azimute do sol"), &lighting.Settings.SunAzimuthDegrees, -180.0f, 180.0f, "%.1f°")) touch();
+            if (ImGui::SliderFloat(UI("Diâmetro angular do Sol/Lua"),
                 &lighting.Settings.DirectionalSourceAngularDiameterDegrees,
-                0.10f, 2.0f, "%.2f°")) app.MarkDirty();
-            ImGui::SetItemTooltip(UI("Tamanho aparente da fonte direcional. 0,53? aproxima Sol e Lua vistos da Terra; influencia a penumbra conforme o v?o entre oclusor e superf?cie."));
-            if (ImGui::SliderFloat(UI("Intensidade máxima do sol"), &lighting.Settings.SunIntensityScale, 0.0f, 10.0f, "%.2f")) app.MarkDirty();
+                0.10f, 2.0f, "%.2f°")) touch();
+            ImGui::SetItemTooltip(UI("Tamanho aparente da fonte direcional. 0,53° aproxima Sol e Lua vistos da Terra; influencia a penumbra conforme o vão entre oclusor e superfície."));
+            if (ImGui::SliderFloat(UI("Intensidade máxima do sol"), &lighting.Settings.SunIntensityScale, 0.0f, 10.0f, "%.2f")) touch();
             ImGui::Separator();
             ImGui::TextUnformatted(UI("Lua (luz noturna)"));
             float moonColor[3] = { lighting.Moon.Color.X, lighting.Moon.Color.Y, lighting.Moon.Color.Z };
             if (ImGui::ColorEdit3(UI("Cor da lua"), moonColor, ImGuiColorEditFlags_Float))
             {
                 lighting.Moon.Color = Vector3(moonColor[0], moonColor[1], moonColor[2]);
-                app.MarkDirty();
+                touch();
             }
-            if (ImGui::SliderFloat(UI("Intensidade da lua"), &lighting.Moon.Intensity, 0.0f, 3.0f, "%.2f")) app.MarkDirty();
-            if (ImGui::Checkbox(UI("Temperatura da lua"), &lighting.Moon.UseTemperature)) app.MarkDirty();
+            if (ImGui::SliderFloat(UI("Intensidade da lua"), &lighting.Moon.Intensity, 0.0f, 3.0f, "%.2f")) touch();
+            if (ImGui::Checkbox(UI("Temperatura da lua"), &lighting.Moon.UseTemperature)) touch();
             if (lighting.Moon.UseTemperature)
                 if (ImGui::DragFloat(UI("Temperatura da lua"), &lighting.Moon.TemperatureKelvin,
-                                     50.0f, 1000.0f, 40000.0f, "%.0f K")) app.MarkDirty();
+                                     50.0f, 1000.0f, 40000.0f, "%.0f K")) touch();
             ImGui::TextDisabled(UI("A lua assume as sombras direcionais quando o ciclo entra na noite."));
-            ImGui::TextDisabled(UI("O ciclo avan?a somente em Play. GI ? aproximada por irradi?ncia hemisf?rica no OpenGL 3.3."));
+            ImGui::TextDisabled(UI("O ciclo avança somente em Play. GI é aproximada por irradiância hemisférica no OpenGL 3.3."));
             lighting.Settings.Clamp();
         }
     }
 
     if (ImGui::CollapsingHeader(UI("Sombras"), ImGuiTreeNodeFlags_DefaultOpen))
     {
-        if (ImGui::SliderFloat(UI("Força das sombras"), &global.ShadowStrength, 0.0f, 1.0f, "%.2f")) app.MarkDirty();
-        if (ImGui::SliderFloat(UI("Intensidade das sombras diretas"), &app.GetShadowIntensity(), 0.0f, 1.0f, "%.2f")) app.MarkDirty();
+        if (ImGui::SliderFloat(UI("Força das sombras"), &global.ShadowStrength, 0.0f, 1.0f, "%.2f")) touch();
+        if (ImGui::SliderFloat(UI("Intensidade das sombras diretas"), &app.GetShadowIntensity(), 0.0f, 1.0f, "%.2f")) touch();
         if (ImGui::Button(UI("Restaurar luz e sombras##GlobalLightingReset")))
         {
-            app.GetShadowIntensity() = 0.5f;
-            app.GetAmbientLight() = 0.4f;
+            app.GetShadowIntensity() = 1.0f;
+            app.GetAmbientLight() = 1.0f;
             global.ShadowStrength = 1.0f;
+            touch();
         }
     }
 
     if (ImGui::CollapsingHeader(UI("Raios Solares e Brilho (God Rays & Glare)"), ImGuiTreeNodeFlags_DefaultOpen))
     {
         ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "Raios Solares (Crepuscular / God Rays)");
-        if (ImGui::Checkbox(UI("Ativar Raios Solares"), &global.Lighting.GodRaysEnabled)) app.MarkDirty();
+        if (ImGui::Checkbox(UI("Ativar Raios Solares"), &global.Lighting.GodRaysEnabled)) touch();
         if (global.Lighting.GodRaysEnabled)
         {
-            if (ImGui::SliderFloat(UI("Intensidade dos Raios"), &global.Lighting.GodRaysIntensity, 0.0f, 2.5f, "%.2f")) app.MarkDirty();
-            if (ImGui::SliderFloat(UI("Densidade"), &global.Lighting.GodRaysDensity, 0.1f, 1.5f, "%.2f")) app.MarkDirty();
-            if (ImGui::SliderFloat(UI("Decaimento"), &global.Lighting.GodRaysDecay, 0.5f, 0.99f, "%.2f")) app.MarkDirty();
-            if (ImGui::SliderFloat(UI("Peso / Brilho"), &global.Lighting.GodRaysWeight, 0.05f, 1.0f, "%.2f")) app.MarkDirty();
+            if (ImGui::SliderFloat(UI("Intensidade dos Raios"), &global.Lighting.GodRaysIntensity, 0.0f, 2.5f, "%.2f")) touch();
+            if (ImGui::SliderFloat(UI("Densidade"), &global.Lighting.GodRaysDensity, 0.1f, 1.5f, "%.2f")) touch();
+            if (ImGui::SliderFloat(UI("Decaimento"), &global.Lighting.GodRaysDecay, 0.5f, 0.99f, "%.2f")) touch();
+            if (ImGui::SliderFloat(UI("Peso / Brilho"), &global.Lighting.GodRaysWeight, 0.05f, 1.0f, "%.2f")) touch();
 
             ImGui::Spacing();
             ImGui::Separator();
@@ -6226,11 +6241,11 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
                 if (ImGui::ColorEdit3(UI("Cor dos Raios"), tint))
                 {
                     global.Lighting.GodRaysTint = Vector3(tint[0], tint[1], tint[2]);
-                    app.MarkDirty();
+                    touch();
                 }
             }
             if (ImGui::SliderFloat(UI("Espalhamento (Mie)"), &global.Lighting.GodRaysMieG, 0.0f, 0.98f, "%.2f"))
-                app.MarkDirty();
+                touch();
             ImGui::SameLine();
             ImGui::TextDisabled("(?)");
             if (ImGui::IsItemHovered())
@@ -6240,44 +6255,44 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
             ImGui::Separator();
             ImGui::TextColored(ImVec4(1.0f, 0.95f, 0.5f, 1.0f), UI("Halo / Corona Solar"));
             if (ImGui::SliderFloat(UI("Raio do Halo"), &global.Lighting.GodRaysHaloRadius, 0.01f, 0.5f, "%.3f"))
-                app.MarkDirty();
+                touch();
             if (ImGui::SliderFloat(UI("Intensidade do Halo"), &global.Lighting.GodRaysHaloIntensity, 0.0f, 3.0f, "%.2f"))
-                app.MarkDirty();
+                touch();
 
             ImGui::Spacing();
-            ImGui::TextDisabled(UI("Raios de luz volum?tricos projetados a partir da posi??o em tela do sol."));
+            ImGui::TextDisabled(UI("Raios de luz volumétricos projetados a partir da posição em tela do sol."));
         }
 
         ImGui::Separator();
         ImGui::TextColored(ImVec4(0.4f, 1.0f, 0.85f, 1.0f), UI("Raios de Brilho / Glare (Luzes e Neons)"));
-        if (ImGui::Checkbox(UI("Ativar Raios de Brilho (Glare)"), &global.Lighting.GlareRaysEnabled)) app.MarkDirty();
+        if (ImGui::Checkbox(UI("Ativar Raios de Brilho (Glare)"), &global.Lighting.GlareRaysEnabled)) touch();
         if (global.Lighting.GlareRaysEnabled)
         {
-            if (ImGui::SliderFloat(UI("Intensidade do Glare"), &global.Lighting.GlareRaysIntensity, 0.0f, 2.0f, "%.2f")) app.MarkDirty();
-            if (ImGui::SliderFloat(UI("Comprimento das Estrias"), &global.Lighting.GlareRaysLength, 0.1f, 1.5f, "%.2f")) app.MarkDirty();
-            if (ImGui::SliderFloat(UI("Limiar HDR (Threshold)"), &global.Lighting.GlareRaysThreshold, 0.5f, 3.0f, "%.2f")) app.MarkDirty();
+            if (ImGui::SliderFloat(UI("Intensidade do Glare"), &global.Lighting.GlareRaysIntensity, 0.0f, 2.0f, "%.2f")) touch();
+            if (ImGui::SliderFloat(UI("Comprimento das Estrias"), &global.Lighting.GlareRaysLength, 0.1f, 1.5f, "%.2f")) touch();
+            if (ImGui::SliderFloat(UI("Limiar HDR (Threshold)"), &global.Lighting.GlareRaysThreshold, 0.5f, 3.0f, "%.2f")) touch();
             ImGui::TextDisabled(UI("Creates diffraction streaks on Neon materials and intense artificial lights."));
         }
     }
 
-    if (ImGui::CollapsingHeader(UI("Corre??o de cor da tela"), ImGuiTreeNodeFlags_DefaultOpen))
+    if (ImGui::CollapsingHeader(UI("Correção de cor da tela"), ImGuiTreeNodeFlags_DefaultOpen))
     {
         ImGui::TextDisabled(UI("Aplicada uma vez ao quadro inteiro, incluindo meshes e céu."));
-        if (ImGui::SliderFloat(UI("Brilho"), &global.Brightness, 0.0f, 3.0f, "%.2f")) app.MarkDirty();
-        if (ImGui::SliderFloat(UI("Contraste"), &global.Contrast, 0.0f, 3.0f, "%.2f")) app.MarkDirty();
-        if (ImGui::SliderFloat(UI("Satura??o"), &global.Saturation, 0.0f, 3.0f, "%.2f")) app.MarkDirty();
-        if (ImGui::SliderFloat(UI("Exposi??o (EV)"), &global.Exposure, -3.0f, 3.0f, "%.2f")) app.MarkDirty();
+        if (ImGui::SliderFloat(UI("Brilho"), &global.Brightness, 0.0f, 3.0f, "%.2f")) touch();
+        if (ImGui::SliderFloat(UI("Contraste"), &global.Contrast, 0.0f, 3.0f, "%.2f")) touch();
+        if (ImGui::SliderFloat(UI("Saturação"), &global.Saturation, 0.0f, 3.0f, "%.2f")) touch();
+        if (ImGui::SliderFloat(UI("Exposição (EV)"), &global.Exposure, -3.0f, 3.0f, "%.2f")) touch();
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip(UI("A exposi??o ? aplicada uma ?nica vez: +1 EV dobra a luz; -1 EV reduz pela metade."));
-        if (ImGui::SliderFloat(UI("Gamma"), &global.Gamma, 0.1f, 3.0f, "%.2f")) app.MarkDirty();
+            ImGui::SetTooltip(UI("A exposição é aplicada uma única vez: +1 EV dobra a luz; -1 EV reduz pela metade."));
+        if (ImGui::SliderFloat(UI("Gamma"), &global.Gamma, 0.1f, 3.0f, "%.2f")) touch();
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip(UI("Ajusta meios-tons depois da exposi??o. 1.0 não altera a curva."));
+            ImGui::SetTooltip(UI("Ajusta meios-tons depois da exposição. 1.0 não altera a curva."));
 
         float tint[3] = { global.ColorTint.X, global.ColorTint.Y, global.ColorTint.Z };
         if (ImGui::ColorEdit3("Tonalidade", tint, ImGuiColorEditFlags_Float))
         {
             global.ColorTint = Vector3(tint[0], tint[1], tint[2]);
-            app.MarkDirty();
+            touch();
         }
 
         const char* toneMappingNames[] = { "None", "Reinhard", "ACES", "Filmic" };
@@ -6286,7 +6301,7 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
         {
             global.ToneMapping = static_cast<GlobalLightComponent::ToneMappingOperator>(
                 std::clamp(toneMapping, 0, 3));
-            app.MarkDirty();
+            touch();
         }
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip(UI("Mapeia brilho HDR para a faixa da tela. Reinhard é suave; ACES/Filmic preservam realces."));
@@ -6306,58 +6321,58 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
                     global.FogEnd = 250.0f;
                 }
             }
-            app.MarkDirty();
+            touch();
         }
         const char* fogModeNames[] = { "Linear", "Exponencial", "Exponencial quadrática" };
         int fogMode = std::clamp(global.Lighting.FogMode, 0, 2);
-        if (ImGui::Combo(UI("Modelo de atenua??o da n?voa"), &fogMode, fogModeNames, 3))
+        if (ImGui::Combo(UI("Modelo de atenuação da névoa"), &fogMode, fogModeNames, 3))
         {
             global.Lighting.FogMode = fogMode;
-            app.MarkDirty();
+            touch();
         }
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip(UI("Linear termina na dist?ncia final; exponencial cria transição natural; quadr?tica fica densa mais rapidamente."));
+            ImGui::SetTooltip(UI("Linear termina na distância final; exponencial cria transição natural; quadrática fica densa mais rapidamente."));
         float fogColor[3] = { global.FogColor.X, global.FogColor.Y, global.FogColor.Z };
         if (ImGui::ColorEdit3(UI("Cor da nevoa"), fogColor, ImGuiColorEditFlags_Float))
         {
             global.FogColor = Vector3(fogColor[0], fogColor[1], fogColor[2]);
-            app.MarkDirty();
+            touch();
         }
-        if (ImGui::SliderFloat(UI("Densidade da nevoa"), &global.FogDensity, 0.0f, 0.2f, "%.3f")) app.MarkDirty();
-        if (ImGui::DragFloat(UI("Inicio da nevoa"), &global.FogStart, 1.0f, 0.0f, 10000.0f, "%.1f m")) app.MarkDirty();
-        if (ImGui::DragFloat(UI("Fim da nevoa"), &global.FogEnd, 1.0f, 1.0f, 10000.0f, "%.1f m")) app.MarkDirty();
+        if (ImGui::SliderFloat(UI("Densidade da nevoa"), &global.FogDensity, 0.0f, 0.2f, "%.3f")) touch();
+        if (ImGui::DragFloat(UI("Inicio da nevoa"), &global.FogStart, 1.0f, 0.0f, 10000.0f, "%.1f m")) touch();
+        if (ImGui::DragFloat(UI("Fim da nevoa"), &global.FogEnd, 1.0f, 1.0f, 10000.0f, "%.1f m")) touch();
         if (global.FogEnd < global.FogStart + 1.0f)
         {
             global.FogEnd = global.FogStart + 1.0f;
-            app.MarkDirty();
+            touch();
         }
     }
 
     if (ImGui::CollapsingHeader(UI("Lente e textura de filme")))
     {
-        if (ImGui::SliderFloat(UI("Força da vinheta"), &global.VignetteStrength, 0.0f, 1.0f, "%.2f")) app.MarkDirty();
-        if (ImGui::SliderFloat(UI("Raio da vinheta"), &global.VignetteRadius, 0.1f, 1.0f, "%.2f")) app.MarkDirty();
-        if (ImGui::SliderFloat(UI("Temperatura"), &global.Temperature, -1.0f, 1.0f, "%.2f")) app.MarkDirty();
-        if (ImGui::SliderFloat(UI("Tint"), &global.Tint, -1.0f, 1.0f, "%.2f")) app.MarkDirty();
-        if (ImGui::SliderFloat(UI("Bloom"), &global.BloomStrength, 0.0f, 2.0f, "%.2f")) app.MarkDirty();
-        if (ImGui::SliderFloat(UI("Sharpen"), &global.SharpenStrength, 0.0f, 2.0f, "%.2f")) app.MarkDirty();
-        if (ImGui::Checkbox(UI("Film Grain"), &global.FilmGrainEnabled)) app.MarkDirty();
+        if (ImGui::SliderFloat(UI("Força da vinheta"), &global.VignetteStrength, 0.0f, 1.0f, "%.2f")) touch();
+        if (ImGui::SliderFloat(UI("Raio da vinheta"), &global.VignetteRadius, 0.1f, 1.0f, "%.2f")) touch();
+        if (ImGui::SliderFloat(UI("Temperatura"), &global.Temperature, -1.0f, 1.0f, "%.2f")) touch();
+        if (ImGui::SliderFloat(UI("Tint"), &global.Tint, -1.0f, 1.0f, "%.2f")) touch();
+        if (ImGui::SliderFloat(UI("Bloom"), &global.BloomStrength, 0.0f, 2.0f, "%.2f")) touch();
+        if (ImGui::SliderFloat(UI("Sharpen"), &global.SharpenStrength, 0.0f, 2.0f, "%.2f")) touch();
+        if (ImGui::Checkbox(UI("Film Grain"), &global.FilmGrainEnabled)) touch();
         if (global.FilmGrainEnabled)
         {
-            if (ImGui::SliderFloat(UI("Forca do grain"), &global.FilmGrainStrength, 0.0f, 0.25f, "%.3f")) app.MarkDirty();
-            if (ImGui::SliderFloat(UI("Tamanho do grain"), &global.FilmGrainSize, 0.1f, 8.0f, "%.2f")) app.MarkDirty();
-            if (ImGui::SliderFloat(UI("Velocidade do grain"), &global.FilmGrainSpeed, 0.0f, 10.0f, "%.2f")) app.MarkDirty();
+            if (ImGui::SliderFloat(UI("Forca do grain"), &global.FilmGrainStrength, 0.0f, 0.25f, "%.3f")) touch();
+            if (ImGui::SliderFloat(UI("Tamanho do grain"), &global.FilmGrainSize, 0.1f, 8.0f, "%.2f")) touch();
+            if (ImGui::SliderFloat(UI("Velocidade do grain"), &global.FilmGrainSpeed, 0.0f, 10.0f, "%.2f")) touch();
         }
-        if (ImGui::Checkbox(UI("Aberra??o crom?tica"), &global.ChromaticAberrationEnabled))
+        if (ImGui::Checkbox(UI("Aberração cromática"), &global.ChromaticAberrationEnabled))
         {
             if (global.ChromaticAberrationEnabled && global.ChromaticAberrationStrength <= 0.0001f)
                 global.ChromaticAberrationStrength = 0.05f;
-            app.MarkDirty();
+            touch();
         }
         if (global.ChromaticAberrationEnabled)
         {
-            if (ImGui::SliderFloat(UI("For?a da aberra??o"), &global.ChromaticAberrationStrength, 0.0f, 0.1f, "%.3f")) app.MarkDirty();
-            ImGui::TextDisabled(UI("A separa??o RGB cresce do centro para as bordas da tela."));
+            if (ImGui::SliderFloat(UI("Força da aberração"), &global.ChromaticAberrationStrength, 0.0f, 0.1f, "%.3f")) touch();
+            ImGui::TextDisabled(UI("A separação RGB cresce do centro para as bordas da tela."));
         }
     }
 
@@ -6366,7 +6381,17 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
     {
         GlobalLightComponent temp;
         global = temp;
-        app.MarkDirty();
+        touch();
+    }
+
+    // Salvamento imediato: grava a cena assim que o usuário termina de ajustar
+    // (nenhum controle ativo). Enquanto um slider está sendo arrastado ou um
+    // campo está em edição, a gravação fica pendente para não escrever a cena
+    // a cada frame.
+    if (s_LightingSavePending && !ImGui::IsAnyItemActive())
+    {
+        if (app.SaveSceneNow())
+            s_LightingSavePending = false;
     }
 }
 
@@ -6594,7 +6619,7 @@ void InspectorPanel::DrawGlobalScriptInspector(Application& app, Entity& entity)
         }
 
         float sunDir[3] = { lighting.Sun.Direction.X, lighting.Sun.Direction.Y, lighting.Sun.Direction.Z };
-        if (ImGui::DragFloat3(UI("Dire??o do Sol"), sunDir, 0.01f, -1.0f, 1.0f))
+        if (ImGui::DragFloat3(UI("Direção do Sol"), sunDir, 0.01f, -1.0f, 1.0f))
         {
             lighting.Sun.Direction = Vector3(sunDir[0], sunDir[1], sunDir[2]);
             app.MarkDirty();

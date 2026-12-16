@@ -34,7 +34,7 @@ struct ma_sound;
 // struct ma_delay_node;
 
 // ---------------------------------------------------------------------------
-// Par?metros de Play - API p?blica simplificada
+// Parâmetros de Play - API pública simplificada
 // ---------------------------------------------------------------------------
 struct AudioSourceParams
 {
@@ -80,7 +80,7 @@ public:
     void         Resume(AudioVoiceID id);
     bool         IsPlaying(AudioVoiceID id) const;
 
-    // Atualiza posi??o/velocidade de uma voice em movimento
+    // Atualiza posição/velocidade de uma voice em movimento
     void SetVoicePosition(AudioVoiceID id, const glm::vec3& pos);
     void SetVoiceTransform(AudioVoiceID id,
                            const glm::vec3& pos,

@@ -56,7 +56,7 @@ namespace MaraeDiagnostics
             }
             if (message.find("HostFxr") != std::string::npos)
             {
-                return "Verifique a instala??o do .NET 8 e reinicie a Marae Engine.";
+                return "Verifique a instalação do .NET 8 e reinicie a Marae Engine.";
             }
             if (message.find("mesh") != std::string::npos ||
                 message.find("Mesh") != std::string::npos)
@@ -64,7 +64,7 @@ namespace MaraeDiagnostics
                 return "Confira se o asset existe e se a cena aponta para um caminho válido.";
             }
             if (level == LogLevel::Error)
-                return "Abra o contexto indicado no console e verifique a configura??o relacionada.";
+                return "Abra o contexto indicado no console e verifique a configuração relacionada.";
             if (level == LogLevel::Warning)
                 return "Revise o contexto indicado; a execução pode continuar com comportamento limitado.";
             return {};
@@ -198,7 +198,7 @@ namespace MaraeDiagnostics
             sequenceIsMonotonic = sequenceIsMonotonic &&
                 concurrentEntries[i - 1].Sequence < concurrentEntries[i].Sequence;
         check(concurrentEntries.size() == threadCount * entriesPerThread && sequenceIsMonotonic,
-              "mantem entradas e sequencia consistentes com escritores concorrentes");
+              "mantém entradas e sequência consistentes com escritores concorrentes");
         log.Clear();
         std::cout << "[DiagnosticTest] " << (failures == 0 ? "SUITE PASSOU" : "SUITE FALHOU")
                   << " (" << failures << " falha(s))" << std::endl;

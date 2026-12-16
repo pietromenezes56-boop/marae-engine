@@ -56,7 +56,7 @@ public:
     static void ScanAssets(const std::string& projectRoot = {});
 
     // Resolve caminhos relativos de Assets a partir da raiz do projeto ativo,
-    // não do diretório de trabalho do execut?vel/editor.
+    // não do diretório de trabalho do executável/editor.
     static std::filesystem::path ResolveAssetPath(const std::string& path);
 
     static const std::vector<AssetInfo>& GetAssets();
@@ -69,7 +69,7 @@ public:
     static void Validate(const std::string& projectRoot = {});
     static bool ReimportAsset(const std::string& path, const std::string& projectRoot = {});
 
-    // Testa descoberta, GUID est?vel, depend?ncia quebrada e reimporta??o.
+    // Testa descoberta, GUID estável, dependência quebrada e reimportação.
     static int RunRegressionTests();
 
     // Retorna o ID estável do asset usando o caminho relativo ao projeto.

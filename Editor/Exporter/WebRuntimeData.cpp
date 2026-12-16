@@ -289,7 +289,7 @@ function fatal(msg) {
   const e = document.getElementById('err');
   e.style.display='flex'; e.textContent = msg;
 }
-if (!gl) { fatal('WebGL2 não est? disponível neste navegador.'); throw new Error('no webgl2'); }
+if (!gl) { fatal('WebGL2 não está disponível neste navegador.'); throw new Error('no webgl2'); }
 
 const VS = `#version 300 es
 layout(location=0) in vec3 aPos;

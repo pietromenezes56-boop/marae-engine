@@ -578,7 +578,7 @@ void AssetDatabase::Load(const std::string& projectRoot)
             }
             catch (const std::exception& exception)
             {
-                std::cerr << "[AssetDatabase] Banco invalido em " << path.string()
+                std::cerr << "[AssetDatabase] Banco inválido em " << path.string()
                           << ": " << exception.what() << std::endl;
                 return false;
             }
@@ -595,12 +595,12 @@ void AssetDatabase::Load(const std::string& projectRoot)
                 std::filesystem::copy_file(backupPath, databasePath,
                     std::filesystem::copy_options::overwrite_existing, restoreError);
                 if (restoreError)
-                    std::cerr << "[AssetDatabase] Banco carregado do backup, mas o arquivo principal nao foi reparado: "
+                    std::cerr << "[AssetDatabase] Banco carregado do backup, mas o arquivo principal não foi reparado: "
                               << restoreError.message() << std::endl;
             }
             else
             {
-                std::cout << "Nenhum AssetDatabase valido encontrado.\n";
+                std::cout << "Nenhum AssetDatabase válido encontrado.\n";
                 return;
             }
         }

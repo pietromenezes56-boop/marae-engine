@@ -38,8 +38,8 @@ void Entity::CopyDataFrom(const Entity& source)
     // A malha é compartilhada com a origem em vez de clonada: duplicar uma
     // entidade ou instanciar um prefab deixa de criar um VBO novo, e o
     // renderer passa a agrupar esses objetos em um único draw instanciado.
-    // Toda edi??o de geometria chama MeshCache::EnsureUniqueMesh antes de
-    // alterar os v?rtices, ent?o o compartilhamento não vaza entre objetos.
+    // Toda edição de geometria chama MeshCache::EnsureUniqueMesh antes de
+    // alterar os vértices, então o compartilhamento não vaza entre objetos.
     m_ColorComponent = source.m_ColorComponent;
     m_MaterialComponent = source.m_MaterialComponent;
     m_ScriptComponent = source.m_ScriptComponent;

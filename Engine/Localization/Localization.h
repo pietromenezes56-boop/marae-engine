@@ -49,10 +49,10 @@ public:
     // Retorna true se o arquivo lang/xx.json existe
     bool HasLangFile(const std::string& langCode) const;
 
-    // Inicia gera??o ass?ncrona de en.json ou es.json traduzindo a partir de pt.json
+    // Inicia geração assíncrona de en.json ou es.json traduzindo a partir de pt.json
     void RequestLangGeneration(const std::string& langCode);
 
-    // Status da gera??o de arquivo de idioma
+    // Status da geração de arquivo de idioma
     std::string GetLangGenerationStatus() const;
 
 private:
@@ -63,7 +63,7 @@ private:
     void  GenerateLangFileWorker(const std::string& langCode);
     std::string LangFilePath(const std::string& langCode) const;
 
-    // Worker de tradu??o de UI em tempo real (TranslateUI)
+    // Worker de tradução de UI em tempo real (TranslateUI)
     void TranslationWorker();
     void QueueTranslation(const std::string& source, const std::string& target) const;
     bool TranslateBatch(const std::vector<std::string>& source,
@@ -81,13 +81,13 @@ private:
     EditorLanguage m_Language = EditorLanguage::English;
     bool m_AutoTranslationEnabled = true;
 
-    // Gera??o ass?ncrona de arquivo de idioma
+    // Geração assíncrona de arquivo de idioma
     mutable std::mutex m_GenMutex;
     std::string m_GenStatus;         // status visível para o usuário
     std::thread m_GenThread;
     std::atomic<bool> m_GenRunning{ false };
 
-    // Worker de tradu??o de UI
+    // Worker de tradução de UI
     mutable std::mutex m_TranslationMutex;
     mutable std::condition_variable m_TranslationWake;
     mutable std::deque<std::pair<std::string, std::string>> m_TranslationQueue;

@@ -23,7 +23,7 @@ public:
 	// mapas de dados (normal/roughness/etc.) permanecem em espaço linear.
 	bool Load(const std::string& path, bool srgb = true);
 
-	// Carrega com compressão autom?tica (reduz RAM/VRAM em 75%)
+	// Carrega com compressão automática (reduz RAM/VRAM em 75%)
 	bool LoadCompressed(const std::string& path, bool srgb = true,
 	                   TextureCompression::Format format = TextureCompression::Format::Automatic);
 

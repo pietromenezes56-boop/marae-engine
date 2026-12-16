@@ -71,7 +71,7 @@ static bool ConfigurePackagedGame(ProjectConfig& config, std::string& error)
     std::ifstream manifest(gameRoot / "MaraeExport.manifest", std::ios::binary);
     if (!manifest)
     {
-        error = "MaraeExport.manifest não foi encontrado ao lado do execut?vel.";
+        error = "MaraeExport.manifest não foi encontrado ao lado do executável.";
         return true;
     }
 
@@ -138,7 +138,7 @@ static bool ConfigurePackagedGame(ProjectConfig& config, std::string& error)
     }
     if (!icon.empty() && !std::filesystem::is_regular_file(gameRoot / relativeIcon))
     {
-        error = "O ?cone exportado não foi encontrado: " + icon;
+        error = "O ícone exportado não foi encontrado: " + icon;
         return true;
     }
 
@@ -203,7 +203,7 @@ static int RunVulkanUIPanelSmokeTest()
         ImGui::Checkbox("Painel interativo", &rendererReady);
         ImGui::End();
         ImGui::Begin("Painel Inspector##VulkanTest");
-        ImGui::TextUnformatted("Apresenta??o real pela swapchain Vulkan.");
+        ImGui::TextUnformatted("Apresentação real pela swapchain Vulkan.");
         ImGui::End();
         ImGui::Render();
         rendered = renderer.Render(ImGui::GetDrawData());
@@ -465,7 +465,7 @@ int main(int argc, char** argv)
         return result;
     }
 
-    // Debug/valida??o: serializa uma cena .scene para web_scene.json sem abrir o editor.
+    // Debug/validação: serializa uma cena .scene para web_scene.json sem abrir o editor.
     // Uso: MaraeEngine.exe --web-scene-export <cena.scene> [saida.json]
     if (argc >= 3 && std::string(argv[1]) == "--web-scene-export")
     {
@@ -490,7 +490,7 @@ int main(int argc, char** argv)
         return 0;
     }
 
-    // Exporta??o completa para HTML: MaraeEngine.exe --export-html <projeto> [saida]
+    // Exportação completa para HTML: MaraeEngine.exe --export-html <projeto> [saida]
     if (argc >= 3 && std::string(argv[1]) == "--export-html")
     {
         const std::string projectPath = argv[2];
@@ -542,6 +542,42 @@ System.print("=== Liodas Test ===")
 var x = 10
 var y = 20
 System.print("x + y = %(x + y)")
+
+// Compound assignment: variáveis locais
+x += 5
+System.print("x += 5 -> %(x)")
+x -= 3
+System.print("x -= 3 -> %(x)")
+x *= 2
+System.print("x *= 2 -> %(x)")
+x /= 4
+System.print("x /= 4 -> %(x)")
+x %= 4
+System.print("x \%= 4 -> %(x)")
+
+class Counter {
+    construct new(start) {
+        _value = start
+    }
+
+    value { _value }
+    value=(v) { _value = v }
+
+    bump() {
+        _value += 1
+        return _value
+    }
+}
+
+// Compound assignment: fields de classe
+var counter = Counter.new(10)
+counter.bump()
+counter.bump()
+System.print("counter field after 2 bumps -> %(counter.value)")
+
+// Compound assignment: getter/setter (propriedade)
+counter.value += 5
+System.print("counter.value += 5 -> %(counter.value)")
 
 class Fibonacci {
     construct new() {
@@ -637,7 +673,7 @@ for (i in 0..5) {
         return result;
     }
 
-    // Plataforma separada do editor: cat?logo e execução 100% local.
+    // Plataforma separada do editor: catálogo e execução 100% local.
     if (argc >= 2 && std::string(argv[1]) == "--platform")
     {
         LocalPlatform platform;
@@ -646,7 +682,7 @@ for (i in 0..5) {
         return result;
     }
 
-    // Fluxo opcional para testes, atalhos e integra??o com ferramentas:
+    // Fluxo opcional para testes, atalhos e integração com ferramentas:
     // o usuário comum continua iniciando pelo Hub normalmente.
     if (argc >= 3 && std::string(argv[1]) == "--project")
     {

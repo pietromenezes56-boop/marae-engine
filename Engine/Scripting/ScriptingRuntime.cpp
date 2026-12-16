@@ -105,7 +105,7 @@ static void RefreshInputState()
         static_cast<float>(g_MouseDeltaX), static_cast<float>(g_MouseDeltaY));
 
     // A entrada do RMB pode restaurar/recapturar o cursor que o editor
-    // escondeu. A mudan?a de coordenadas não ? movimento intencional do
+    // escondeu. A mudança de coordenadas não é movimento intencional do
     // jogador; descarta o salto inicial e limita teletransportes do cursor.
     const size_t rightMouse = static_cast<size_t>(GLFW_MOUSE_BUTTON_RIGHT);
     if (g_MouseState[rightMouse] && !g_PreviousMouseState[rightMouse])
@@ -511,7 +511,7 @@ static void Native_TransformRotateEuler(uint64_t h, float rx, float ry, float rz
     if (!e) return;
     Transform& t = e->GetTransform();
     // A API C# Transform.Rotate recebe radianos; não converter novamente
-    // para graus aqui (isso deixava qualquer rota??o de script 57x menor).
+    // para graus aqui (isso deixava qualquer rotação de script 57x menor).
     const glm::quat delta = glm::quat(glm::vec3(rx, ry, rz));
     if (space == 0)
         t.LocalRotation = glm::normalize(t.LocalRotation * delta);
@@ -636,7 +636,7 @@ static void QueueDestroyHierarchy(uint64_t entityId)
 {
     Entity* entity = FindEntity(entityId);
     if (!entity) return;
-    // Copiar os IDs antes de enfileirar: a destrui??o s? ocorre depois do
+    // Copiar os IDs antes de enfileirar: a destruição só ocorre depois do
     // update e nunca invalida o vetor de entidades durante o script.
     const auto children = entity->GetChildrenIDs();
     for (uint64_t childID : children)
@@ -738,7 +738,7 @@ static uint64_t Native_UICreate(const char16_t* name, int type, uint64_t parentE
         ui.Value = 0.5f;
         break;
     case UIElementType::Dropdown:
-        ui.Options = { "Op??o 1", "Op??o 2", "Op??o 3" };
+        ui.Options = { "Opção 1", "Opção 2", "Opção 3" };
         break;
     case UIElementType::ScrollingFrame:
         ui.ClipsContent = true;
@@ -2747,7 +2747,7 @@ bool ScriptingRuntime::LoadManagedAssembly(const std::string& projectRoot)
             std::filesystem::create_directories(outputDir, error);
             if (error)
             {
-                std::cerr << "[Scripting] Não foi possível criar a pasta de sa?da dos scripts: "
+                std::cerr << "[Scripting] Não foi possível criar a pasta de saída dos scripts: "
                           << error.message() << std::endl;
                 return true;
             }
@@ -2850,7 +2850,7 @@ void ScriptingRuntime::OnEnterPlay(Scene* scene)
     if (scene && !m_NavigationSystem.Bake(*scene))
         std::cout << "[Navigation] " << m_NavigationSystem.GetLastError() << "\n";
     CreateScriptInstancesForScene();
-    // OnEnable antes de OnStart para todas as inst?ncias rec?m-criadas
+    // OnEnable antes de OnStart para todas as instâncias recém-criadas
     for (auto& [entityId, instanceHandle] : m_EntityToInstance)
     {
         if (instanceHandle && m_ManagedAPI.CallOnEnable)
@@ -2876,7 +2876,7 @@ std::string ScriptingRuntime::FindNavigationPath(float sx, float sy, float sz, f
 
 void ScriptingRuntime::OnExitPlay()
 {
-    // OnDisable + OnDestroy para todas as inst?ncias ativas
+    // OnDisable + OnDestroy para todas as instâncias ativas
     for (auto& [entityId, instanceHandle] : m_EntityToInstance)
     {
         if (!instanceHandle) continue;
@@ -2972,7 +2972,7 @@ void ScriptingRuntime::OnUpdate(float dt)
         return;
     if (!m_CurrentScene) return;
 
-    // Cria inst?ncias para entidades adicionadas durante o Play
+    // Cria instâncias para entidades adicionadas durante o Play
     CallOnStartForNewInstances();
 
     auto& entityIds = m_UpdateEntityIDsScratch;
@@ -3026,7 +3026,7 @@ void ScriptingRuntime::OnUpdate(float dt)
             if (managedResult < 0)
             {
                 std::cerr << "[Scripting] OnUpdate falhou para a entidade "
-                          << entityId << "; script ignorado ap?s exce??o gerenciada.\n";
+                          << entityId << "; script ignorado após exceção gerenciada.\n";
             }
         }
     }
@@ -3064,9 +3064,9 @@ void ScriptingRuntime::ReloadAll()
 std::string ScriptingRuntime::CompileProjectScripts()
 {
     if (!m_HostFxrLoaded || !m_ManagedAPI.CompileScriptsFolder)
-        return "ERRO: runtime C# (.NET) indispon?vel. Confira a instala??o do runtime da Marae.";
+        return "ERRO: runtime C# (.NET) indisponível. Confira a instalação do runtime da Marae.";
     if (m_CurrentScene != nullptr)
-        return "ERRO: pare o Play antes de compilar scripts; isso evita trocar assemblies enquanto h? inst?ncias em execução.";
+        return "ERRO: pare o Play antes de compilar scripts; isso evita trocar assemblies enquanto há instâncias em execução.";
 
     const std::filesystem::path scriptsDir = GetProjectScriptsDirectory(m_ProjectRoot);
     const std::filesystem::path outputDir = GetProjectScriptOutputDirectory(m_ProjectRoot);
@@ -3076,7 +3076,7 @@ std::string ScriptingRuntime::CompileProjectScripts()
     std::error_code error;
     std::filesystem::create_directories(outputDir, error);
     if (error)
-        return "ERRO: não foi possível preparar a pasta de compila??o: " + error.message();
+        return "ERRO: não foi possível preparar a pasta de compilação: " + error.message();
 
     void* diagnostics = nullptr;
     int errorCount = 0;
@@ -3093,13 +3093,13 @@ std::string ScriptingRuntime::CompileProjectScripts()
             m_ManagedAPI.FreeManagedBuffer(diagnostics);
     }
     if (result == 0 && output.empty())
-        return "OK: compila??o conclu?da sem erros ou avisos.";
+        return "OK: compilação concluída sem erros ou avisos.";
     if (result == 0)
         return "OK: " + output;
     if (output.empty())
         output = "O compilador retornou status " + std::to_string(result) +
             " e " + std::to_string(errorCount) + " erro(s), sem detalhes.";
-    return "ERROS DE COMPILA??O:\n" + output;
+    return "ERROS DE COMPILAÇÃO:\n" + output;
 }
 
 int ScriptingRuntime::RunWASDInputRegressionTests(Scene& scene, const std::string& entityName)
@@ -3124,7 +3124,7 @@ int ScriptingRuntime::RunWASDInputRegressionTests(Scene& scene, const std::strin
     OnEnterPlay(&scene);
     if (m_EntityToInstance.find(car->GetID()) == m_EntityToInstance.end())
     {
-        std::cerr << "[WASD-Test] Script não criou inst?ncia gerenciada.\n";
+        std::cerr << "[WASD-Test] Script não criou instância gerenciada.\n";
         OnExitPlay();
         return 1;
     }
@@ -3210,7 +3210,7 @@ int ScriptingRuntime::RunCameraFlyRegressionTests(Scene& scene)
         Entity* testCamera = scene.FindEntityByID(cameraId);
         if (!testCamera)
         {
-            std::cerr << "[CameraFly-Test] A c?mera de teste foi destru?da.\n";
+            std::cerr << "[CameraFly-Test] A câmera de teste foi destruída.\n";
             ++failures;
             return;
         }
@@ -3225,7 +3225,7 @@ int ScriptingRuntime::RunCameraFlyRegressionTests(Scene& scene)
         testCamera = scene.FindEntityByID(cameraId);
         if (!testCamera)
         {
-            std::cerr << "[CameraFly-Test] A c?mera de teste sumiu ap?s OnUpdate.\n";
+            std::cerr << "[CameraFly-Test] A câmera de teste sumiu após OnUpdate.\n";
             ++failures;
             return;
         }
@@ -3252,7 +3252,7 @@ int ScriptingRuntime::RunCameraFlyRegressionTests(Scene& scene)
     Entity* testCamera = scene.FindEntityByID(cameraId);
     if (!testCamera)
     {
-        std::cerr << "[CameraFly-Test] A c?mera de teste sumiu ap?s OnUpdate.\n";
+        std::cerr << "[CameraFly-Test] A câmera de teste sumiu após OnUpdate.\n";
         OnExitPlay();
         return 1;
     }
@@ -3268,7 +3268,7 @@ int ScriptingRuntime::RunCameraFlyRegressionTests(Scene& scene)
     testCamera = scene.FindEntityByID(cameraId);
     if (!testCamera)
     {
-        std::cerr << "[CameraFly-Test] A c?mera de teste sumiu ap?s OnUpdate.\n";
+        std::cerr << "[CameraFly-Test] A câmera de teste sumiu após OnUpdate.\n";
         OnExitPlay();
         return 1;
     }
@@ -3285,13 +3285,13 @@ int ScriptingRuntime::RunCameraFlyRegressionTests(Scene& scene)
     testCamera = scene.FindEntityByID(cameraId);
     if (!testCamera)
     {
-        std::cerr << "[CameraFly-Test] A c?mera de teste sumiu ap?s OnUpdate.\n";
+        std::cerr << "[CameraFly-Test] A câmera de teste sumiu após OnUpdate.\n";
         OnExitPlay();
         return 1;
     }
     const Vector3 diagonalMove = testCamera->GetTransform().Position;
     const bool relativeMovePassed = diagonalMove.X > 0.1f && diagonalMove.Z < -0.1f;
-    std::cout << "[CameraFly-Test] W segue a dire??o atual da c?mera: "
+    std::cout << "[CameraFly-Test] W segue a direção atual da câmera: "
               << (relativeMovePassed ? "PASS" : "FAIL") << " ("
               << diagonalMove.X << ", " << diagonalMove.Y << ", " << diagonalMove.Z << ")\n";
     if (!relativeMovePassed) ++failures;
@@ -3362,7 +3362,7 @@ int ScriptingRuntime::RunComponentApiRegressionTests(Scene& scene, bool world2D)
         return 1;
     }
 
-    // Isola este ensaio dos objetos padr?o do editor; o processo de teste ?
+    // Isola este ensaio dos objetos padrão do editor; o processo de teste é
     // descartável e nenhuma cena do usuário é salva ou modificada.
     scene.Clear();
     auto attachScript = [](Entity& entity, const char* name, const char* file)
@@ -3491,7 +3491,7 @@ int ScriptingRuntime::RunComponentApiRegressionTests(Scene& scene, bool world2D)
         near(physicsResult->Mass, 2.0f) && near(physicsResult->Restitution, 0.45f) &&
         near(physicsResult->Friction, 0.3f) && near(physicsResult->Velocity.X, 3.0f) &&
         near(physicsResult->Velocity.Y, 2.0f) && near(physicsResult->AngularVelocity.Z, 0.3f));
-    check("UI 2D: tipo, ret?ngulo, texto, fonte e cores", uiResult && uiResult->HasUI() &&
+    check("UI 2D: tipo, retângulo, texto, fonte e cores", uiResult && uiResult->HasUI() &&
         uiResult->GetUIComponent().Type == UIElementType::TextButton &&
         near(uiResult->GetUIComponent().PositionX, 24.0f) &&
         near(uiResult->GetUIComponent().PositionY, 48.0f) &&
@@ -3511,7 +3511,7 @@ int ScriptingRuntime::RunComponentApiRegressionTests(Scene& scene, bool world2D)
         near(lightResult->GetLightComponent().Range, 18.0f) &&
         near(lightResult->GetLightComponent().ShadowSoftness, 0.7f) &&
         near(lightResult->GetLightComponent().TemperatureKelvin, 4200.0f));
-    check("C?mera e AnimationComponent", lightResult && lightResult->HasCamera() &&
+    check("Câmera e AnimationComponent", lightResult && lightResult->HasCamera() &&
         lightResult->GetCameraComponent().Orthographic &&
         !lightResult->GetCameraComponent().PreviewEnabled &&
         near(lightResult->GetCameraComponent().FieldOfView, 75.0f) &&
@@ -3531,7 +3531,7 @@ int ScriptingRuntime::RunComponentApiRegressionTests(Scene& scene, bool world2D)
         near(globalResult->GetGlobalLightComponent().Lighting.FogDensity, 0.02f) &&
         near(globalResult->GetGlobalLightComponent().Lighting.CloudAmount, 0.65f) &&
         near(globalResult->GetGlobalLightComponent().Lighting.CloudSpeed, 1.25f));
-    check("?udio: volume, pitch, loop e estado de reprodu??o", audioResult && audioResult->HasAudio() &&
+    check("áudio: volume, pitch, loop e estado de reprodução", audioResult && audioResult->HasAudio() &&
         near(audioResult->GetAudioComponent().Volume, 0.6f) &&
         near(audioResult->GetAudioComponent().Pitch, 1.25f) &&
         audioResult->GetAudioComponent().Loop &&
@@ -3730,7 +3730,7 @@ void ScriptingRuntime::CreateScriptInstancesForScene()
         {
             std::cerr << "[Scripting] Não foi possível instanciar '" << typeName
                       << "' na entidade '" << entity.GetName()
-                      << "'. A classe deve herdar de ScriptBehaviour; confira tamb?m os erros de compila??o."
+                      << "'. A classe deve herdar de ScriptBehaviour; confira também os erros de compilação."
                       << std::endl;
         }
 
@@ -3786,7 +3786,7 @@ void ScriptingRuntime::RunLegacyScriptForEntity(Entity& entity, float deltaTime,
         return;
 
     // Um script gerenciado que funcionou já movimenta a entidade. O fallback
-    // s? deve atuar quando não existe inst?ncia gerenciada ou quando ela falhou.
+    // só deve atuar quando não existe instância gerenciada ou quando ela falhou.
     if (!forceFallback && m_EntityToInstance.find(entity.GetID()) != m_EntityToInstance.end())
         return;
 

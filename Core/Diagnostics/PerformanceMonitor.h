@@ -52,7 +52,7 @@ public:
         size_t PassCount = 0;
     };
 
-    // Se??es de subsistema medidas por frame (ms). Os valores são acumulados
+    // Seções de subsistema medidas por frame (ms). Os valores são acumulados
     // durante o frame e fechados na próxima chamada de Update().
     enum class FrameSection : int
     {
@@ -76,7 +76,7 @@ public:
     // de capacidade >= (size_t)FrameSection::Count.
     static void GetFrameSectionTimes(double* lastFrameMs, double* averageMs, size_t capacity);
     // Estatísticas do GC gerenciado, reportadas pelo runtime C# quando o
-    // bridge GetGCStats est? dispon?vel. As taxas são cole??es por segundo.
+    // bridge GetGCStats está disponível. As taxas são coleções por segundo.
     static void RecordGCStats(int gen0Collections, int gen1Collections,
                               int gen2Collections, long long managedHeapBytes);
     static void GetGCStats(double* gen0PerSecond, double* gen1PerSecond,

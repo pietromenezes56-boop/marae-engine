@@ -74,10 +74,10 @@ bool NexoLocalPlan(const std::string& request,
         Add(actions, "set_parent", {{"name", "Aro_Lanterna"}, {"parent", "Lanterna"}});
         Add(actions, "set_parent", {{"name", "Bulbo_Lanterna"}, {"parent", "Lanterna"}});
         Add(actions, "select", {{"name", "Lanterna"}});
-        searchQuery = wantsSpot ? "lanterna 3D realista com spot light" : "lanterna 3D realista modelagem ilumina??o";
+        searchQuery = wantsSpot ? "lanterna 3D realista com spot light" : "lanterna 3D realista modelagem iluminação";
         reply = "Sou o Nexo local: selecionei uma referência visual essencial, executei uma receita limitada de lanterna com materiais, corpo, aro, bulbo e luz. "
-                + std::string(wantsSpot ? "Usei Spot Light porque voc? pediu. " : "Usei Point Light por padr?o; Spot Light ? opcional. ")
-                + "Etapa atual: analisar a refer?ncia, construir e deixar a imagem aberta para a pr?xima compara??o. Minha pesquisa sugerida ?: " + searchQuery + ".";
+                + std::string(wantsSpot ? "Usei Spot Light porque você pediu. " : "Usei Point Light por padrão; Spot Light é opcional. ")
+                + "Etapa atual: analisar a referência, construir e deixar a imagem aberta para a próxima comparação. Minha pesquisa sugerida ?: " + searchQuery + ".";
         actionsJson = actions.dump();
         return true;
     }
@@ -87,13 +87,13 @@ bool NexoLocalPlan(const std::string& request,
         Add(actions, "create_cube", {{"name", "Cubo_Nexo"}, {"x", 0.0f}, {"y", 0.5f}, {"z", 0.0f}, {"r", 0.25f}, {"g", 0.55f}, {"b", 0.95f}});
         Add(actions, "set_material", {{"name", "Cubo_Nexo"}, {"type", "plastic"}, {"roughness", 0.35f}, {"r", 0.25f}, {"g", 0.55f}, {"b", 0.95f}});
         Add(actions, "select", {{"name", "Cubo_Nexo"}});
-        searchQuery = "cubo 3D realista ilumina??o Marae Engine";
-        reply = "Sou o Nexo local e s? sei executar receitas pequenas. Selecionei uma refer?ncia visual, criei um cubo azul com material simples e deixei a busca pronta para compara??o. Pesquisa sugerida: " + searchQuery + ".";
+        searchQuery = "cubo 3D realista iluminação Marae Engine";
+        reply = "Sou o Nexo local e só sei executar receitas pequenas. Selecionei uma referência visual, criei um cubo azul com material simples e deixei a busca pronta para comparação. Pesquisa sugerida: " + searchQuery + ".";
         actionsJson = actions.dump();
         return true;
     }
 
-    // Fallback de execução: todo pedido de cria??o deve produzir uma tentativa
+    // Fallback de execução: todo pedido de criação deve produzir uma tentativa
     // concreta. A receita genérica é intencionalmente conservadora; uma etapa
     // visual posterior poderá refiná-la quando houver referência disponível.
     Add(actions, "create_model", {{"name", "Objeto_Nexo"}});
@@ -104,7 +104,7 @@ bool NexoLocalPlan(const std::string& request,
     searchQuery = "modelo 3D realista " + request;
     if (searchQuery.size() > 180)
         searchQuery.resize(180);
-    reply = "Sou o Nexo local. Não conhe?o uma receita espec?fica para esse pedido, mas tentei construir uma base segura chamada Objeto_Nexo. "
+    reply = "Sou o Nexo local. Não conheço uma receita específica para esse pedido, mas tentei construir uma base segura chamada Objeto_Nexo. "
             "Deixei a pesquisa visual essencial pronta para a próxima etapa de análise e refinamento: " + searchQuery + ".";
     actionsJson = actions.dump();
     return true;

@@ -96,6 +96,45 @@ namespace
         mesh.Faces.push_back({ { a, b, c } });
         mesh.Faces.push_back({ { a, c, d } });
     }
+
+    // Ordena um conjunto de vértices percorrendo o laço de arestas da malha
+    // (caso típico de preencher um buraco). Retorna false quando os vértices
+    // não formam um único ciclo simples em que cada um tem exatamente duas
+    // arestas dentro do conjunto.
+    bool OrderBoundaryLoop(const MeshTopology& mesh,
+                           const std::unordered_set<uint32_t>& vertices,
+                           std::vector<uint32_t>& ordered)
+    {
+        std::unordered_map<uint32_t, std::vector<uint32_t>> adjacency;
+        for (const auto& edge : mesh.GetEdges())
+        {
+            if (vertices.count(edge.A) && vertices.count(edge.B))
+            {
+                adjacency[edge.A].push_back(edge.B);
+                adjacency[edge.B].push_back(edge.A);
+            }
+        }
+        if (adjacency.size() != vertices.size()) return false;
+        for (const auto& entry : adjacency)
+            if (entry.second.size() != 2) return false;
+
+        ordered.clear();
+        ordered.reserve(vertices.size());
+        const uint32_t start = adjacency.begin()->first;
+        uint32_t previous = start;
+        uint32_t current = start;
+        do
+        {
+            ordered.push_back(current);
+            const auto& neighbors = adjacency[current];
+            const uint32_t next = neighbors[0] == previous ? neighbors[1] : neighbors[0];
+            previous = current;
+            current = next;
+            if (ordered.size() > vertices.size()) return false;
+        } while (current != start);
+
+        return ordered.size() == vertices.size();
+    }
 }
 
 namespace ModelingToolset
@@ -145,11 +184,14 @@ namespace ModelingToolset
         center /= static_cast<float>(selected.size());
         const uint32_t target = *selected.begin();
         SetPosition(mesh.Vertices[target], center);
-        for (uint32_t index : selected)
-            if (index != target)
-                for (MeshTopology::Face& face : mesh.Faces)
-                    for (uint32_t& vertex : face.Vertices)
-                        if (vertex == index) vertex = target;
+
+        // Redireciona todas as referências em uma única passada. A versão
+        // anterior varria a lista de faces para cada vértice selecionado
+        // (O(seleção × faces)).
+        for (MeshTopology::Face& face : mesh.Faces)
+            for (uint32_t& vertex : face.Vertices)
+                if (vertex != target && selected.count(vertex) != 0)
+                    vertex = target;
         mesh.RemoveDegenerate();
         mesh.RecalculateNormals(false);
     }
@@ -174,10 +216,65 @@ namespace ModelingToolset
         glm::vec3 center(0.0f);
         for (uint32_t index : vertices) center += Position(mesh.Vertices[index]);
         center /= static_cast<float>(vertices.size());
-        const Vertex source = mesh.Vertices[*vertices.begin()].Value;
+
+        // Normal média das faces vizinhas: define o plano do preenchimento e,
+        // depois, a orientação das novas faces.
+        glm::vec3 planeNormal(0.0f);
+        for (const auto& edge : mesh.GetEdges())
+        {
+            if (!vertices.count(edge.A) && !vertices.count(edge.B)) continue;
+            for (uint32_t faceIndex : edge.Faces)
+            {
+                const auto& face = mesh.Faces[faceIndex];
+                const glm::vec3 a = Position(mesh.Vertices[face.Vertices[0]]);
+                const glm::vec3 b = Position(mesh.Vertices[face.Vertices[1]]);
+                const glm::vec3 c = Position(mesh.Vertices[face.Vertices[2]]);
+                planeNormal += glm::cross(b - a, c - a);
+            }
+        }
+
+        std::vector<uint32_t> ordered;
+        if (!OrderBoundaryLoop(mesh, vertices, ordered))
+        {
+            // Sem um laço limpo (ex.: seleção arbitrária de vértices), ordena
+            // angularmente em torno do centro projetando no plano médio. A
+            // ordenação puramente por índice gerava um leque cruzado.
+            glm::vec3 axis = planeNormal;
+            if (glm::length(axis) < 1e-6f) axis = glm::vec3(0.0f, 1.0f, 0.0f);
+            axis = glm::normalize(axis);
+            const glm::vec3 reference = std::abs(axis.y) < 0.9f
+                ? glm::vec3(0.0f, 1.0f, 0.0f) : glm::vec3(1.0f, 0.0f, 0.0f);
+            const glm::vec3 tangent = glm::normalize(glm::cross(reference, axis));
+            const glm::vec3 bitangent = glm::cross(axis, tangent);
+            ordered.assign(vertices.begin(), vertices.end());
+            std::sort(ordered.begin(), ordered.end(), [&](uint32_t left, uint32_t right)
+            {
+                const glm::vec3 dl = Position(mesh.Vertices[left]) - center;
+                const glm::vec3 dr = Position(mesh.Vertices[right]) - center;
+                const float angleLeft = std::atan2(glm::dot(dl, bitangent), glm::dot(dl, tangent));
+                const float angleRight = std::atan2(glm::dot(dr, bitangent), glm::dot(dr, tangent));
+                return angleLeft < angleRight;
+            });
+        }
+
+        // Mantém a orientação coerente com o contorno (Newell vs. normal média).
+        if (ordered.size() >= 3 && glm::length(planeNormal) > 1e-6f)
+        {
+            glm::vec3 loopNormal(0.0f);
+            for (size_t i = 0; i < ordered.size(); ++i)
+            {
+                const glm::vec3 current = Position(mesh.Vertices[ordered[i]]);
+                const glm::vec3 next = Position(mesh.Vertices[ordered[(i + 1) % ordered.size()]]);
+                loopNormal.x += (current.y - next.y) * (current.z + next.z);
+                loopNormal.y += (current.z - next.z) * (current.x + next.x);
+                loopNormal.z += (current.x - next.x) * (current.y + next.y);
+            }
+            if (glm::dot(loopNormal, planeNormal) < 0.0f)
+                std::reverse(ordered.begin(), ordered.end());
+        }
+
+        const Vertex source = mesh.Vertices[ordered.front()].Value;
         const uint32_t centerIndex = AddVertex(mesh, center, source);
-        std::vector<uint32_t> ordered(vertices.begin(), vertices.end());
-        std::sort(ordered.begin(), ordered.end());
         for (size_t i = 0; i < ordered.size(); ++i)
             mesh.Faces.push_back({ { centerIndex, ordered[i], ordered[(i + 1) % ordered.size()] } });
         mesh.RecalculateNormals(false);
@@ -304,9 +401,18 @@ namespace ModelingToolset
                     Position(mesh.Vertices[face.Vertices[i]]), 1.0f - amount);
                 inner[i] = AddVertex(mesh, position, mesh.Vertices[face.Vertices[i]].Value);
             }
-            AddQuad(mesh, face.Vertices[0], face.Vertices[1], inner[1], inner[0]);
-            AddQuad(mesh, face.Vertices[1], face.Vertices[2], inner[2], inner[1]);
-            AddQuad(mesh, face.Vertices[2], face.Vertices[0], inner[0], inner[2]);
+            // As paredes laterais precisam ir para `result` (que substitui
+            // mesh.Faces no fim). Enviá-las direto para mesh.Faces fazia com
+            // que fossem descartadas, deixando um buraco em volta do inset.
+            const uint32_t v0 = face.Vertices[0];
+            const uint32_t v1 = face.Vertices[1];
+            const uint32_t v2 = face.Vertices[2];
+            result.push_back({ { v0, v1, inner[1] } });
+            result.push_back({ { v0, inner[1], inner[0] } });
+            result.push_back({ { v1, v2, inner[2] } });
+            result.push_back({ { v1, inner[2], inner[1] } });
+            result.push_back({ { v2, v0, inner[0] } });
+            result.push_back({ { v2, inner[0], inner[2] } });
             result.push_back({ { inner[0], inner[1], inner[2] } });
         }
         mesh.Faces = std::move(result);
@@ -345,7 +451,7 @@ namespace ModelingToolset
     void Knife(MeshTopology& mesh, const ModelingSelection& selection)
     {
         // No modo integrado, Knife começa por dividir a face sob o cursor. A
-        // sele??o atual representa a pr?via do corte e usa o mesmo dom?nio de
+        // seleção atual representa a prévia do corte e usa o mesmo domínio de
         // topologia do Loop Cut.
         LoopCut(mesh, selection);
     }
@@ -613,7 +719,7 @@ namespace ModelingToolset
                 currentFaceCount - removedFaces < targetFaces)
                 continue;
 
-            // Link condition: impede que o colapso crie buracos ou uma jun??o
+            // Link condition: impede que o colapso crie buracos ou uma junção
             // não-manifold em malhas triangulares comuns.
             std::unordered_set<uint32_t> commonNeighbors;
             for (uint32_t neighbor : neighborsA)
@@ -804,7 +910,7 @@ namespace ModelingToolset
             else if (axis == 2) pos.z = center.z;
             else
             {
-                // Se nenhum eixo especificado, aplana no eixo Y por padr?o
+                // Se nenhum eixo especificado, aplana no eixo Y por padrão
                 pos.y = center.y;
             }
             SetPosition(mesh.Vertices[idx], pos);
@@ -879,22 +985,69 @@ namespace ModelingToolset
     void WeldByDistance(MeshTopology& mesh, float distance)
     {
         if (mesh.Vertices.size() < 2 || distance <= 0.00001f) return;
+
+        // Grade uniforme com célula do tamanho da distância: cada vértice só é
+        // comparado com os das células vizinhas, evitando o custo O(n²) da
+        // versão anterior em malhas grandes.
+        struct CellKey
+        {
+            int x = 0, y = 0, z = 0;
+            bool operator==(const CellKey& other) const
+            {
+                return x == other.x && y == other.y && z == other.z;
+            }
+        };
+        struct CellKeyHash
+        {
+            size_t operator()(const CellKey& key) const
+            {
+                size_t value = static_cast<size_t>(key.x) * 73856093u;
+                value ^= static_cast<size_t>(key.y) * 19349663u;
+                value ^= static_cast<size_t>(key.z) * 83492791u;
+                return value;
+            }
+        };
+
+        const float inverseCell = 1.0f / distance;
+        auto cellOf = [&](const glm::vec3& position)
+        {
+            return CellKey{
+                static_cast<int>(std::floor(position.x * inverseCell)),
+                static_cast<int>(std::floor(position.y * inverseCell)),
+                static_cast<int>(std::floor(position.z * inverseCell)) };
+        };
+
         std::vector<uint32_t> remap(mesh.Vertices.size());
         for (uint32_t i = 0; i < mesh.Vertices.size(); ++i) remap[i] = i;
 
+        const float distanceSquared = distance * distance;
+        std::unordered_map<CellKey, std::vector<uint32_t>, CellKeyHash> grid;
         for (uint32_t i = 0; i < mesh.Vertices.size(); ++i)
         {
-            if (remap[i] != i) continue;
             const glm::vec3 posA = Position(mesh.Vertices[i]);
-            for (uint32_t j = i + 1; j < mesh.Vertices.size(); ++j)
+            const CellKey cellKey = cellOf(posA);
+
+            uint32_t representative = i;
+            for (int dx = -1; dx <= 1; ++dx)
+            for (int dy = -1; dy <= 1; ++dy)
+            for (int dz = -1; dz <= 1; ++dz)
             {
-                if (remap[j] != j) continue;
-                const glm::vec3 posB = Position(mesh.Vertices[j]);
-                if (glm::distance(posA, posB) <= distance)
+                const auto found = grid.find(
+                    CellKey{ cellKey.x + dx, cellKey.y + dy, cellKey.z + dz });
+                if (found == grid.end()) continue;
+                for (uint32_t candidate : found->second)
                 {
-                    remap[j] = i;
+                    if (candidate >= representative) continue;
+                    const glm::vec3 delta = posA - Position(mesh.Vertices[candidate]);
+                    if (glm::dot(delta, delta) <= distanceSquared)
+                        representative = candidate;
                 }
             }
+
+            if (representative == i)
+                grid[cellKey].push_back(i);
+            else
+                remap[i] = representative;
         }
 
         for (auto& face : mesh.Faces)

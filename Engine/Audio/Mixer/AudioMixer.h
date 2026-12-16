@@ -2,7 +2,7 @@
 // ---------------------------------------------------------------------------
 // AudioMixer — gerencia a árvore de MixerGroups e calcula volumes efetivos.
 //
-// Hierarquia padr?o:
+// Hierarquia padrão:
 //   Master
 //   ├─ Music
 //   ├─ SFX
@@ -37,7 +37,7 @@ class AudioMixer
 public:
     static AudioMixer& Get();
 
-    // Cria os grupos padr?o (chamado por AudioSystem::Init)
+    // Cria os grupos padrão (chamado por AudioSystem::Init)
     void Init();
 
     // Atualiza fades e ducking em todos os grupos
@@ -82,11 +82,11 @@ public:
     // Notifica que um grupo tem voices ativas (chamado pelo AudioSystem)
     void NotifyGroupActive(const std::string& groupID, bool hasVoices);
 
-    // --- Serializa??o -----------------------------------------------------
+    // --- Serialização -----------------------------------------------------
     void Save(const std::string& projectRoot) const;
     void Load(const std::string& projectRoot);
 
-    // Reseta para os valores padr?o
+    // Reseta para os valores padrão
     void Reset();
 
 private:

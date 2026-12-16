@@ -95,65 +95,65 @@ struct ColorGradingSettings {
 struct GlobalLightingSettings {
     bool Override = false; bool Enabled = true;
     float GlobalIntensity = 1.0f;
-    Vector3 AmbientColor = Vector3(1,1,1); float AmbientIntensity = 0.4f;
-    float SkyLightIntensity = 1.0f; float SceneExposure = 0.0f;
-    enum SkyMode { PROCEDURAL=0, HDRI_PLACEHOLDER=1 } Sky = PROCEDURAL;
-    uint8_t ScreenSpaceSlotMask = 0;
+    Vector3 AmbientColor = Vector3(1,1,1); float AmbientIntensity = 1.0f;
+    float SkyLightIntensity = 1.0f; float SceneExposure = 1.0f;
+    enum SkyMode { PROCEDURAL=0, HDRI_PLACEHOLDER=1 } Sky = HDRI_PLACEHOLDER;
+    uint8_t ScreenSpaceSlotMask = 1;
     float Brightness = 1.0f; float LegacyContrast = 1.0f; float LegacySaturation = 1.0f;
-    float LegacyExposureEV = 0.0f; Vector3 ColorTint = Vector3(1,1,1);
+    float LegacyExposureEV = 1.0f; Vector3 ColorTint = Vector3(1,1,1);
     float ShadowStrength = 1.0f;
     // Aparência do céu procedural e das nuvens exibidas pelo SkyRenderer.
-    Vector3 SkyZenithColor = Vector3(0.18f, 0.44f, 0.85f);
-    Vector3 SkyHorizonColor = Vector3(0.72f, 0.84f, 0.96f);
-    Vector3 SkyGroundColor = Vector3(0.38f, 0.42f, 0.46f);
+    Vector3 SkyZenithColor = Vector3(1,1,1);
+    Vector3 SkyHorizonColor = Vector3(1,1,1);
+    Vector3 SkyGroundColor = Vector3(1,1,1);
     bool CloudsEnabled = true;
-    Vector3 CloudColor = Vector3(0.58f, 0.65f, 0.76f);
-    float CloudAmount = 0.50f;
-    int CloudOctaves = 5;
+    Vector3 CloudColor = Vector3(1,1,1);
+    float CloudAmount = 1.0f;
+    int CloudOctaves = 1;
     bool CloudMovementEnabled = true;
     float CloudSpeed = 1.0f;
     // Optional screen-space effects. These stay off in existing projects and
     // can be enabled individually from the Global Light inspector.
     bool ScreenSpaceAOEnabled = false;
-    float ScreenSpaceAOIntensity = 0.35f;
-    float ScreenSpaceAORadius = 1.25f;
+    float ScreenSpaceAOIntensity = 1.0f;
+    float ScreenSpaceAORadius = 1.0f;
     bool ScreenSpaceReflectionsEnabled = false;
-    float ScreenSpaceReflectionsStrength = 0.25f;
-    float ScreenSpaceReflectionsDistance = 24.0f;
+    float ScreenSpaceReflectionsStrength = 1.0f;
+    float ScreenSpaceReflectionsDistance = 1.0f;
     bool TemporalAAEnabled = false;
-    float TemporalAAHistoryWeight = 0.12f;
+    float TemporalAAHistoryWeight = 1.0f;
     // Optional ray-marched cloud layer in world space (all distances in meters).
     bool VolumetricCloudsEnabled = false;
-    float VolumetricCloudBaseHeight = 900.0f;
-    float VolumetricCloudThickness = 700.0f;
-    float VolumetricCloudDensity = 0.65f;
+    float VolumetricCloudBaseHeight = 1.0f;
+    float VolumetricCloudThickness = 1.0f;
+    float VolumetricCloudDensity = 1.0f;
     float VolumetricCloudScale = 1.0f;
-    int VolumetricCloudSteps = 8;
-    bool FogEnabled = false; Vector3 FogColor = Vector3(0.55f, 0.62f, 0.70f);
-    float FogDensity = 0.015f; float FogStart = 10.0f; float FogEnd = 250.0f;
+    int VolumetricCloudSteps = 1;
+    bool FogEnabled = false; Vector3 FogColor = Vector3(1,1,1);
+    float FogDensity = 1.0f; float FogStart = 1.0f; float FogEnd = 1.0f;
     // 0 = linear, 1 = exponential, 2 = exponential squared.
     int FogMode = 1;
 
     // Direcao do sol para calculo de projecao em tela
-    Vector3 SunDirection = Vector3(-0.4f, -1.0f, -0.4f);
+    Vector3 SunDirection = Vector3(1,1,1);
 
     // Raios Solares (Crepuscular Rays / God Rays)
     bool GodRaysEnabled = false;
-    float GodRaysIntensity = 0.5f;
-    float GodRaysDensity = 0.8f;
-    float GodRaysDecay = 0.95f;
-    float GodRaysWeight = 0.35f;
+    float GodRaysIntensity = 1.0f;
+    float GodRaysDensity = 1.0f;
+    float GodRaysDecay = 1.0f;
+    float GodRaysWeight = 1.0f;
     // Parametros avancados para qualidade AAA
     Vector3 GodRaysTint = Vector3(1.0f, 1.0f, 1.0f); // Tint de cor dos raios
-    float GodRaysMieG = 0.72f;              // Forward scattering de Mie (0=isotrop, 0.98=forte)
-    float GodRaysHaloRadius = 0.12f;         // Raio do halo solar
-    float GodRaysHaloIntensity = 0.6f;       // Intensidade da corona/halo
-    float GodRaysSunAltitude = 0.5f;         // Altitude do sol [0=horizonte, 1=zenite]
+    float GodRaysMieG = 1.0f;                // Forward scattering de Mie (0=isotrop, 0.98=forte)
+    float GodRaysHaloRadius = 1.0f;          // Raio do halo solar
+    float GodRaysHaloIntensity = 1.0f;       // Intensidade da corona/halo
+    float GodRaysSunAltitude = 1.0f;         // Altitude do sol [0=horizonte, 1=zenite]
 
     // Raios de Brilho / Glare (Luzes Artificiais e Neon)
     bool GlareRaysEnabled = false;
-    float GlareRaysIntensity = 0.4f;
-    float GlareRaysLength = 0.6f;
+    float GlareRaysIntensity = 1.0f;
+    float GlareRaysLength = 1.0f;
     float GlareRaysThreshold = 1.0f;
 };
 

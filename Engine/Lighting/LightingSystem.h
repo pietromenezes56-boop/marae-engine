@@ -13,9 +13,9 @@ struct DayNightSample
     float Night = 1.0f;
 };
 
-// Fun??es sem estado usadas pelo renderer para converter parâmetros f?sicos
+// Funções sem estado usadas pelo renderer para converter parâmetros físicos
 // em dados seguros para o shader. Mantê-las fora do SceneRenderer facilita
-// adicionar outras t?cnicas de ilumina??o depois.
+// adicionar outras técnicas de iluminação depois.
 class LightingSystem
 {
 public:

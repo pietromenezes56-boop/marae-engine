@@ -55,7 +55,7 @@ static bool ValidateProjectForExecution(const ProjectInfo& project, std::string&
     const bool hasScript = scene.find("@script") != std::string::npos;
     if (!hasCamera && !hasScript)
     {
-        reason = "Nada a executar: a cena não possui c?mera nem script ativo.";
+        reason = "Nada a executar: a cena não possui câmera nem script ativo.";
         return false;
     }
     return true;
@@ -304,7 +304,7 @@ void LocalPlatform::Render()
     if (ImGui::Button(UI("Adicionar projeto local"))) m_ShowAddDialog = true;
     ImGui::Separator();
     ImGui::Text(UI("Jogos instalados neste computador"));
-    ImGui::TextDisabled("Execu??o 100%% local - nenhum jogo ? enviado para a nuvem.");
+    ImGui::TextDisabled("Execução 100%% local - nenhum jogo é enviado para a nuvem.");
     ImGui::Spacing();
 
     if (m_Projects.empty())

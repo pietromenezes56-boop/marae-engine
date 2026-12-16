@@ -107,7 +107,40 @@ namespace
              "Como usar: no Inspector da entidade, Script → 'Criar script' → escolha Liodas; ou 'Novo script Liodas' no menu Adicionar Componente; ou botão 'Novo script Liodas' no Asset Browser. O arquivo vai para Assets/Scripts/<Nome>.liodas e pode ser aberto no Editor Interno ou VS Code.\n\n"
              "Um script Liodas é um módulo com variáveis de nível superior. Callbacks: onStart, onUpdate(dt), onFixedUpdate(dt), onCollisionEnter/Stay/Exit(otherId), onDestroy. A API da engine fica no módulo nativo importado como 'marae'. Documentação completa: Docs/Scripting/LIODAS.md.\n\n"
              "Vantagens: não precisa compilar — edita e dá Play. Desvantagens: interpretado (mais lento em lógica pesada por frame) e API menos rica que a C#.",
-             "import \"marae\" for Engine\n\nvar speed = 4.0\n\nvar onStart = fn() {\n  Engine.log(\"Player pronto!\")\n}\n\nvar onUpdate = fn(dt) {\n  var h = Engine.inputAxis(\"Horizontal\")\n  var v = Engine.inputAxis(\"Vertical\")\n  var vel = Engine.getVelocity(Engine.entityId)\n  Engine.setVelocity(Engine.entityId, h * speed, vel[1], -v * speed)\n}\n\nvar onCollisionEnter = fn(otherId) {\n  Engine.log(\"Colidiu com: %(Engine.getName(otherId))\")\n}"}
+             "import \"marae\" for Engine\n\nvar speed = 4.0\n\nvar onStart = fn() {\n  Engine.log(\"Player pronto!\")\n}\n\nvar onUpdate = fn(dt) {\n  var h = Engine.inputAxis(\"Horizontal\")\n  var v = Engine.inputAxis(\"Vertical\")\n  var vel = Engine.getVelocity(Engine.entityId)\n  Engine.setVelocity(Engine.entityId, h * speed, vel[1], -v * speed)\n}\n\nvar onCollisionEnter = fn(otherId) {\n  Engine.log(\"Colidiu com: %(Engine.getName(otherId))\")\n}"},
+            {"Liodas — sintaxe essencial", "A linguagem Liodas (fork de Wren) em poucos minutos: variáveis, funções, listas, mapas, condicionais e loops.",
+             "Liodas é interpretada: não precisa compilar — edite o .liodas, salve e dê Play. Sintaxe parecida com JavaScript/GDScript.\n\n"
+             "• Variáveis: 'var nome = valor' declara (em módulo, script ou dentro de blocos). 'let' e 'const' também existem ('const' cria valor imutável).\n"
+             "• Funções são lambdas: 'var f = fn(a, b) { return a + b }'. Chame com f(1, 2). Use 'func' como sinônimo de 'fn'.\n"
+             "• Interpolação de string: %(expressão) dentro de aspas — ex.: \"Olá %(nome)!\". Não use ${}.\n"
+             "• Operadores: + - * / % ; comparação == != < > <= >= ; lógicos com '&&' '||' '!' (aliases: and, or, not).\n"
+             "• Atribuição composta: '+= -= *= /= %=' (ex.: 'x += 1' equivale a 'x = x + 1'). Funciona em variáveis, fields ('_hp += 10') e propriedades ('enemy.hp -= 5').\n"
+             "• Listas (0-indexadas): var p = [1, 2, 3]; p[0]; p.count; p.add(x); p.removeAt(i).\n"
+             "• Mapas: var m = {\"hp\": 100, \"mp\": 50}; acesso m[\"hp\"].\n"
+             "• Condicionais: if (...) { } else { } (também 'elif'). Loops: for (i in 1..10) { } (range inclusivo) e while (...) { }.\n"
+             "• Comentários: '//' de linha e '/* */' de bloco (podem aninhar).\n"
+             "• Módulos: import \"nome\" for Alias — 'marae' é o módulo nativo da engine; outros .liodas do projeto também podem ser importados.",
+             "import \"marae\" for Engine\n\n// Variáveis e funções\nvar speed = 4.0\nvar dobro = fn(x) { return x * 2 }\n\n// Interpolação de string\nvar greet = fn(n) { Engine.log(\"Olá %(n)!\") }\n\n// Listas (0-indexadas) e mapas\nvar pos = [1.0, 2.0, 3.0]\nEngine.log(pos[1])              // 2.0\nvar stats = {\"hp\": 100, \"mp\": 50}\nstats[\"hp\"] = 80\n\n// Condicionais e loops\nif (speed > 5) {\n  Engine.log(\"rápido\")\n} else {\n  Engine.log(\"devagar\")\n}\nfor (i in 1..10) { Engine.log(i) }   // range inclusivo\nwhile (speed > 0) { speed = speed - 1 }\n\n// Atribuição composta: += -= *= /= %=\nspeed += 2          // speed = speed + 2\nspeed *= 0.5        // desacelera pela metade\n\n// Métodos numéricos: .floor .ceil .sqrt .sin .cos .abs .round\nvar r = (9 / 2).floor"},
+            {"Liodas — módulo Engine (API)", "Todas as funções nativas ficam na classe foreign Engine, importada de 'marae'. Use Engine.entityId para agir sobre a própria entidade.",
+             "Importe com: import \"marae\" for Engine. Os ids são números; use Engine.entityId para a entidade dona do script.\n\n"
+             "• Log / tempo / cena: Engine.log(msg), Engine.time, Engine.deltaTime, Engine.entityId, Engine.entityCount().\n"
+             "• Transform: getPosition/setPosition, getEuler/setEuler (graus), getScale/setScale, getActive/setActive, getName/setName, getTag/setTag.\n"
+             "• Movimento: translate(id,dx,dy,dz) no espaço local; rotate(id,rx,ry,rz) acumula em graus; lookAt(id,x,y,z) aponta o +Z; getForward/getRight/getUp retornam [x,y,z].\n"
+             "• Busca: findByName(nome) e findByTag(tag) retornam id (0 se não achar); findAllByTag(tag) retorna [id, ...].\n"
+             "• Hierarquia: getParent, getChildCount, getChild(id,index), getChildren (filhos diretos) e setParent(child,parent) (rejeita ciclos).\n"
+             "• Física: getVelocity/setVelocity/addVelocity, getMass/setMass, getUseGravity/setUseGravity e raycast(ox,oy,oz,dx,dy,dz,maxDist).\n"
+             "• Recursos: luz (enableLight/…), partículas, UI 2D, input (inputAction/inputAxis), áudio (playSound/…) e animação (animPlay/…).\n"
+             "• Criação / destruição: spawn(tipo,x,y,z), createEntity(), instantiate(id) (clona entidade e componentes), destroy(id), destroyHierarchy(id).\n"
+             "• Propriedades genéricas: getProp/setProp/getProps usam 'grupo.campo' (ex.: \"ui.text\", \"light.intensity\", \"mass\").\n\n"
+             "Referência completa: Docs/Scripting/LIODAS.md.",
+             "import \"marae\" for Engine\n\nvar onUpdate = fn(dt) {\n  // Metadados e rotação em graus\n  Engine.log(\"Nome: %(Engine.getName(Engine.entityId))\")\n  Engine.rotate(Engine.entityId, 0.0, 90.0 * dt, 0.0)\n\n  // Busca por tag + direção para o alvo\n  var boss = Engine.findByTag(\"Boss\")\n  if (boss != 0) {\n    var bp = Engine.getPosition(boss)\n    Engine.lookAt(Engine.entityId, bp[0], bp[1], bp[2])\n  }\n\n  // Propriedade genérica por nome\n  Engine.setProp(Engine.entityId, \"mass\", 2.5)\n}\n\nvar onCollisionEnter = fn(otherId) {\n  var fwd = Engine.getForward(Engine.entityId)\n  Engine.addVelocity(otherId, fwd[0] * 5.0, 0.0, fwd[2] * 5.0)\n}"},
+            {"Liodas — receitas e exemplos", "Padrões prontos para copiar: perseguir alvo, spawnar clones ao colidir e percorrer a hierarquia.",
+             "Perseguir: guarde o id do alvo em onStart (Engine.findByName) e no onUpdate calcule a direção, aplique setVelocity e vire com lookAt.\n\n"
+             "Coletar: em onCollisionEnter compare Engine.getName(otherId); some pontos e use Engine.setActive(Engine.entityId, false) para sumir.\n\n"
+             "Spawnar clones: var c = Engine.instantiate(Engine.entityId) cria uma cópia; reposicione com setPosition e marque com setTag.\n\n"
+             "Percorrer a hierarquia: getChildCount + getChild(id, i) para filhos diretos; getChildren para a lista; getParent para subir.\n\n"
+             "Dica de performance: guarde o id do alvo em vez de buscar pelo nome todo frame; evite loops pesados por frame (nesse caso prefira C#).",
+             "import \"marae\" for Engine\n\nvar player = 0\nvar speed = 3.0\n\nvar onStart = fn() {\n  player = Engine.findByName(\"Player\")   // 0 se não existir\n}\n\n// 1) Perseguir o jogador\nvar onUpdate = fn(dt) {\n  if (player == 0) { return }\n  var me = Engine.getPosition(Engine.entityId)\n  var p  = Engine.getPosition(player)\n  var dx = p[0] - me[0]\n  var dz = p[2] - me[2]\n  var dist = (dx * dx + dz * dz).sqrt\n  if (dist > 0.01) {\n    Engine.setVelocity(Engine.entityId, dx / dist * speed, 0.0, dz / dist * speed)\n    Engine.lookAt(Engine.entityId, p[0], me[1], p[2])\n  }\n}\n\n// 2) Spawnar um clone ao colidir com o jogador\nvar onCollisionEnter = fn(otherId) {\n  if (Engine.getName(otherId) == \"Player\") {\n    var clone = Engine.instantiate(Engine.entityId)\n    if (clone != 0) {\n      Engine.setTag(clone, \"Enemy\")\n      Engine.setPosition(clone, 0.0, 1.0, 0.0)\n    }\n  }\n}\n\n// 3) Percorrer os filhos diretos\nvar listarFilhos = fn() {\n  var n = Engine.getChildCount(Engine.entityId)\n  var i = 0\n  while (i < n) {\n    Engine.log(\"Filho %(i): id %(Engine.getChild(Engine.entityId, i))\")\n    i = i + 1\n  }\n}"}
         };
         return pages;
     }
@@ -125,13 +158,13 @@ void ScriptGuide::Render(bool* open)
     if (!open || !*open) return;
 
     ImGui::SetNextWindowSize(ImVec2(980.0f, 700.0f), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin(UI("Documentação C# Marae##script-guide"), open, ImGuiWindowFlags_NoCollapse))
+    if (!ImGui::Begin(UI("Documentação de scripts Marae##script-guide"), open, ImGuiWindowFlags_NoCollapse))
     {
         ImGui::End();
         return;
     }
 
-    ImGui::TextWrapped(UI("Referência integrada do SDK de scripting. Os exemplos usam a API MaraeEngine pública; compile no seu projeto para validar o estado exato do runtime."));
+    ImGui::TextWrapped(UI("Referência integrada das linguagens de scripting. C# usa o SDK público MaraeEngine; Liodas usa o módulo nativo 'marae'. Compile (C#) ou dê Play (Liodas) para validar o estado exato do runtime."));
     ImGui::Separator();
 
     static int selected = 0;

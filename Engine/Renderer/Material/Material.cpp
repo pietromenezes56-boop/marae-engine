@@ -58,7 +58,7 @@ Material::Material(const Material& other)
     EmissionTexturePath = other.EmissionTexturePath;
 
     // Compartilha a mesma textura.
-    // N?O carrega a textura novamente.
+    // NÃO carrega a textura novamente.
     DiffuseTexture = other.DiffuseTexture;
     NormalTexture = other.NormalTexture;
     EmissionTexture = other.EmissionTexture;

@@ -79,7 +79,7 @@ bool GridRenderer::Create()
 	glDeleteShader(fs);
 
 	// Mantemos um VBO separado para linhas menores e maiores. A geometria é
-	// reconstru?da apenas quando a c?mera cruza uma c?lula do grid.
+	// reconstruída apenas quando a câmera cruza uma célula do grid.
 	glGenVertexArrays(1, &m_VAO);
 	glGenBuffers(1, &m_MinorVBO);
 	glGenBuffers(1, &m_MajorVBO);
@@ -149,7 +149,7 @@ void GridRenderer::Render(const glm::mat4& view, const glm::mat4& projection,
 	// -------------------------------------------------------------------
 	// Grid LOD + cache
 	// -------------------------------------------------------------------
-	// Grid com resolu??o alta constante (1 unidade) em toda a ?rea
+	// Grid com resolução alta constante (1 unidade) em toda a área
 	const int centerXi = static_cast<int>(std::round(camPos.x));
 	const int centerZi = static_cast<int>(std::round(camPos.z));
 	if (!m_GridCacheValid || centerXi != m_LastCenterXi || centerZi != m_LastCenterZi ||
@@ -172,7 +172,7 @@ void GridRenderer::Render(const glm::mat4& view, const glm::mat4& projection,
 			target.push_back(x2); target.push_back(0.0f); target.push_back(z2);
 		};
 
-		// Grid com resolu??o constante de 1 unidade em toda a ?rea
+		// Grid com resolução constante de 1 unidade em toda a área
 		const int half = static_cast<int>(gridRadius / spacing);
 		for (int i = -half; i <= half; ++i)
 		{
@@ -261,8 +261,8 @@ void GridRenderer::Render(const glm::mat4& view, const glm::mat4& projection,
 	}
 
 	// Eixos 3D no mundo: desenhados apenas no trecho que cai dentro da área
-	// do grid (raio em volta da c?mera). Se a origem estiver fora da ?rea,
-	// os eixos simplesmente não aparecem ou aparecem s? o trecho vis?vel.
+	// do grid (raio em volta da câmera). Se a origem estiver fora da área,
+	// os eixos simplesmente não aparecem ou aparecem só o trecho visível.
 	if (showAxis && m_AxisVBO != 0)
 	{
 		const int centerXi = static_cast<int>(std::round(camPos.x));
@@ -270,7 +270,7 @@ void GridRenderer::Render(const glm::mat4& view, const glm::mat4& projection,
 		const float centerX = static_cast<float>(centerXi);
 		const float centerZ = static_cast<float>(centerZi);
 
-		// Regenera quando a c?mera cruza uma c?lula ou a dist?ncia do grid muda
+		// Regenera quando a câmera cruza uma célula ou a distância do grid muda
 		if (!m_AxisCacheValid ||
 			centerXi != m_LastAxisCenterXi ||
 			centerZi != m_LastAxisCenterZi ||

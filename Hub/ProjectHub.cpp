@@ -179,9 +179,8 @@ static const char* QName(GraphicsQuality q)
 // ---------------------------------------------------------------------------
 ProjectHub::ProjectHub()
 {
-    std::string docs = ProjectManager::GetUserDocumentsPath();
-    fs::path def = fs::path(docs) / "MaraeEngine" / "Projects";
-    strncpy_s(m_NewDirectory, def.string().c_str(), sizeof(m_NewDirectory) - 1);
+    const std::string root = ProjectManager::GetProjectsRootPath();
+    strncpy_s(m_NewDirectory, root.c_str(), sizeof(m_NewDirectory) - 1);
 }
 
 ProjectHub::~ProjectHub() { Shutdown(); }
@@ -195,6 +194,17 @@ HubResult ProjectHub::Run()
     LoadEditorSettings();
     glfwSwapInterval(m_Settings.VSync ? 1 : 0);
     m_Projects = ProjectManager::LoadProjects();
+    if (m_Projects.empty())
+    {
+        // A lista de projetos fica em Documents/MaraeEngine, fora da pasta da
+        // engine. Quando ela não existe (engine baixada de novo, por exemplo)
+        // procuramos o marcador Project.marae na pasta padrão de projetos e
+        // reencontramos o que sobrou. Numa máquina nova nada é encontrado e a
+        // lista continua vazia.
+        m_Projects = ProjectManager::ScanProjectsRoot();
+        if (!m_Projects.empty())
+            ProjectManager::SaveProjects(m_Projects);
+    }
     ProjectManager::SortByRecent(m_Projects);
 
     while (m_Running && !glfwWindowShouldClose(m_Window))
@@ -1142,7 +1152,7 @@ void ProjectHub::RenderSettingsPanel()
 // ---------------------------------------------------------------------------
 void ProjectHub::OpenProject(const ProjectInfo& project)
 {
-    // Hardware check desativado - projeto abre diretamente sem verifica??o de RAM/Cores/GPU
+    // Hardware check desativado - projeto abre diretamente sem verificação de RAM/Cores/GPU
     // if (project.WorldType == ProjectWorldType::World3D)
     // {
     // #ifdef _WIN32

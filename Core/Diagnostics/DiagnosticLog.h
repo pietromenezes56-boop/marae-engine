@@ -65,7 +65,7 @@ namespace MaraeDiagnostics
         // Mantém o console útil em sessões longas sem crescer indefinidamente.
         static constexpr std::size_t MaxEntries = 2048;
 
-        // Teste determin?stico que não precisa criar janela nem iniciar o editor.
+        // Teste determinístico que não precisa criar janela nem iniciar o editor.
         static int RunRegressionTests();
 
     private:

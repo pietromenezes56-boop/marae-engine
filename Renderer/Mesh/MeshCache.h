@@ -18,12 +18,12 @@ public:
     // Retorna o cubo compartilhado do cache. Vários cubos default apontam
     // para a mesma malha, o que permite desenhá-los em uma única chamada
     // instanciada. Como a posse deixa de ser exclusiva, todo caminho de
-    // edi??o precisa chamar EnsureUniqueMesh antes de alterar os v?rtices.
+    // edição precisa chamar EnsureUniqueMesh antes de alterar os vértices.
     static std::shared_ptr<Mesh> CreateCubeInstance();
 
     // Garante posse exclusiva da malha antes de editá-la. Malhas
-    // compartilhadas (cubo/quad padr?o, assets em cache) são clonadas para
-    // que a edi??o não se propague ?s demais entidades.
+    // compartilhadas (cubo/quad padrão, assets em cache) são clonadas para
+    // que a edição não se propague às demais entidades.
     static void EnsureUniqueMesh(std::shared_ptr<Mesh>& mesh);
 
     static std::shared_ptr<Mesh> Load(const std::string& path);

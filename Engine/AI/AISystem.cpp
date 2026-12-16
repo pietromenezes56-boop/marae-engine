@@ -46,8 +46,8 @@ namespace
 
     glm::vec3 Position(const Entity& entity)
     {
-        // A API atual de Entity exp?e GetTransform() não-const.
-        // O cast ? usado somente para leitura da posi??o.
+        // A API atual de Entity expõe GetTransform() não-const.
+        // O cast é usado somente para leitura da posição.
         const Transform& transform =
             const_cast<Entity&>(entity).GetTransform();
 
@@ -121,8 +121,8 @@ namespace
             transform.Position.X += direction.x * speed * deltaTime;
             transform.Position.Z += direction.z * speed * deltaTime;
 
-            // Mant?m a posi??o local sincronizada com a posi??o usada
-            // pelo restante do sistema de transforma??o da Marae.
+            // Mantém a posição local sincronizada com a posição usada
+            // pelo restante do sistema de transformação da Marae.
             transform.LocalPosition = transform.Position;
         }
     }
@@ -304,7 +304,7 @@ namespace
             for (const auto& node : ai.Nodes)
             {
                 // IDs duplicados tornam a árvore ambígua. O primeiro nó
-                // mantém a identidade; refer?ncias posteriores não o sobrescrevem.
+                // mantém a identidade; referências posteriores não o sobrescrevem.
                 nodes.emplace(node.Id, &node);
 
                 if (node.Id != node.ParentId)
@@ -761,7 +761,7 @@ int AISystem::RunRegressionTests()
     const uint64_t targetId = scene.CreateEntity().GetID();
 
     // CreateEntity pode realocar o armazenamento interno da Scene.
-    // Por isso, os ponteiros são recuperados depois da cria??o.
+    // Por isso, os ponteiros são recuperados depois da criação.
     observer = scene.FindEntityByID(observerId);
     Entity* target = scene.FindEntityByID(targetId);
 
@@ -786,7 +786,7 @@ int AISystem::RunRegressionTests()
     AISystem::Update(scene, 1.0f / 60.0f);
 
     check(ai.VisibleTargetID == targetId,
-        "visão identifica alvo compat?vel no cone e alcance");
+        "visão identifica alvo compatível no cone e alcance");
 
     target->GetTransform().Position = Vector3(5.0f, 0.0f, 0.0f);
 
@@ -794,7 +794,7 @@ int AISystem::RunRegressionTests()
 
     check(ai.VisibleTargetID == 0 &&
         ai.RememberedTargetID == targetId,
-        "alvo fora do campo de visão permanece temporariamente na mem?ria");
+        "alvo fora do campo de visão permanece temporariamente na memória");
 
     for (int i = 0; i < 40; ++i)
         AISystem::Update(scene, 0.1f);
@@ -820,9 +820,9 @@ int AISystem::RunRegressionTests()
 
     check(observer->Velocity.Z > 0.0f &&
         std::abs(observer->Velocity.X) < 0.001f,
-        "árvore sequence executa condi??o e direciona a??o de chase");
+        "árvore sequence executa condição e direciona ação de chase");
 
-    // Velocidade negativa não deve inverter a dire??o do movimento.
+    // Velocidade negativa não deve inverter a direção do movimento.
     ai.Nodes =
     {
         { 10, 0, AIComponent::NodeType::Root },
@@ -859,7 +859,7 @@ int AISystem::RunRegressionTests()
 
     check(ai.CurrentState == "Chase" &&
         observer->Velocity.Z > 0.0f,
-        "FSM muda de estado pela condi??o perceptiva e executa a tarefa");
+        "FSM muda de estado pela condição perceptiva e executa a tarefa");
 
     observer->SetEditorOnly(true);
 

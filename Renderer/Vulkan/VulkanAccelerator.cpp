@@ -54,7 +54,7 @@ bool VulkanAccelerator::Initialize(VulkanDynamicLoader* loader, VkInstance insta
         std::cout << "[VulkanAccelerator] Shadow renderer initialized\n";
     }
 
-    // Inicializa processador de ilumina??o (opcional - pode falhar sem shaders)
+    // Inicializa processador de iluminação (opcional - pode falhar sem shaders)
     if (!m_LightingProcessor->Initialize(m_Loader, instance, physicalDevice, device, graphicsQueue, computeQueue,
                                           graphicsQueueFamilyIndex, computeQueueFamilyIndex))
     {
@@ -117,7 +117,7 @@ void VulkanAccelerator::EvaluateActivation()
         }
     }
 
-    // Ilumina??o
+    // Iluminação
     if (m_LightingProcessor->CanProcess(m_Config.LightingConfig, m_Config.LightCount))
     {
         if (!m_Config.LightingConfig.Enabled)

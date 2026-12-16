@@ -21,7 +21,7 @@ public:
 
     Vector3 LocalEulerRotation;
 
-    // Compatibilidade (ser?o removidos no futuro)
+    // Compatibilidade (serão removidos no futuro)
     Vector3 Position;
 
     glm::quat Rotation;

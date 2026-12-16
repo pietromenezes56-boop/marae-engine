@@ -23,12 +23,12 @@ public:
     void Unmap();
 
     // Escreve dados no buffer (não precisa de glBindBuffer)
-    // offset: posi??o em bytes
+    // offset: posição em bytes
     // data: ponteiro para dados
     // size: tamanho em bytes
     void Write(size_t offset, const void* data, size_t size);
 
-    // Sincroniza intervalo espec?fico (para writes não-coerentes)
+    // Sincroniza intervalo específico (para writes não-coerentes)
     void FlushRange(size_t offset, size_t size);
 
     // Limpa buffer com zeros

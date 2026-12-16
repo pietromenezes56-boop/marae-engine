@@ -218,6 +218,11 @@ public:
 	Coordinates GetCursorPosition() const { return GetActualCursorCoordinates(); }
 	void SetCursorPosition(const Coordinates& aPosition);
 
+	// Posição em tela (pixels) do cursor de texto, relativa ao canto superior
+	// esquerdo do monitor. Válida após a última chamada a Render(). Usada para
+	// posicionar popups externos (ex.: autocomplete).
+	ImVec2 GetCaretScreenPos() const;
+
 	inline void SetHandleMouseInputs    (bool aValue){ mHandleMouseInputs    = aValue;}
 	inline bool IsHandleMouseInputsEnabled() const { return mHandleKeyboardInputs; }
 
@@ -256,6 +261,7 @@ public:
 	void Cut();
 	void Paste();
 	void Delete();
+	void DeleteSelection();
 
 	bool CanUndo() const;
 	bool CanRedo() const;
@@ -339,7 +345,6 @@ private:
 	Line& InsertLine(int aIndex);
 	void EnterCharacter(ImWchar aChar, bool aShift);
 	void Backspace();
-	void DeleteSelection();
 	std::string GetWordUnderCursor() const;
 	std::string GetWordAt(const Coordinates& aCoords) const;
 	ImU32 GetGlyphColor(const Glyph& aGlyph) const;
@@ -381,6 +386,7 @@ private:
 	Breakpoints mBreakpoints;
 	ErrorMarkers mErrorMarkers;
 	ImVec2 mCharAdvance;
+	ImVec2 mOriginScreenPos;            // canto superior esquerdo do texto, em pixels (atualizado em Render).
 	Coordinates mInteractiveStart, mInteractiveEnd;
 	std::string mLineBuffer;
 	uint64_t mStartTime;

@@ -32,7 +32,7 @@ struct TransformCommand
 
     Transform Before;
     Transform After;
-    // Um gesto em sele??o m?ltipla deve continuar sendo um ?nico passo de Undo/Redo.
+    // Um gesto em seleção múltipla deve continuar sendo um único passo de Undo/Redo.
     std::vector<EntityTransformSnapshot> BatchTransforms;
 
     // Operações do modo Modelador usam o mesmo histórico, mas também

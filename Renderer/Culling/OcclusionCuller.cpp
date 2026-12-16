@@ -242,7 +242,7 @@ bool OcclusionCuller::IsSphereOccluded(const glm::vec3& center, float radius) co
     {
         return false;
     }
-    // Objetos atravessando o near plane (ndcZ perto de -1) não são oclu?dos:
+    // Objetos atravessando o near plane (ndcZ perto de -1) não são ocluídos:
     // a projeção fica instável na borda e a pegada pode subestimar o volume.
     if (nearestNdcZ <= -0.999f)
         return false;

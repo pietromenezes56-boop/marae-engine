@@ -52,7 +52,7 @@ public:
         const Settings& settings
     );
 
-    // Calcula tamanho estimado ap?s compressão
+    // Calcula tamanho estimado após compressão
     static size_t EstimateCompressedSize(
         int width,
         int height,

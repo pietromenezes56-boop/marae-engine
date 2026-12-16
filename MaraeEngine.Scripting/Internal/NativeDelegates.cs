@@ -4,8 +4,8 @@ using System.Runtime.InteropServices;
 namespace MaraeEngine.Internal
 {
     /// <summary>
-    /// ContÃ©m todos os delegates gerenciados que mapeiam para ponteiros de funÃ§Ã£o nativos (C++),
-    /// recebidos no bootstrap. Os tipos seguem a convenÃ§Ã£o Cdecl para interoperabilidade com a engine nativa.
+    /// Contém todos os delegates gerenciados que mapeiam para ponteiros de função nativos (C++),
+    /// recebidos no bootstrap. Os tipos seguem a convenção Cdecl para interoperabilidade com a engine nativa.
     /// </summary>
     internal static class NativeDelegates
     {

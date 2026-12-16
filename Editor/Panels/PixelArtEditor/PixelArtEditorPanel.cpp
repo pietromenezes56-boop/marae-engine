@@ -1151,7 +1151,7 @@ void PixelArtEditorPanel::DrawCanvasRegion()
         dl->AddRect(s_CanvasMin, s_CanvasMax, IM_COL32(85, 115, 160, 255));
         dl->AddText(ImVec2(s_CanvasMin.x + 12.0f, s_CanvasMin.y + 12.0f),
                     IM_COL32(205, 215, 232, 255),
-                    "Canvas GL: edi??o dispon?vel; preview de textura requer OpenGL.");
+                    "Canvas GL: edição disponível; preview de textura requer OpenGL.");
     }
 
     // 4. Previa de formas geometricas durante arraste

@@ -307,7 +307,7 @@ bool Shader::Create()
         "{\n"
         "    if (u_DirectionalShadowSubTexelFilter == 0)\n"
         "        return referenceDepth > SampleCascadeDepth(cascade, uv) ? 1.0 : 0.0;\n"
-        "    // Interpola quatro compara??es de profundidade, não os valores de\n"
+        "    // Interpola quatro comparações de profundidade, não os valores de\n"
         "    // profundidade. Isso suaviza a borda sem criar profundidades falsas\n"
         "    // entre o caster e o fundo do mapa.\n"
         "    vec2 texelSize = 1.0 / vec2(textureSize(u_ShadowCascadeMaps[cascade], 0));\n"
@@ -430,7 +430,7 @@ bool Shader::Create()
         "    float baseBias = max(0.0005 * normalBiasScale, 0.0002);\n"
         "    float totalBias = slopeTexelBias + baseBias;\n"
         "\n"
-        "    // Profundidade do oclusor no centro do texel. O v?o entre oclusor\n"
+        "    // Profundidade do oclusor no centro do texel. O vão entre oclusor\n"
         "    // e receptor, em unidades de mundo, define a penumbra física: a\n"
         "    // sombra de contato fica concentrada e a projetada ao longe se\n"
         "    // difunde — como numa fonte de luz estendida real.\n"
@@ -445,22 +445,22 @@ bool Shader::Create()
         "        occluderGap = 0.0;\n"
         "\n"
         "    // Penumbra geométrica de uma fonte distante extensa:\n"
-        "    // raio = v?o oclusor-receptor * tan(raio angular aparente do Sol/Lua).\n"
+        "    // raio = vão oclusor-receptor * tan(raio angular aparente do Sol/Lua).\n"
         "    float penumbraWorld = occluderGap * tan(max(u_DirectionalSourceAngularRadius, 0.0));\n"
         "    vec2 worldTexelSize = max(u_ShadowCascadeWorldTexelSizes[cascade], vec2(0.00001));\n"
         "    vec2 radiusUV = vec2(penumbraWorld) / worldTexelSize * texelSize;\n"
         // O piso do kernel define a largura mínima da penumbra. Nas cascatas
         // próximas (texel sub-centimétrico) um piso de 1 texel somado à
-        // interpola??o do SubTexelFilter tira o serrilhado da borda. Nas
-        // cascatas esparsas o piso fica menor para não repetir o borr?o escuro
+        // interpolação do SubTexelFilter tira o serrilhado da borda. Nas
+        // cascatas esparsas o piso fica menor para não repetir o borrão escuro
         // de vários metros que um piso alto criava no contato.
         "    float minRadiusTexels = (cascade <= 1) ? 1.0 : 0.6;\n"
         "    radiusUV = max(radiusUV, texelSize * minRadiusTexels);\n"
         "    radiusUV = min(radiusUV, texelSize * float(textureSize(u_ShadowCascadeMaps[0], 0).x) * 0.05);\n"
         "    float penumbraTexels = max(radiusUV.x / texelSize.x, radiusUV.y / texelSize.y);\n"
-        // Amostragem grossa (metade da resolu??o) no interior da sombra: se os 4
+        // Amostragem grossa (metade da resolução) no interior da sombra: se os 4
         // cantos concordam (tudo iluminado ou tudo sombreado), evita o loop caro.
-        // Apenas nas bordas da sombra roda o filtro completo na resolu??o m?xima.
+        // Apenas nas bordas da sombra roda o filtro completo na resolução máxima.
         "    vec2 coarseRadiusUV = max(radiusUV, texelSize * 2.0);\n"
         "    float coarseSum = 0.0;\n"
         "    vec2 coarseOffsets[4] = vec2[4](\n"
@@ -483,7 +483,7 @@ bool Shader::Create()
         "    int sampleCount = penumbraTexels < 3.0 ? 8 : (penumbraTexels < 7.0 ? 16 : 32);\n"
         "\n"
         "    // Kernel fixo em coordenadas do shadow map: sem ruído por pixel,\n"
-        "    // reduz cintila??o temporal enquanto a c?mera se move.\n"
+        "    // reduz cintilação temporal enquanto a câmera se move.\n"
         "    float shadow = 0.0;\n"
         "    for (int i = 0; i < 32; ++i)\n"
         "    {\n"
@@ -548,7 +548,7 @@ bool Shader::Create()
         "\n"
         "float CalculatePointShadow(int index, vec3 fragToLight, vec3 normal, vec3 lightDir, float sourceRadius, float softness, int distanceSoftening)\n"
         "{\n"
-        // Sombras locais t?m seu pr?prio enable por luz. Não podem depender
+        // Sombras locais têm seu próprio enable por luz. Não podem depender
         // de u_UseShadows, que controla apenas o caminho direcional/global.
         "    if (index < 0 || index >= 4 || u_PointShadowEnabled[index] == 0)\n"
         "        return 0.0;\n"
@@ -565,8 +565,8 @@ bool Shader::Create()
         "    float NdotL = clamp(dot(normal, lightDir), 0.0, 1.0);\n"
         "    float biasScale = clamp(currentDepth / 6.0, 0.7, 1.8);\n"
         "    float bias = mix(0.05, 0.012, NdotL) * biasScale;\n"
-        "    // V?o oclusor?receptor em unidades de mundo: mesma f?sica do sol -\n"
-        "    // contato n?tido, proje??o distante difusa.\n"
+        "    // Vão oclusor→receptor em unidades de mundo: mesma física do sol -\n"
+        "    // contato nítido, projeção distante difusa.\n"
         "    vec3 centerDir = SafeNormalize(fragToLight, vec3(0.0, 1.0, 0.0));\n"
         "    float blockerDepth = SamplePointShadowDepth(index, centerDir) * farPlane;\n"
         "    float preliminaryGap = max(currentDepth - bias - blockerDepth, 0.0);\n"
@@ -639,34 +639,54 @@ bool Shader::Create()
         "    bool isOutsideFixed = false;\n"
         "    if (u_UVMode == 1)\n"
         "    {\n"
+        "        // Fixar Desenho: mostra a pintura da celula UMA vez (sem duplicar)\n"
+        "        // preservando a proporcao real do desenho (sem esticar) e sem\n"
+        "        // depender da escala do objeto. O espaco restante da face recebe a\n"
+        "        // cor de fundo do canvas.\n"
         "        vec3 absNorm = abs(SafeNormalize(Normal, vec3(0.0, 1.0, 0.0)));\n"
-        "        vec2 faceScale = vec2(1.0);\n"
+        "        vec2 faceSize = vec2(1.0);\n"
         "        if (absNorm.z >= absNorm.x && absNorm.z >= absNorm.y)\n"
-        "            faceScale = vec2(abs(u_ObjectScale.x), abs(u_ObjectScale.y));\n"
+        "            faceSize = vec2(abs(u_ObjectScale.x), abs(u_ObjectScale.y));\n"
         "        else if (absNorm.x >= absNorm.y && absNorm.x >= absNorm.z)\n"
-        "            faceScale = vec2(abs(u_ObjectScale.z), abs(u_ObjectScale.y));\n"
+        "            faceSize = vec2(abs(u_ObjectScale.z), abs(u_ObjectScale.y));\n"
         "        else\n"
-        "            faceScale = vec2(abs(u_ObjectScale.x), abs(u_ObjectScale.z));\n"
-        "        faceScale = max(faceScale, vec2(0.001));\n"
+        "            faceSize = vec2(abs(u_ObjectScale.x), abs(u_ObjectScale.z));\n"
+        "        faceSize = max(faceSize, vec2(0.001));\n"
         "\n"
         "        vec2 grid = max(u_UVAtlasGrid, vec2(1.0));\n"
         "        vec2 cellSize = vec2(1.0) / grid;\n"
         "        vec2 cellIdx = clamp(floor(TexCoord * grid), vec2(0.0), grid - vec2(1.0));\n"
         "        vec2 cellMin = cellIdx * cellSize;\n"
-        "        vec2 cellMax = (cellIdx + vec2(1.0)) * cellSize;\n"
-        "        vec2 cellCenter = (cellMin + cellMax) * 0.5;\n"
+        "        vec2 local = clamp((TexCoord - cellMin) / cellSize, vec2(0.0), vec2(1.0));\n"
+        "\n"
+        "        // Assimila a proporcao da face a do desenho: o desenho entra\n"
+        "        // inteiro e sem distorcao, sobrando faixa de fundo apenas no eixo\n"
+        "        // em que a face for mais alongada que o desenho.\n"
+        "        float drawAspect = cellSize.x / max(cellSize.y, 0.0001);\n"
+        "        float faceAspect = faceSize.x / max(faceSize.y, 0.0001);\n"
+        "        vec2 fit = vec2(1.0);\n"
+        "        if (faceAspect >= drawAspect)\n"
+        "            fit.x = drawAspect / faceAspect;\n"
+        "        else\n"
+        "            fit.y = faceAspect / drawAspect;\n"
+        "\n"
+        "        // Ancora o desenho (0..1) conforme o alinhamento escolhido.\n"
+        "        vec2 anchorN = vec2(0.5);\n"
         "        int align = int(u_UVExtraParams.x + 0.5);\n"
-        "        vec2 anchor = cellCenter;\n"
-        "        if (align == 1) anchor = cellMin;\n"
-        "        else if (align == 2) anchor = vec2(cellMax.x, cellMin.y);\n"
-        "        else if (align == 3) anchor = vec2(cellMin.x, cellMax.y);\n"
-        "        else if (align == 4) anchor = cellMax;\n"
-        "        vec2 scaledOffset = (TexCoord - anchor) * faceScale;\n"
-        "        uv = anchor + scaledOffset;\n"
-        "        if (uv.x < cellMin.x || uv.x > cellMax.x || uv.y < cellMin.y || uv.y > cellMax.y)\n"
+        "        if (align == 1) anchorN = vec2(0.0, 0.0);\n"
+        "        else if (align == 2) anchorN = vec2(1.0, 0.0);\n"
+        "        else if (align == 3) anchorN = vec2(0.0, 1.0);\n"
+        "        else if (align == 4) anchorN = vec2(1.0, 1.0);\n"
+        "        vec2 origin = anchorN - anchorN * fit;\n"
+        "        vec2 drawUV = (local - origin) / fit;\n"
+        "        if (drawUV.x < 0.0 || drawUV.x > 1.0 || drawUV.y < 0.0 || drawUV.y > 1.0)\n"
         "        {\n"
         "            isOutsideFixed = true;\n"
-        "            uv = cellMin + vec2(0.002);\n"
+        "            uv = cellMin;\n"
+        "        }\n"
+        "        else\n"
+        "        {\n"
+        "            uv = cellMin + drawUV * cellSize;\n"
         "        }\n"
         "    }\n"
         "    else if (u_UVMode == 4)\n"
@@ -737,9 +757,9 @@ bool Shader::Create()
         "            uv = WorldPos.xy * uvScale;\n"
         "    }\n"
         "\n"
-        "    vec4 texColor = texture(u_Diffuse, uv);\n"
-        "    if (isOutsideFixed)\n"
-        "        if (texColor.a < 0.05) texColor = u_CanvasBgColor;\n"
+        "    // Fora da area do desenho no modo Fixar Desenho: preenche com a cor de\n"
+        "    // fundo do canvas em vez de amostrar um texel arbitrario da textura.\n"
+        "    vec4 texColor = isOutsideFixed ? u_CanvasBgColor : texture(u_Diffuse, uv);\n"
         "\n"
         "    float alpha = texColor.a * clamp(u_Opacity, 0.0, 1.0);\n"
         "    if (alpha <= 0.001) discard;\n"
@@ -880,7 +900,7 @@ bool Shader::Create()
         "        if (cosTheta <= u_SpotLights[i].OuterCos) continue;\n"
         "        float normDist   = clamp(dist / r, 0.0, 1.0);\n"
         "        float window     = clamp(1.0 - normDist * normDist * normDist * normDist, 0.0, 1.0);\n"
-        "        // Mesma compensa??o de alcance das point lights (ver acima).\n"
+        "        // Mesma compensação de alcance das point lights (ver acima).\n"
         "        float distPenalty = 0.18 * min(1.0, 100.0 / (r * r));\n"
         "        float atten      = (window * window) / (1.0 + (dist * dist) * distPenalty) * 2.8;\n"
         "        float epsilon    = u_SpotLights[i].InnerCos - u_SpotLights[i].OuterCos;\n"
@@ -903,8 +923,8 @@ bool Shader::Create()
         "    float hemisphere = clamp(normal.y * 0.5 + 0.5, 0.0, 1.0);\n"
         "    // Irradiancia hemisferica proporcional a cor do ceu e ao sol (sem piso constante indevido)\n"
         "    vec3 skyIrradiance = skyColor * mix(0.12, 1.0, hemisphere);\n"
-        "    // OpenGL 3.3 sem probe/buffer de cena: irradi?ncia hemisf?rica ? uma\n"
-        "    // aproxima??o ambiental barata, não GI din?mica multi-bounce.\n"
+        "    // OpenGL 3.3 sem probe/buffer de cena: irradiância hemisférica é uma\n"
+        "    // aproximação ambiental barata, não GI dinâmica multi-bounce.\n"
         "    vec3 diffuseIndirect = baseColor * (1.0 - metallic) / PI;\n"
         "    vec3 indirect = diffuseIndirect * (skyIrradiance * u_SkyLightIntensity * globalLightEnabled * shadowAmbientOcclusion +\n"
         "        localIndirectRadiance) * u_IndirectIntensity;\n"
@@ -1001,7 +1021,7 @@ bool Shader::Create()
 
     // Nunca deixe o viewport inteiro vazio por causa de uma extensão GLSL
     // incompatível. Alguns drivers recusam construções mais novas usadas
-    // somente nas sombras locais (por exemplo, indexa??o din?mica de arrays
+    // somente nas sombras locais (por exemplo, indexação dinâmica de arrays
     // de samplers). Nesse caso, cria um pipeline mínimo de geometria para o
     // editor: o mesh volta a aparecer e o shader completo continua sendo
     // tentado normalmente em drivers compatíveis.
@@ -1388,8 +1408,8 @@ bool Shader::Create()
         m_LocSpotLights[i].shadowIndex = glGetUniformLocation(m_ProgramID, fmt("ShadowIndex").c_str());
     }
 
-    // O programa acabou de ser (re)criado, ent?o os uniformes voltaram ao
-    // valor padr?o; invalida os caches de luz para for?ar o reenvio completo
+    // O programa acabou de ser (re)criado, então os uniformes voltaram ao
+    // valor padrão; invalida os caches de luz para forçar o reenvio completo
     // no próximo quadro.
     for (int i = 0; i < MAX_POINT_LIGHTS; ++i)
         m_CachedPointLightUniforms[i] = PointLightUniformCache{};

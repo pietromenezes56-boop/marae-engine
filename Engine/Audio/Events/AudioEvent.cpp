@@ -25,7 +25,7 @@ bool AudioEvent::IsOnCooldown(float currentTime) const
 }
 
 // ---------------------------------------------------------------------------
-// Resolu??o de clip
+// Resolução de clip
 // ---------------------------------------------------------------------------
 std::string AudioEvent::ResolveClip() const
 {

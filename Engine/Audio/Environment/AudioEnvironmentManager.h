@@ -1,7 +1,7 @@
 #pragma once
 // ---------------------------------------------------------------------------
 // AudioEnvironmentManager — detecta qual zona o listener está e aplica
-// os parâmetros ac?sticos com transição suave entre zonas.
+// os parâmetros acústicos com transição suave entre zonas.
 // ---------------------------------------------------------------------------
 #include "AudioEnvironmentComponent.h"
 #include <vector>
@@ -37,7 +37,7 @@ public:
     void RegisterZone(const AudioEnvironmentZone& zone);
     void UnregisterZone(uint64_t entityID);
 
-    // Atualiza o estado ac?stico com base na posi??o do listener
+    // Atualiza o estado acústico com base na posição do listener
     // Deve ser chamado por frame pelo AudioSystem
     void Update(const glm::vec3& listenerPos, float deltaTime);
 

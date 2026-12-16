@@ -91,7 +91,7 @@ void EditorObjects::CreateDefaultObjects(
 {
     CreateGrid(scene);
 
-    // Primeira abertura de uma cena/projeto: apresente ilumina??o pronta para
+    // Primeira abertura de uma cena/projeto: apresente iluminação pronta para
     // uso sem exigir que o usuário habilite um sistema avançado manualmente.
     // Cenas existentes com @lighting substituem estes valores ao carregar.
     bool hasGlobalLight = false;
@@ -173,7 +173,7 @@ void EditorObjects::CreateGlobalLight(Scene& scene)
     globalLight.SetName("Global Light");
     globalLight.SetEditorOnly(true);
     globalLight.SetGlobalLight(true);
-    // Global Light não deve ser alvo de raycast e não tem f?sica
+    // Global Light não deve ser alvo de raycast e não tem física
     globalLight.RaycastTarget = false;
     globalLight.PhysicsEnabled = false;
     globalLight.ColliderEnabled = false;

@@ -21,7 +21,7 @@ namespace
                 point.x + 0.5f, point.y + 0.5f);
         };
 
-        // Tri?ngulos em leque, winding anti-hor?rio e normais voltadas para +Z.
+        // Triângulos em leque, winding anti-horário e normais voltadas para +Z.
         for (size_t i = 0; i < points.size(); ++i)
         {
             addVertex(glm::vec2(0.0f));
@@ -108,7 +108,7 @@ std::vector<Vertex> MeshFactory::CreateCylinder(int sectors, float height)
     const float halfH = height * 0.5f;
     const float step = (2.0f * PI) / static_cast<float>(sectors);
 
-    // Lateral: todos os tri?ngulos são orientados para fora. A versão
+    // Lateral: todos os triângulos são orientados para fora. A versão
     // anterior começava no vértice inferior e invertia o winding da faixa.
     for (int i = 0; i < sectors; ++i)
     {
@@ -924,8 +924,8 @@ std::vector<Vertex> MeshFactory::CreateCapsule(int sectors, int stacks, float ra
     const int stride = sectors + 1;
 
     // Cada anel é gerado em ordem do polo superior ao polo inferior. O
-    // cilindro conecta exatamente os dois equadores; não h? mais a
-    // descontinuidade de altura que existia na implementa??o anterior.
+    // cilindro conecta exatamente os dois equadores; não há mais a
+    // descontinuidade de altura que existia na implementação anterior.
     for (int r = 0; r <= hemisphereRings; ++r)
     {
         const float phi = (PI * 0.5f) * static_cast<float>(r) /

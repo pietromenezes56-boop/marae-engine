@@ -26,7 +26,7 @@ Transform::Transform()
 
 bool Transform::UpdateLocalMatrix()
 {
-    // Os campos de compatibilidade são usados pelo Inspector, gizmos e f?sica.
+    // Os campos de compatibilidade são usados pelo Inspector, gizmos e física.
     // Mantemos os campos Local* sincronizados antes de montar a matriz.
     LocalPosition = Position;
     LocalRotation = Rotation;

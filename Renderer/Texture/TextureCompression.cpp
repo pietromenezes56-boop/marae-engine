@@ -33,7 +33,7 @@ void TextureCompression::DetectCapabilities()
     // Se BC7 não suportado mas S3TC sim, usa BC3 como fallback
     if (!s_BC7Supported && s3tcSupported)
     {
-        std::cout << "[TextureCompression] BC7 não suportado, mas S3TC sim (usar? BC3)\n";
+        std::cout << "[TextureCompression] BC7 não suportado, mas S3TC sim (usará BC3)\n";
     }
 
     s_DetectDone = true;
@@ -82,7 +82,7 @@ bool TextureCompression::CompressOnGPU(
     if (format == Format::None)
         return false;
 
-    // Se o formato não ? suportado, usa BC3 como fallback
+    // Se o formato não é suportado, usa BC3 como fallback
     if (format == Format::BC7 && !s_BC7Supported)
         format = Format::BC3;
     if (format == Format::ASTC_4x4 && !s_ASTCSupported)
@@ -128,8 +128,8 @@ bool TextureCompression::CompressOnCPU(
     const Settings& settings)
 {
     // Nota: Compressão em CPU requer bibliotecas externas (stb_dxt, etc)
-    // Esta ? uma implementa??o placeholder que apenas copia os dados
-    // Para produ??o, integrar stb_dxt ou AMD Compressonator
+    // Esta é uma implementação placeholder que apenas copia os dados
+    // Para produção, integrar stb_dxt ou AMD Compressonator
 
     size_t dataSize = width * height * channels;
     *outCompressedData = new unsigned char[dataSize];
@@ -170,7 +170,7 @@ size_t TextureCompression::EstimateCompressedSize(
 
 GLenum TextureCompression::GetGLInternalFormat(Format format, bool srgb)
 {
-    // Verifica se as constantes de compressão est?o dispon?veis
+    // Verifica se as constantes de compressão estão disponíveis
     // Se não, usa formatos não comprimidos como fallback
     bool compressionSupported = (glGetString(GL_EXTENSIONS) != nullptr);
 

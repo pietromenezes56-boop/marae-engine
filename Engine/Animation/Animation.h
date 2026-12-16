@@ -70,7 +70,7 @@ public:
 		const glm::quat& rotation,
 		const glm::vec3& scale);
 
-	// Identificador est?vel do asset de anima??o. ? salvo na cena e pode ser
+	// Identificador estável do asset de animação. É salvo na cena e pode ser
 	// consultado/validado pelos scripts C#.
 	std::string ID;
 	std::string Name;

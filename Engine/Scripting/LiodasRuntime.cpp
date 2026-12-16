@@ -1,9 +1,14 @@
 #include "LiodasRuntime.h"
 #include "../../Scene/Scene/Scene.h"
+#include "../../Scene/SceneCommands.h"
 #include "../../Scene/Entity/Entity.h"
 #include "../../Scene/Transform/Transform.h"
 #include "../../Math/Vector3.h"
 #include "../../Core/Application.h"
+#include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
+#include <cmath>
+#include <vector>
 #include "../Physics/PhysicsWorld.h"
 #include "../Input/InputMap.h"
 #include "../Audio/AudioSystem.h"
@@ -51,6 +56,26 @@ foreign class Engine {
   foreign static getActive(id)
   foreign static setActive(id, active)
   foreign static getName(id)
+  foreign static setName(id, name)
+  foreign static getTag(id)
+  foreign static setTag(id, tag)
+
+  // Movimento / orientação
+  foreign static translate(id, dx, dy, dz)
+  foreign static rotate(id, rx, ry, rz)
+  foreign static lookAt(id, x, y, z)
+  foreign static getForward(id)
+  foreign static getRight(id)
+  foreign static getUp(id)
+
+  // Busca / hierarquia
+  foreign static findByName(name)
+  foreign static findByTag(tag)
+  foreign static findAllByTag(tag)
+  foreign static getParent(id)
+  foreign static getChildCount(id)
+  foreign static getChild(id, index)
+  foreign static getChildren(id)
 
   // Física
   foreign static raycast(ox, oy, oz, dx, dy, dz, maxDist)
@@ -87,7 +112,12 @@ foreign class Engine {
   // Criação de entidades
   foreign static createEntity()
   foreign static spawn(type, x, y, z)
+  foreign static instantiate(id)
   foreign static setParent(child, parent)
+
+  // Ciclo de vida
+  foreign static destroy(id)
+  foreign static destroyHierarchy(id)
 
   // Propriedades genéricas (dezenas de campos via nome)
   foreign static getProp(id, name)
@@ -1012,6 +1042,303 @@ static void EngineSetParent(LiodasVM* vm)
   liodasSetSlotBool(vm, 0, ok);
 }
 
+// instantiate(sourceId) -> novo entityId (0 = falha)
+// Clona a entidade (e seus componentes) via SceneCommands::DuplicateEntity.
+static void EngineInstantiate(LiodasVM* vm)
+{
+  Scene* scene = CurrentScene();
+  const uint64_t source = (uint64_t)liodasGetSlotDouble(vm, 1);
+  uint64_t out = 0;
+  if (scene)
+  {
+    const int index = scene->FindEntityIndexByID(source);
+    if (index >= 0)
+    {
+      const int clone = SceneCommands::DuplicateEntity(*scene, index);
+      auto& entities = scene->GetEntities();
+      if (clone >= 0 && clone < (int)entities.size())
+        out = entities[(size_t)clone].GetID();
+    }
+  }
+  liodasSetSlotDouble(vm, 0, (double)out);
+}
+
+// destroyHierarchy(id) -> bool
+// Remove a entidade e toda a sua descendência (filhos, netos, ...).
+static void EngineDestroyHierarchy(LiodasVM* vm)
+{
+  Scene* scene = CurrentScene();
+  const uint64_t root = (uint64_t)liodasGetSlotDouble(vm, 1);
+  bool ok = false;
+  if (scene)
+  {
+    // Coleta a árvore antes de remover: DeleteEntity altera o vetor de
+    // entidades e invalidaria ponteiros/iteradores durante a travessia.
+    std::vector<uint64_t> pending;
+    pending.push_back(root);
+    std::vector<uint64_t> victims;
+    while (!pending.empty())
+    {
+      const uint64_t cur = pending.back();
+      pending.pop_back();
+      Entity* e = scene->FindEntityByID(cur);
+      if (!e) continue;
+      victims.push_back(cur);
+      for (uint64_t childId : e->GetChildrenIDs())
+        pending.push_back(childId);
+    }
+    // Remove dos descendentes para os ancestrais (índices mais estáveis).
+    for (size_t i = victims.size(); i-- > 0;)
+    {
+      const int index = scene->FindEntityIndexByID(victims[i]);
+      if (index >= 0)
+      {
+        scene->DeleteEntity(index);
+        ok = true;
+      }
+    }
+  }
+  liodasSetSlotBool(vm, 0, ok);
+}
+
+// ============================================================================
+// BUSCA DE ENTIDADES / HIERARQUIA
+// ============================================================================
+
+// findByName("Player") -> entityId (0 se não encontrado)
+static void EngineFindByName(LiodasVM* vm)
+{
+  Scene* scene = CurrentScene();
+  const char* name = liodasGetSlotString(vm, 1);
+  uint64_t id = 0;
+  if (scene && name)
+  {
+    const std::string target = name;
+    for (Entity& e : scene->GetEntities())
+    {
+      if (e.GetName() == target) { id = e.GetID(); break; }
+    }
+  }
+  liodasSetSlotDouble(vm, 0, (double)id);
+}
+
+// findByTag("Enemy") -> entityId (0 se não encontrado)
+static void EngineFindByTag(LiodasVM* vm)
+{
+  Scene* scene = CurrentScene();
+  const char* tag = liodasGetSlotString(vm, 1);
+  uint64_t id = 0;
+  if (scene && tag)
+  {
+    const std::string target = tag;
+    for (Entity& e : scene->GetEntities())
+    {
+      if (e.Tag == target) { id = e.GetID(); break; }
+    }
+  }
+  liodasSetSlotDouble(vm, 0, (double)id);
+}
+
+// findAllByTag("Enemy") -> [id, id, ...]
+static void EngineFindAllByTag(LiodasVM* vm)
+{
+  Scene* scene = CurrentScene();
+  const char* tag = liodasGetSlotString(vm, 1);
+  liodasEnsureSlots(vm, 2);
+  liodasSetSlotNewList(vm, 0);
+  if (scene && tag)
+  {
+    const std::string target = tag;
+    int out = 0;
+    for (Entity& e : scene->GetEntities())
+    {
+      if (e.Tag == target)
+      {
+        liodasSetSlotDouble(vm, 1, (double)e.GetID());
+        liodasInsertInList(vm, 0, out++, 1);
+      }
+    }
+  }
+}
+
+// getParent(id) -> parentId (0 = sem pai)
+static void EngineGetParent(LiodasVM* vm)
+{
+  Entity* e = FindEntityAtSlot(vm, 1);
+  liodasSetSlotDouble(vm, 0, (double)(e ? e->GetParentID() : 0));
+}
+
+// getChildCount(id) -> número de filhos diretos
+static void EngineGetChildCount(LiodasVM* vm)
+{
+  Entity* e = FindEntityAtSlot(vm, 1);
+  liodasSetSlotDouble(vm, 0, e ? (double)e->GetChildrenIDs().size() : 0.0);
+}
+
+// getChild(id, index) -> childId (0 se índice inválido)
+static void EngineGetChild(LiodasVM* vm)
+{
+  Entity* e = FindEntityAtSlot(vm, 1);
+  const int index = (int)liodasGetSlotDouble(vm, 2);
+  uint64_t id = 0;
+  if (e)
+  {
+    const auto& children = e->GetChildrenIDs();
+    if (index >= 0 && index < (int)children.size())
+      id = children[(size_t)index];
+  }
+  liodasSetSlotDouble(vm, 0, (double)id);
+}
+
+// getChildren(id) -> [id, id, ...] (filhos diretos)
+static void EngineGetChildren(LiodasVM* vm)
+{
+  Entity* e = FindEntityAtSlot(vm, 1);
+  liodasEnsureSlots(vm, 2);
+  liodasSetSlotNewList(vm, 0);
+  if (e)
+  {
+    int out = 0;
+    for (uint64_t childId : e->GetChildrenIDs())
+    {
+      liodasSetSlotDouble(vm, 1, (double)childId);
+      liodasInsertInList(vm, 0, out++, 1);
+    }
+  }
+}
+
+static void EngineGetTag(LiodasVM* vm)
+{
+  Entity* e = FindEntityAtSlot(vm, 1);
+  liodasSetSlotString(vm, 0, e ? e->Tag.c_str() : "");
+}
+
+static void EngineSetTag(LiodasVM* vm)
+{
+  Entity* e = FindEntityAtSlot(vm, 1);
+  const char* tag = liodasGetSlotString(vm, 2);
+  if (e && tag) e->Tag = tag;
+  liodasSetSlotBool(vm, 0, e != nullptr && tag != nullptr);
+}
+
+static void EngineSetName(LiodasVM* vm)
+{
+  Entity* e = FindEntityAtSlot(vm, 1);
+  const char* name = liodasGetSlotString(vm, 2);
+  if (e && name) e->SetName(name);
+  liodasSetSlotBool(vm, 0, e != nullptr && name != nullptr);
+}
+
+// ============================================================================
+// MOVIMENTO / ORIENTAÇÃO
+// ============================================================================
+
+// translate(id, dx, dy, dz) -> bool
+// Deslocamento no espaço local (a rotação da entidade é aplicada), como
+// Transform.Translate do SDK C#.
+static void EngineTranslate(LiodasVM* vm)
+{
+  Entity* e = FindEntityAtSlot(vm, 1);
+  if (e)
+  {
+    Transform& t = e->GetTransform();
+    const glm::vec3 localDelta((float)liodasGetSlotDouble(vm, 2),
+                               (float)liodasGetSlotDouble(vm, 3),
+                               (float)liodasGetSlotDouble(vm, 4));
+    const glm::vec3 world = t.Rotation * localDelta;
+    t.Position.X += world.x;
+    t.Position.Y += world.y;
+    t.Position.Z += world.z;
+  }
+  liodasSetSlotBool(vm, 0, e != nullptr);
+}
+
+// rotate(id, rx, ry, rz) -> bool
+// Rotação acumulada em GRAUS (mesma convenção de setEuler / Inspector).
+static void EngineRotate(LiodasVM* vm)
+{
+  Entity* e = FindEntityAtSlot(vm, 1);
+  bool ok = false;
+  if (e)
+  {
+    Transform& t = e->GetTransform();
+    const glm::vec3 euler((float)liodasGetSlotDouble(vm, 2),
+                          (float)liodasGetSlotDouble(vm, 3),
+                          (float)liodasGetSlotDouble(vm, 4));
+    const glm::quat delta = glm::quat(glm::radians(euler));
+    t.Rotation = glm::normalize(t.Rotation * delta);
+    const glm::vec3 out = glm::degrees(glm::eulerAngles(t.Rotation));
+    t.EulerRotation = Vector3(out.x, out.y, out.z);
+    ok = true;
+  }
+  liodasSetSlotBool(vm, 0, ok);
+}
+
+// lookAt(id, x, y, z) -> bool
+// Orienta o eixo +Z local da entidade para o ponto alvo.
+static void EngineLookAt(LiodasVM* vm)
+{
+  Entity* e = FindEntityAtSlot(vm, 1);
+  bool ok = false;
+  if (e)
+  {
+    Transform& t = e->GetTransform();
+    const glm::vec3 pos(t.Position.X, t.Position.Y, t.Position.Z);
+    const glm::vec3 target((float)liodasGetSlotDouble(vm, 2),
+                           (float)liodasGetSlotDouble(vm, 3),
+                           (float)liodasGetSlotDouble(vm, 4));
+    glm::vec3 dir = target - pos;
+    if (glm::length(dir) > 0.0001f)
+    {
+      dir = glm::normalize(dir);
+      glm::vec3 up(0.0f, 1.0f, 0.0f);
+      if (std::abs(glm::dot(dir, up)) > 0.999f)
+        up = glm::vec3(0.0f, 0.0f, 1.0f);
+      const glm::mat4 lookMat = glm::lookAt(pos, target, up);
+      const glm::quat q = glm::quat_cast(glm::inverse(lookMat));
+      t.Rotation = q;
+      const glm::vec3 euler = glm::degrees(glm::eulerAngles(q));
+      t.EulerRotation = Vector3(euler.x, euler.y, euler.z);
+      ok = true;
+    }
+  }
+  liodasSetSlotBool(vm, 0, ok);
+}
+
+// Escreve um vetor de direção (glm::vec3) como lista [x,y,z] no slot 0.
+static void WriteDirectionSlot(LiodasVM* vm, const glm::vec3& v)
+{
+  liodasEnsureSlots(vm, 4);
+  liodasSetSlotNewList(vm, 0);
+  liodasSetSlotDouble(vm, 1, (double)v.x);
+  liodasSetSlotDouble(vm, 2, (double)v.y);
+  liodasSetSlotDouble(vm, 3, (double)v.z);
+  liodasInsertInList(vm, 0, 0, 1);
+  liodasInsertInList(vm, 0, 1, 2);
+  liodasInsertInList(vm, 0, 2, 3);
+}
+
+static void EngineGetForward(LiodasVM* vm)
+{
+  Entity* e = FindEntityAtSlot(vm, 1);
+  WriteDirectionSlot(vm, e ? e->GetTransform().Rotation * glm::vec3(0.0f, 0.0f, 1.0f)
+                           : glm::vec3(0.0f, 0.0f, 1.0f));
+}
+
+static void EngineGetRight(LiodasVM* vm)
+{
+  Entity* e = FindEntityAtSlot(vm, 1);
+  WriteDirectionSlot(vm, e ? e->GetTransform().Rotation * glm::vec3(1.0f, 0.0f, 0.0f)
+                           : glm::vec3(1.0f, 0.0f, 0.0f));
+}
+
+static void EngineGetUp(LiodasVM* vm)
+{
+  Entity* e = FindEntityAtSlot(vm, 1);
+  WriteDirectionSlot(vm, e ? e->GetTransform().Rotation * glm::vec3(0.0f, 1.0f, 0.0f)
+                           : glm::vec3(0.0f, 1.0f, 0.0f));
+}
+
 // ============================================================================
 // PROPRIEDADES GENÉRICAS — getProp / setProp / getProps
 // ============================================================================
@@ -1471,6 +1798,26 @@ static const ForeignMethodEntry kEngineMethods[] = {
   { "getActive(_)",    EngineGetActive },
   { "setActive(_,_)",  EngineSetActive },
   { "getName(_)",      EngineGetName },
+  { "setName(_,_)",    EngineSetName },
+  { "getTag(_)",       EngineGetTag },
+  { "setTag(_,_)",     EngineSetTag },
+
+  // Movimento / orientação
+  { "translate(_,_,_,_)", EngineTranslate },
+  { "rotate(_,_,_,_)",    EngineRotate },
+  { "lookAt(_,_,_,_)",    EngineLookAt },
+  { "getForward(_)",      EngineGetForward },
+  { "getRight(_)",        EngineGetRight },
+  { "getUp(_)",           EngineGetUp },
+
+  // Busca / hierarquia
+  { "findByName(_)",     EngineFindByName },
+  { "findByTag(_)",      EngineFindByTag },
+  { "findAllByTag(_)",   EngineFindAllByTag },
+  { "getParent(_)",      EngineGetParent },
+  { "getChildCount(_)",  EngineGetChildCount },
+  { "getChild(_,_)",     EngineGetChild },
+  { "getChildren(_)",    EngineGetChildren },
 
   // Física
   { "raycast(_,_,_,_,_,_,_)", EngineRaycast },
@@ -1507,7 +1854,12 @@ static const ForeignMethodEntry kEngineMethods[] = {
   // Criação de entidades
   { "createEntity()",     EngineCreateEntity },
   { "spawn(_,_,_,_)",     EngineSpawn },
+  { "instantiate(_)",     EngineInstantiate },
   { "setParent(_,_)",     EngineSetParent },
+
+  // Ciclo de vida
+  { "destroy(_)",          EngineDestroy },
+  { "destroyHierarchy(_)", EngineDestroyHierarchy },
 
   // Propriedades genéricas
   { "getProp(_,_)",       EngineGetProp },
@@ -1537,7 +1889,6 @@ static const ForeignMethodEntry kEngineMethods[] = {
   // Navegação
   { "findPath(_,_,_,_,_,_)", EngineFindPath },
 
-  { "destroy(_)",      EngineDestroy },
   { nullptr, nullptr }
 };
 

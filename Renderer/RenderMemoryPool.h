@@ -5,7 +5,7 @@
 #include <glm/glm.hpp>
 #include <cstdint>
 
-// Memory pool pr?-alocado para reduzir aloca??es durante renderiza??o
+// Memory pool pré-alocado para reduzir alocações durante renderização
 // Evita malloc/free a cada frame em hot paths
 class RenderMemoryPool
 {
@@ -34,10 +34,10 @@ public:
     std::vector<glm::vec3>& GetLightPositionBuffer();
     std::vector<glm::vec3>& GetLightColorBuffer();
 
-    // Reseta pools para reuso (não libera mem?ria)
+    // Reseta pools para reuso (não libera memória)
     void Reset();
 
-    // Libera toda mem?ria (chamado ao fechar aplica??o)
+    // Libera toda memória (chamado ao fechar aplicação)
     void Release();
 
     // Estatísticas
@@ -58,7 +58,7 @@ private:
     size_t m_TotalAllocated = 0;
     size_t m_TotalUsed = 0;
 
-    // Configura??o (valores compactos; crescem sob demanda via push_back)
+    // Configuração (valores compactos; crescem sob demanda via push_back)
     size_t m_MaxEntities = 256;
     size_t m_MaxInstances = 512;
     size_t m_MaxLights = 16;

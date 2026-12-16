@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-// Terrain 3D baseado em heightmap. A malha renderizada ? uma representa??o
+// Terrain 3D baseado em heightmap. A malha renderizada é uma representação
 // derivada dos dados; o heightmap é a fonte persistente e editável.
 class TerrainComponent
 {

@@ -10,9 +10,9 @@ struct Vertex;
 //
 // Escolha de projeto (leveza):
 //  - CPU: nenhuma leitura de profundidade da GPU (evita stalls/sync de driver);
-//         a rasterização dos oclusores ? paralelizada pelo JobSystem.
+//         a rasterização dos oclusores é paralelizada pelo JobSystem.
 //  - RAM: um buffer de profundidade persistente e reutilizado a cada frame
-//         (não realoca por quadro); buffers por thread s? enquanto o pool existir.
+//         (não realoca por quadro); buffers por thread só enquanto o pool existir.
 //  - Armazenamento: nenhum dado novo em disco; usa apenas as malhas já carregadas.
 //
 // O teste é conservador: uma esfera só é considerada ocluída quando todos os

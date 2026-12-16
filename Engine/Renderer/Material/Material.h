@@ -65,11 +65,11 @@ public:
     // O material define somente a resposta a luz. A cor vem do objeto/mesh.
     MaterialType Type;
 
-    // Legado: mantido para compatibilidade com assets antigos, mas não ?
+    // Legado: mantido para compatibilidade com assets antigos, mas não é
     // usado pelo renderer como cor do material.
     float Color[4];
 
-    // Par?metros PBR opcionais. Quando habilitados, substituem o preset por
+    // Parâmetros PBR opcionais. Quando habilitados, substituem o preset por
     // tipo sem quebrar materiais antigos que ainda usam Plastic/Metal/Wood.
     bool PBRParametersEnabled = false;
     float Roughness = 0.45f;

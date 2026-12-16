@@ -278,7 +278,7 @@ BlendedSettings VolumeBlender::Evaluate(
         }
     }
 
-    // Base = valores padr?o; se existir global, usamos seus valores como base
+    // Base = valores padrão; se existir global, usamos seus valores como base
     if (globalEntity)
     {
         const auto& v = globalEntity->GetPostProcessingVolume();

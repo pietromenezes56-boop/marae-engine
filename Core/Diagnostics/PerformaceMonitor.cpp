@@ -357,7 +357,7 @@ int PerformanceMonitor::RunFrameCaptureRegressionTests()
     SetScriptProfilingEnabled(false);
     BeginScriptProfileFrame();
     RecordScriptTime("Disabled.cs", 1.0, 101);
-    check("profiling por script desativado nao coleta amostras",
+    check("profiling por script desativado não coleta amostras",
         GetScriptTimings().empty());
 
     SetScriptProfilingEnabled(true);
@@ -453,7 +453,7 @@ void PerformanceMonitor::Update()
 
 
     // --------------------------------------------------------
-    // MEM?RIA - amostrada a cada 500 ms para não custar um syscall por frame
+    // MEMÓRIA - amostrada a cada 500 ms para não custar um syscall por frame
     // --------------------------------------------------------
 
     std::chrono::duration<double> memoryDelta =
@@ -662,7 +662,7 @@ const char* PerformanceMonitor::GetFrameSectionName(FrameSection section)
 {
     static const char* names[] = {
         "Jogos demo", "Scripts", "Física", "IA",
-        "Anima??o", "?udio", "UI 2D", "Render"
+        "Animação", "Áudio", "UI 2D", "Render"
     };
     const size_t index = static_cast<size_t>(section);
     return index < kSectionCount ? names[index] : "?";

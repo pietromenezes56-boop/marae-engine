@@ -56,7 +56,7 @@ public:
                             float nx = 0.0f, float ny = 0.0f, float nz = 0.0f,
                             float impulse = 0.0f);
 
-    // Eventos de UI 2D disparados pelo sistema de intera??o nativo.
+    // Eventos de UI 2D disparados pelo sistema de interação nativo.
     void FireUIClicked(uint64_t entityId);
     void FireUIValueChanged(uint64_t entityId, float value);
     void FireUITextChanged(uint64_t entityId, const std::string& text);
@@ -66,9 +66,9 @@ public:
         return m_PhysicsRaycastsThisFrame;
     }
 
-    // Inspector: retorna JSON de campos p?blicos de uma inst?ncia ativa.
+    // Inspector: retorna JSON de campos públicos de uma instância ativa.
     // Formato: {"Speed":{"type":"float","value":"60"},"Active":{"type":"bool","value":"true"},...}
-    // Retorna "" se a inst?ncia não existe ou não est? em play.
+    // Retorna "" se a instância não existe ou não está em play.
     std::string GetPublicFieldsJson(uint64_t entityId) const;
 
     // Inspector: aplica um novo valor JSON a um campo específico.

@@ -244,7 +244,7 @@ void PostProcessingPipeline::BlitToTarget(GLuint sourceTex, GLuint targetFBO)
     // Settings são passados diretamente? No fallback, faz blit neutral:
     // Usar composite pass como 'blit neutro' é mais seguro — porém para
     // um blit simples quando pp está desligado, usamos um tone map only
-    // com tone desabilitado e gamma 1.0 se não houver configura??o.
+    // com tone desabilitado e gamma 1.0 se não houver configuração.
     // Em vez disso, faremos blit de textura via FBO.
 
     // Revert: blit de framebuffer clona o buffer sem filtragem apropriada;

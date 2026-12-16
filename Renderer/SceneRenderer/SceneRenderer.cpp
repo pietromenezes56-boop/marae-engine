@@ -29,12 +29,27 @@
 #include "../../Scene/Entity/Entity.h"
 #include "../Texture/TextureCache.h"
 #include "../../Editor/InspectorPanel/InspectorPanel.h"
+#include "../../Editor/Modeling/MeshPainter.h"
 
 namespace
 {
     constexpr float kShadowPadding = 3.1f;
     constexpr float kShadowDepthPadding = 60.0f;
     constexpr float kLightDistance = 120.0f;
+
+    // Cor de fundo enviada ao shader (u_CanvasBgColor), usada no modo Fixar
+    // Desenho para preencher a area da face que fica fora do desenho. Quando a
+    // entidade possui um canvas de pintura, usa a cor de fundo real do canvas;
+    // caso contrario mantem a cor base informada.
+    glm::vec4 ResolveCanvasBgColor(Entity& entity, Material* material, int uvMode,
+                                   const glm::vec4& fallback)
+    {
+        if (uvMode != 1 || material == nullptr || material->TexturePath != "[PaintCanvas]")
+            return fallback;
+        if (auto canvas = MeshPainter::FindCanvas(entity.GetID()))
+            return canvas->GetClearColor();
+        return fallback;
+    }
 
     void GetMaterialLighting(MaterialType type,
                               float& metallic,
@@ -118,9 +133,9 @@ namespace
         const glm::mat4 inverseCamera = glm::inverse(projection * view);
         std::array<glm::vec3, 8> frustumCorners{};
 
-        // Converte a dist?ncia em view-space para o NDC correto da proje??o.
+        // Converte a distância em view-space para o NDC correto da projeção.
         // O cálculo anterior avançava ao longo do raio de cada canto e
-        // produzia cascatas com tamanhos diferentes quando a c?mera girava.
+        // produzia cascatas com tamanhos diferentes quando a câmera girava.
         sliceNear = std::max(0.1f, sliceNear);
         sliceFar = std::max(sliceNear + 1.0f, sliceFar);
         auto ndcDepthForDistance = [&](float distance)
@@ -151,9 +166,9 @@ namespace
         }
         frustumCenter /= static_cast<float>(frustumCorners.size());
 
-        // O raio da esfera do frustum não depende da orienta??o da c?mera.
-        // Us?-lo para estimar a altura receptora evita que girar a c?mera
-        // altere a extensão das cascatas e fa?a a sombra mudar de escala.
+        // O raio da esfera do frustum não depende da orientação da câmera.
+        // Usá-lo para estimar a altura receptora evita que girar a câmera
+        // altere a extensão das cascatas e faça a sombra mudar de escala.
         float frustumRadius = 0.0f;
         for (const glm::vec3& corner : frustumCorners)
             frustumRadius = std::max(frustumRadius, glm::length(corner - frustumCenter));
@@ -166,11 +181,11 @@ namespace
             ? glm::vec3(0.0f, 0.0f, 1.0f)
             : glm::vec3(0.0f, 1.0f, 0.0f);
 
-        // Inclui casters fora do recorte da c?mera que ainda podem projetar
+        // Inclui casters fora do recorte da câmera que ainda podem projetar
         // sombra para dentro dele. O limite vem da altura real dos casters e
-        // da inclina??o do raio solar: comprimento = altura / |dire??o vertical|.
+        // da inclinação do raio solar: comprimento = altura / |direção vertical|.
         // O limite global e o alcance do próprio trecho evitam que uma faixa
-        // distante reduza a precisão de profundidade da cascata pr?xima.
+        // distante reduza a precisão de profundidade da cascata próxima.
         const float casterHeight = std::max(0.0f, maxShadowCasterY - minimumReceiverY);
         const float minVerticalRay = std::sin(glm::radians(1.0f));
         const float rayDistance = std::min({
@@ -220,9 +235,9 @@ namespace
 
         const float lightDistance = std::max(100.0f, halfExtent * 2.0f + 60.0f);
 
-        // A orienta??o da luz precisa ficar independente da posi??o do
+        // A orientação da luz precisa ficar independente da posição do
         // frustum. Aplicar o snap numa view já centralizada transforma o XY
-        // do centro em zero e deixa a matriz seguir continuamente a c?mera.
+        // do centro em zero e deixa a matriz seguir continuamente a câmera.
         const float worldUnitsPerTexel = (halfExtent * 2.0f) /
             static_cast<float>(std::max(1u, shadowMapSize));
         glm::vec4 centerInLightSpace = lightOrientation * glm::vec4(frustumCenter, 1.0f);
@@ -367,21 +382,21 @@ int SceneRenderer::RunFrustumCullingRegressionTests()
     const glm::mat4 initialView = glm::lookAt(glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -1.0f),
                                                glm::vec3(0.0f, 1.0f, 0.0f));
     check(IsSphereInsideFrustum(projection * initialView, glm::vec3(0.0f, 0.0f, -5.0f), 0.5f),
-          "objeto ? frente da c?mera permanece dentro do frustum");
+          "objeto à frente da câmera permanece dentro do frustum");
     check(!IsSphereInsideFrustum(projection * initialView, glm::vec3(0.0f, 0.0f, 5.0f), 0.5f),
-          "objeto atr?s da c?mera ? descartado");
+          "objeto atrás da câmera é descartado");
     check(!IsSphereInsideFrustum(projection * initialView, glm::vec3(0.0f, 0.0f, -600.0f), 1.0f),
           "objeto além do plano distante é descartado");
     check(IsSphereInsideFrustum(projection * initialView, glm::vec3(0.0f, 0.0f, -0.05f), 0.1f),
-          "mesh que cruza o plano pr?ximo não desaparece por completo");
+          "mesh que cruza o plano próximo não desaparece por completo");
 
     const glm::vec3 movedCamera(25.0f, 3.0f, -7.0f);
     const glm::mat4 movedView = glm::lookAt(movedCamera, movedCamera + glm::vec3(1.0f, 0.0f, 0.0f),
                                              glm::vec3(0.0f, 1.0f, 0.0f));
     check(IsSphereInsideFrustum(projection * movedView, movedCamera + glm::vec3(8.0f, 0.0f, 0.0f), 0.5f),
-          "frustum continua correto ap?s mover e girar a c?mera");
+          "frustum continua correto após mover e girar a câmera");
     check(!IsSphereInsideFrustum(projection * movedView, movedCamera + glm::vec3(-8.0f, 0.0f, 0.0f), 0.5f),
-          "frustum rotacionado descarta o que ficou atr?s da c?mera");
+          "frustum rotacionado descarta o que ficou atrás da câmera");
 
     std::cout << "[FrustumTest] " << (failures == 0 ? "SUITE PASSOU" : "SUITE FALHOU")
               << " (" << failures << " falha(s))\n";
@@ -526,7 +541,7 @@ void SceneRenderer::RenderReflection(
     InitReflectionFBO(reflectionResolution);
     if (m_ReflectionFBO == 0) return;
 
-    // Salva FBO e Viewport atuais para restaur?-los com perfei??o
+    // Salva FBO e Viewport atuais para restaurá-los com perfeição
     GLint savedFBO = 0;
     glGetIntegerv(GL_FRAMEBUFFER_BINDING, &savedFBO);
     GLint savedViewport[4] = { 0, 0, 0, 0 };
@@ -538,7 +553,7 @@ void SceneRenderer::RenderReflection(
     m_IsRenderingReflection = true;
     m_ActiveMirrorEntityID = mirrorEntityID;
 
-    // ---- Calcula a c?mera refletida ----------------------------------------
+    // ---- Calcula a câmera refletida ----------------------------------------
     glm::vec3 mirrorPos = glm::vec3(mirrorModelMatrix[3]);
     glm::vec3 N = glm::normalize(mirrorNormalWorld);
 
@@ -606,17 +621,17 @@ void SceneRenderer::SetQuality(GraphicsQuality quality)
     {
         case GraphicsQuality::Performance:
             // Mesmo no preset leve, sombras locais de Point/Spot continuam
-            // ativas em baixa resolu??o. Deslig?-las aqui fazia a luz
+            // ativas em baixa resolução. Desligá-las aqui fazia a luz
             // artificial iluminar sem nunca projetar sombra.
             m_UseShadows = true;
             m_RequestedShadowMapSize = 1024;
             m_RequestedPointShadowMapSize = 512;
             // Duas cascatas cortam o custo do passe de sombra (geometria
-            // redesenhada por cascata) sem perder a defini??o perto da c?mera.
+            // redesenhada por cascata) sem perder a definição perto da câmera.
             m_ActiveCascadeCount = 2;
             break;
         case GraphicsQuality::UltraPerformance:
-            // Sombras b?sicas continuam ativas em baixa resolu??o; nuvens e
+            // Sombras básicas continuam ativas em baixa resolução; nuvens e
             // efeitos de pós-processamento ficam desligados para poupar GPU.
             m_UseShadows = true;
             m_RequestedShadowMapSize = 512;
@@ -626,8 +641,8 @@ void SceneRenderer::SetQuality(GraphicsQuality quality)
             break;
         case GraphicsQuality::Balanced:
             m_UseShadows = true;
-            // Tr?s cascatas 2K mantém boa defini??o perto da c?mera sem
-            // multiplicar o custo de quatro mapas de alta resolu??o.
+            // Três cascatas 2K mantém boa definição perto da câmera sem
+            // multiplicar o custo de quatro mapas de alta resolução.
             m_RequestedShadowMapSize = 2048;
             m_RequestedPointShadowMapSize = 512;
             m_ActiveCascadeCount = 3;
@@ -636,7 +651,7 @@ void SceneRenderer::SetQuality(GraphicsQuality quality)
             m_UseShadows = true;
             // Quatro cascatas em 4096: a primeira fica nítida no entorno do objeto
             // e as demais cobrem o horizonte. O miolo de cada mapa é desenhado
-            // na metade da resolu??o; 3072 deixou de ser uma trava v?lida.
+            // na metade da resolução; 3072 deixou de ser uma trava válida.
             m_RequestedShadowMapSize = 4096;
             m_RequestedPointShadowMapSize = 1024;
             m_ActiveCascadeCount = Shader::MAX_SHADOW_CASCADES;
@@ -893,7 +908,7 @@ void SceneRenderer::Render(
     m_LastStats = RenderStats{};
 
     // O editor pode alterar Position/Rotation/Scale diretamente pelo
-    // Inspector ou pelo gizmo. Garanta que o passe de renderiza??o nunca use
+    // Inspector ou pelo gizmo. Garanta que o passe de renderização nunca use
     // uma WorldMatrix de um frame anterior.
     scene.UpdateTransforms();
     if (m_GpuTimerQuery == 0)
@@ -1065,8 +1080,8 @@ void SceneRenderer::Render(
     lightingSettings.Clamp();
     const bool advancedLightingEnabled = !editor2DMode && LightingSystem::IsEnabled(lightingSettings);
     const bool useShadows = !editor2DMode && ShadowSystem::ShouldRender(lightingSettings, m_UseShadows);
-    // Sombras de Point/Spot/Area são uma propriedade expl?cita da luz. Elas
-    // não devem desaparecer s? porque o pacote opcional de ilumina??o global
+    // Sombras de Point/Spot/Area são uma propriedade explícita da luz. Elas
+    // não devem desaparecer só porque o pacote opcional de iluminação global
     // (sol, PBR e ciclo dia/noite) está desligado. O toggle global de sombras
     // do renderer continua sendo respeitado, e DynamicShadows controla as
     // sombras quando o sistema avançado está ativo.
@@ -1077,7 +1092,7 @@ void SceneRenderer::Render(
     m_EffectivePointShadowMapSize = ShadowSystem::ResolvePointResolution(
         lightingSettings, m_RequestedPointShadowMapSize);
 
-    // Uma ?nica constru??o de transform evita que o mesh vis?vel e o caster
+    // Uma única construção de transform evita que o mesh visível e o caster
     // do shadow map usem WorldMatrix e TRS local diferentes. Isso é importante
     // para entidades raiz quando o Inspector/gizmo acabou de alterar o TRS.
     auto buildEntityModel = [&](const Entity& entity)
@@ -1096,10 +1111,10 @@ void SceneRenderer::Render(
         }
 
         // Uma entidade de personagem pode conter simultaneamente o mesh e a
-        // c?mera. Nesse caso o pitch aplicado ? c?mera não deve inclinar o
-        // corpo visual: a c?mera usa a rota??o completa do Transform, mas o
-        // mesh deve acompanhar apenas o yaw (eixo Y). Entidades com c?mera sem
-        // mesh, ou meshes sem c?mera, seguem o comportamento normal.
+        // câmera. Nesse caso o pitch aplicado à câmera não deve inclinar o
+        // corpo visual: a câmera usa a rotação completa do Transform, mas o
+        // mesh deve acompanhar apenas o yaw (eixo Y). Entidades com câmera sem
+        // mesh, ou meshes sem câmera, seguem o comportamento normal.
         if (entity.HasCamera() && const_cast<Entity&>(entity).GetMeshComponent().MeshData)
         {
             const glm::vec3 worldPosition = glm::vec3(model[3]);
@@ -1132,7 +1147,7 @@ void SceneRenderer::Render(
     }
 
     // Os passes de sombra usam culling de faces para reduzir o custo, mas o
-    // viewport precisa mostrar o mesh de qualquer lado da c?mera. Alguns
+    // viewport precisa mostrar o mesh de qualquer lado da câmera. Alguns
     // meshes antigos têm winding misto; por isso garantimos o estado aqui e
     // desligamos o culling somente antes do passe visual principal.
     glEnable(GL_CULL_FACE);
@@ -1171,7 +1186,7 @@ void SceneRenderer::Render(
     }
 
     // Uma LightComponent Directional pode substituir o sol global sem criar
-    // um segundo caminho de renderiza??o. O primeiro componente ativo ? a
+    // um segundo caminho de renderização. O primeiro componente ativo é a
     // fonte direcional da cena, mantendo compatibilidade com LightingManager::Sun.
     for (const Entity& sourceEntity : entities)
     {
@@ -1220,7 +1235,7 @@ void SceneRenderer::Render(
 
     if (!useShadows)
     {
-        // Ao reativar a ilumina??o, reconstr?i cada cache uma vez em vez de
+        // Ao reativar a iluminação, reconstrói cada cache uma vez em vez de
         // reutilizar sombras que possam ter sido invalidadas durante a pausa.
         m_DirectionalShadowCacheValid = false;
         if (!localShadowsEnabled)
@@ -1228,7 +1243,7 @@ void SceneRenderer::Render(
     }
     // O alcance pedido é limitado pela densidade de texels que o shadow map
     // atual sustenta; além daqui a sombra se desvanece em vez de esticar uma
-    // resolu??o fixa sobre uma ?rea enorme (o que virava uma mancha escura).
+    // resolução fixa sobre uma área enorme (o que virava uma mancha escura).
     const float shadowDistance = ShadowSystem::ResolveEffectiveShadowDistance(
         ShadowSystem::ResolveShadowDistance(lightingSettings, 220.0f),
         m_EffectiveShadowMapSize);
@@ -1456,13 +1471,13 @@ void SceneRenderer::Render(
         ? std::min(lightingSettings.MaxSpotLights, Shader::MAX_SPOT_LIGHTS)
         : std::min(4, Shader::MAX_SPOT_LIGHTS));
     // Cenas criadas antes do limite de sombras locais existir foram salvas
-    // com MaxShadowedLocalLights=0. Esse valor não deve fazer a op??o
+    // com MaxShadowedLocalLights=0. Esse valor não deve fazer a opção
     // "Projetar sombras" de toda luz artificial parecer quebrada: quando a
-    // ilumina??o avan?ada est? ativa, zero significa or?amento autom?tico.
+    // iluminação avançada está ativa, zero significa orçamento automático.
     // O usuário ainda pode desligar todas as sombras pelo DynamicShadows ou
     // pelo toggle geral do renderer.
-    // Sombras de Point/Spot são um recurso padr?o da luz artificial. Elas
-    // não podem depender do modo "Ilumina??o avan?ada": isso fazia a luz
+    // Sombras de Point/Spot são um recurso padrão da luz artificial. Elas
+    // não podem depender do modo "Iluminação avançada": isso fazia a luz
     // aparecer, mas descartava todos os shadow maps em projetos leves.
     const int maxShadowedLocalLights = std::clamp(
         lightingSettings.MaxShadowedLocalLights > 0
@@ -1487,13 +1502,13 @@ void SceneRenderer::Render(
             localShadowSources[index].Direction = glm::normalize(*spotDirection);
         localShadowSources[index].OuterCos = spotOuterCos;
         // O shadow map precisa usar o mesmo alcance da luz. O limite anterior
-        // de 1000 m fazia a ilumina??o continuar, mas a sombra desaparecer
+        // de 1000 m fazia a iluminação continuar, mas a sombra desaparecer
         // antes do fim configurado pelo usuário.
         localShadowSources[index].FarPlane = std::clamp(range, 1.0f, 10000.0f);
         return index;
     };
 
-    // Monta uma lista ?nica para que a ilumina??o e o shadow map usem
+    // Monta uma lista única para que a iluminação e o shadow map usem
     // exatamente as mesmas posições, alcances e índices.
     for (size_t li = 0;
          li < lighting.PointLights.size() && pointLightCount < maxPointLights;
@@ -1503,8 +1518,8 @@ void SceneRenderer::Render(
         RenderPointLight& target = pointLights[pointLightCount];
         target.Position = glm::vec3(source.Position.X, source.Position.Y, source.Position.Z);
         target.Radius = std::clamp(source.Radius, 0.1f, 10000.0f);
-        // A fonte pode estar fora da c?mera e ainda iluminar receptores
-        // vis?veis; o shadow map local não deve ser descartado pelo frustum.
+        // A fonte pode estar fora da câmera e ainda iluminar receptores
+        // visíveis; o shadow map local não deve ser descartado pelo frustum.
         target.Color = glm::vec3(source.Color.X, source.Color.Y, source.Color.Z);
         if (source.UseTemperature)
             target.Color *= LightingSystem::ColorTemperatureToRGB(source.TemperatureKelvin);
@@ -1532,7 +1547,7 @@ void SceneRenderer::Render(
         RenderSpotLight& target = spotLights[spotLightCount];
         target.Position = glm::vec3(source.Position.X, source.Position.Y, source.Position.Z);
         target.Range = std::clamp(source.Radius, 0.1f, 10000.0f);
-        // O cone pode projetar sombra dentro da c?mera mesmo com a origem
+        // O cone pode projetar sombra dentro da câmera mesmo com a origem
         // fora do frustum atual.
         const glm::vec3 sourceDirection(
             source.Direction.X, source.Direction.Y, source.Direction.Z);
@@ -1563,7 +1578,7 @@ void SceneRenderer::Render(
         ++spotLightCount;
     }
 
-    // Point/Area e Spot das entidades são coletados numa ?nica varredura de
+    // Point/Area e Spot das entidades são coletados numa única varredura de
     // `entities`: a luz vai direto para o array do seu tipo, evitando percorrer
     // a lista duas vezes por quadro.
     for (size_t ei = 0; ei < entities.size(); ++ei)
@@ -1638,7 +1653,7 @@ void SceneRenderer::Render(
             target.Range = std::clamp(light.Range, 0.1f, 10000.0f);
             // Gere o cubemap tambem para luzes fora da camera; os receptores sao
             // filtrados naturalmente no passe principal.
-            // FIXED: Usar apenas a rota??o para transformar a dire??o, não a matriz model completa
+            // FIXED: Usar apenas a rotação para transformar a direção, não a matriz model completa
             glm::mat4 rotationOnly = glm::mat4(glm::mat3(model));  // Remove translation and scale
             target.Direction = glm::normalize(glm::vec3(rotationOnly * glm::vec4(localDirection, 0.0f)));
             target.Color = glm::max(glm::vec3(light.Color[0], light.Color[1], light.Color[2]), glm::vec3(0.0f));
@@ -1671,7 +1686,7 @@ void SceneRenderer::Render(
     }
 
     // Cada shadow map local tem sua própria assinatura e lista de casters.
-    // Mover um objeto fora do alcance de uma luz não invalida aquela proje??o;
+    // Mover um objeto fora do alcance de uma luz não invalida aquela projeção;
     // as listas também evitam percorrer todos os meshes nas seis faces do cubemap.
     std::array<std::size_t, Shader::MAX_LOCAL_SHADOWS> localShadowSignatures{};
     std::array<bool, Shader::MAX_LOCAL_SHADOWS> localShadowDirtyBySource{};
@@ -1983,8 +1998,8 @@ void SceneRenderer::Render(
     // 1B. LOCAL SHADOW MAP PASS (Point/Spot lights)
     // -------------------------------------------------------------
     // Cada luz artificial usa um cubemap de profundidade. Assim a sombra
-    // acompanha a luz em qualquer dire??o, em vez de ser tratada apenas como
-    // uma contribui??o de cor sem oclusão.
+    // acompanha a luz em qualquer direção, em vez de ser tratada apenas como
+    // uma contribuição de cor sem oclusão.
     if (localShadowsEnabled && localShadowCount > 0 && localShadowDirty)
     {
         const auto shadowStart = std::chrono::steady_clock::now();
@@ -2040,14 +2055,14 @@ void SceneRenderer::Render(
             const float minSpotFaceDot = std::cos(maxSpotFaceAngle);
 
             // Coleta todas as entidades da família/luminária da luz (a própria luz, pai, ancestrais,
-            // irm?os e filhos diretos) para que o corpo da lumin?ria NUNCA bloqueie a sua pr?pria luz.
+            // irmãos e filhos diretos) para que o corpo da luminária NUNCA bloqueie a sua própria luz.
             std::unordered_set<uint64_t>& lightRigEntities = m_LightRigEntitiesScratch;
             lightRigEntities.clear();
             if (source.EmitterEntityID != 0)
             {
                 lightRigEntities.insert(source.EmitterEntityID);
 
-                // 1. Ancestrais da luz (pai, av?, etc.): o pai ? o corpo da luz e não deve fazer sombra nela
+                // 1. Ancestrais da luz (pai, avô, etc.): o pai é o corpo da luz e não deve fazer sombra nela
                 uint64_t curr = source.EmitterEntityID;
                 while (curr != 0)
                 {
@@ -2058,7 +2073,7 @@ void SceneRenderer::Render(
                     if (parent != 0)
                     {
                         lightRigEntities.insert(parent);
-                        // Irm?os diretos da luz que compartilham o mesmo pai (pe?as da lumin?ria)
+                        // Irmãos diretos da luz que compartilham o mesmo pai (peças da luminária)
                         const auto parentIt = entityIndexByID.find(parent);
                         if (parentIt != entityIndexByID.end())
                             for (size_t siblingIndex = m_EntityFirstChildScratch[parentIt->second];
@@ -2193,7 +2208,7 @@ void SceneRenderer::Render(
     // -------------------------------------------------------------
     // A cena é desenhada primeiro. O grid/axis entra depois, usando o depth
     // buffer pronto, para nunca interferir no estado ou na visibilidade dos
-    // meshes quando uma das op??es de visualiza??o ? desligada.
+    // meshes quando uma das opções de visualização é desligada.
     shader.Use();
     shader.SetInstanced(false);
     shader.SetViewMatrix(view);
@@ -2266,7 +2281,7 @@ void SceneRenderer::Render(
 
     // Reestabelece o estado mínimo do passe da cena mesmo quando o grid/axis
     // está desligado. Isso evita que um passe anterior deixe depth, máscara
-    // ou rasteriza??o desativados e fa?a os meshes parecerem desaparecer.
+    // ou rasterização desativados e faça os meshes parecerem desaparecer.
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LESS);
     glDepthMask(GL_TRUE);
@@ -2277,11 +2292,11 @@ void SceneRenderer::Render(
     glLineWidth(1.0f);
     GLuint lastBoundTexture = 0;
 
-    // O editor precisa continuar mostrando a geometria quando a c?mera est?
+    // O editor precisa continuar mostrando a geometria quando a câmera está
     // dentro de uma sala/mesh ou quando um arquivo importado tem winding
     // inconsistente entre as faces. O culling global fazia paredes e meshes
-    // desaparecerem dependendo do lado da c?mera; a ilumina??o continua
-    // usando as normais, ent?o isto não altera a sele??o nem o gizmo.
+    // desaparecerem dependendo do lado da câmera; a iluminação continua
+    // usando as normais, então isto não altera a seleção nem o gizmo.
     glDisable(GL_CULL_FACE);
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
     glEnable(GL_BLEND);
@@ -2439,10 +2454,10 @@ void SceneRenderer::Render(
         lightingSettings.DirectionalDistanceSoftening);
     // O filtro sub-texel interpola as quatro comparações de profundidade e é o
     // mecanismo que remove o aspecto "pente" da borda. Antes ele só ligava na
-    // Qualidade da ilumina??o Ultra: em Perfil Balanced/Performance a borda era
-    // amostrada a ponto e serrilhava mesmo com o mapa em resolu??o alta.
+    // Qualidade da iluminação Ultra: em Perfil Balanced/Performance a borda era
+    // amostrada a ponto e serrilhava mesmo com o mapa em resolução alta.
     shader.SetDirectionalShadowSubTexelFilter(true);
-    // Usa 1.0 como padr?o para for?a de sombra global quando não h? Global Light
+    // Usa 1.0 como padrão para força de sombra global quando não há Global Light
     float globalShadowStrength = 1.0f;
     for (Entity& ent : scene.GetEntities())
     {
@@ -2523,20 +2538,20 @@ void SceneRenderer::Render(
 
     FrustumPlanes cameraFrustum;
     cameraFrustum.FromMatrix(projection * view);
-    // Posi??o da c?mera no mundo, usada pela sele??o de LOD por objeto.
+    // Posição da câmera no mundo, usada pela seleção de LOD por objeto.
     const glm::vec3 lodCameraPosition = glm::vec3(glm::inverse(view)[3]);
 
     // ── Occlusion culling (HZB em software) ────────────────────────────────
     // Meshes opacos com geometria na CPU são rasterizados em um buffer de
     // profundidade reduzido (paralelizado pelo JobSystem) para descartar
-    // objetos comprovadamente escondidos. Não roda na reflex?o (a c?mera
+    // objetos comprovadamente escondidos. Não roda na reflexão (a câmera
     // refletida e o próprio espelho mudariam o que é oclusor) nem no modo 2D.
     const bool useOcclusion =
         !editor2DMode && !m_IsRenderingReflection && m_OcclusionCuller.IsEnabled();
     if (useOcclusion)
     {
         m_OcclusionCuller.BeginFrame(projection * view);
-        // Or?amento de tri?ngulos: limita o custo em cenas muito densas.
+        // Orçamento de triângulos: limita o custo em cenas muito densas.
         constexpr size_t kOccluderTriangleBudget = 12000;
         constexpr size_t kMaxTrianglesPerOccluder = 2048;
         size_t occluderBudget = kOccluderTriangleBudget;
@@ -2588,7 +2603,7 @@ void SceneRenderer::Render(
                 continue;
             const size_t perOccluder = std::min(available, kMaxTrianglesPerOccluder);
             const size_t usable = std::min(perOccluder, occluderBudget);
-            // AddOccluderMesh respeita o limite de tri?ngulos recebido.
+            // AddOccluderMesh respeita o limite de triângulos recebido.
             m_OcclusionCuller.AddOccluderMesh(occluderVertices, occluderModel, usable);
             occluderBudget -= usable;
         }
@@ -2601,16 +2616,17 @@ void SceneRenderer::Render(
     // Agrupamento do passe de cena. Objetos idênticos (mesma malha, material,
     // cor/opacidade, modo de UV e escala) viram uma única chamada instanciada
     // em vez de uma por objeto. Só acumulamos objetos conservadores: estáticos,
-    // opacos, sem sele??o/espelho/luz local/skin e sem UV por face/tile, de modo
-    // que todos os uniforms compartilhados permane?am iguais entre inst?ncias.
-    // A lista ? um membro reutilizado entre quadros para não realocar por frame.
+    // opacos, sem seleção/espelho/luz local/skin e sem UV por face/tile, de modo
+    // que todos os uniforms compartilhados permaneçam iguais entre instâncias.
+    // A lista é um membro reutilizado entre quadros para não realocar por frame.
     std::vector<SceneInstanceBatch>& sceneBatches = m_SceneBatchScratch;
     sceneBatches.reserve(16);
     size_t usedSceneBatchCount = 0;
     auto acquireSceneBatch = [&](Mesh* mesh, Material* mat,
                                  const glm::vec3& color, float opacity,
                                  int uvMode, const glm::vec4& uvExtra,
-                                 const glm::vec2& atlas, const glm::vec3& scale) -> std::vector<glm::mat4>&
+                                 const glm::vec2& atlas, const glm::vec3& scale,
+                                 const glm::vec4& bg) -> std::vector<glm::mat4>&
     {
         for (size_t batchIndex = 0; batchIndex < usedSceneBatchCount; ++batchIndex)
         {
@@ -2618,7 +2634,8 @@ void SceneRenderer::Render(
             if (batch.MeshData == mesh && batch.Mat == mat &&
                 batch.Color == color && batch.Opacity == opacity &&
                 batch.UVMode == uvMode && batch.UVExtra == uvExtra &&
-                batch.AtlasGrid == atlas && batch.Scale == scale)
+                batch.AtlasGrid == atlas && batch.Scale == scale &&
+                batch.BgColor == bg)
                 return batch.Models;
         }
         if (usedSceneBatchCount == sceneBatches.size())
@@ -2632,6 +2649,7 @@ void SceneRenderer::Render(
         batch.UVExtra = uvExtra;
         batch.AtlasGrid = atlas;
         batch.Scale = scale;
+        batch.BgColor = bg;
         batch.Models.clear();
         return batch.Models;
     };
@@ -2641,19 +2659,19 @@ void SceneRenderer::Render(
         const size_t i = static_cast<size_t>(drawOrder[orderIdx]);
         Entity& currentEntity = const_cast<Entity&>(entities[i]);
 
-        // C?meras de cena são componentes do editor/runtime, não meshes
+        // Câmeras de cena são componentes do editor/runtime, não meshes
         // cúbicos. O ícone orientado no viewport é desenhado pelo overlay.
         if (currentEntity.HasCamera() || currentEntity.HasUI())
             continue;
 
-        // Pasta e Modelo são cont?ineres editoriais. Eles não possuem corpo,
-        // mesh, colisão ou representa??o visual; somente seus filhos devem ser
+        // Pasta e Modelo são contêineres editoriais. Eles não possuem corpo,
+        // mesh, colisão ou representação visual; somente seus filhos devem ser
         // renderizados pelo loop normal de entidades.
         if (currentEntity.IsFolder || currentEntity.IsModel)
             continue;
 
-        // Global Light e Global Script são entidades l?gicas de configura??o,
-        // não possuem mesh, colisão ou representa??o visual no mundo 3D.
+        // Global Light e Global Script são entidades lógicas de configuração,
+        // não possuem mesh, colisão ou representação visual no mundo 3D.
         if (currentEntity.IsGlobalLight() || currentEntity.IsGlobalScript())
             continue;
 
@@ -2662,7 +2680,7 @@ void SceneRenderer::Render(
 
         if (!currentEntity.Active || currentEntity.Opacity <= 0.001f)
         {
-            // Opacidade controla apenas o mesh. A marca??o do editor precisa
+            // Opacidade controla apenas o mesh. A marcação do editor precisa
             // continuar visível para que um objeto invisível possa ser
             // localizado e editado pelo Inspector.
             auto& hiddenMesh = currentEntity.GetMeshComponent();
@@ -2837,7 +2855,9 @@ void SceneRenderer::Render(
                 acquireSceneBatch(
                     meshComponent.MeshData.get(), material,
                     glm::vec3(color.X, color.Y, color.Z), opacity,
-                    uvMode, uvExtraParams, atlasGrid, scale).push_back(model);
+                    uvMode, uvExtraParams, atlasGrid, scale,
+                    ResolveCanvasBgColor(currentEntity, material, uvMode,
+                                         glm::vec4(color.X, color.Y, color.Z, 1.0f))).push_back(model);
                 continue;
             }
             const glm::vec4 tint(color.X, color.Y, color.Z, 1.0f);
@@ -2874,7 +2894,9 @@ void SceneRenderer::Render(
         }
 
         const Vector3& entColor = currentEntity.GetColorComponent().Color;
-        glm::vec4 bgColor(entColor.X, entColor.Y, entColor.Z, 1.0f);
+        glm::vec4 bgColor = ResolveCanvasBgColor(
+            currentEntity, material, uvMode,
+            glm::vec4(entColor.X, entColor.Y, entColor.Z, 1.0f));
         glm::vec3 objScale(std::abs(transform.Scale.X), std::abs(transform.Scale.Y), std::abs(transform.Scale.Z));
         shader.SetUVMode(uvMode, material ? material->UVWorldScale : 1.0f, objScale, atlasGrid, bgColor, uvExtraParams);
 
@@ -2903,7 +2925,7 @@ void SceneRenderer::Render(
             acquireSceneBatch(
                 meshComponent.MeshData.get(), material,
                 glm::vec3(entColor.X, entColor.Y, entColor.Z), batchOpacity,
-                uvMode, uvExtraParams, atlasGrid, objScale).push_back(model);
+                uvMode, uvExtraParams, atlasGrid, objScale, bgColor).push_back(model);
             continue;
         }
 
@@ -2919,9 +2941,9 @@ void SceneRenderer::Render(
             lastBoundTexture = tex;
         }
 
-        // Normal/emission maps são opcionais e s? são carregados quando o
-        // material realmente os referencia. Assim o caminho padr?o continua
-        // sem custo de textura extra quando a ilumina??o avan?ada est? fora.
+        // Normal/emission maps são opcionais e só são carregados quando o
+        // material realmente os referencia. Assim o caminho padrão continua
+        // sem custo de textura extra quando a iluminação avançada está fora.
         if (advancedLightingEnabled && !material->NormalMapPath.empty() && !material->NormalTexture)
             material->NormalTexture = TextureCache::Load(material->NormalMapPath, false);
         if (advancedLightingEnabled && !material->EmissionTexturePath.empty() && !material->EmissionTexture)
@@ -2957,7 +2979,7 @@ void SceneRenderer::Render(
         }
 
         // A cor pertence ao objeto/mesh. O material altera somente a resposta
-        // ? ilumina??o: rugosidade, metalness, brilho e emissão.
+        // é iluminação: rugosidade, metalness, brilho e emissão.
         const Vector3& meshColor = currentEntity.GetColorComponent().Color;
         shader.SetColor(meshColor.X, meshColor.Y, meshColor.Z);
         const float presetAlpha = material->Type == MaterialType::Glass ? 0.35f : 1.0f;
@@ -2976,7 +2998,7 @@ void SceneRenderer::Render(
             specular = std::clamp(material->Specular, 0.0f, 1.0f);
             emissionStrength = std::max(0.0f, material->EmissionStrength);
         }
-        // Envia as propriedades de ilumina??o do material garantindo que nunca vazem para outros objetos
+        // Envia as propriedades de iluminação do material garantindo que nunca vazem para outros objetos
         shader.SetMaterialProperties(metallic, roughness, specular, emissionStrength);
         shader.SetMirrorViewProjection(m_ReflectionViewProjection);
 
@@ -3030,14 +3052,14 @@ void SceneRenderer::Render(
         }
         else
         {
-            // Valores padr?o quando não tem Local Light
+            // Valores padrão quando não tem Local Light
             shader.SetLocalLightEnabled(false);
             shader.SetLocalLightShadow(true, 1.0f, 0.005f);
         }
 
         // Shadows apply somente a objetos reais da cena.
         shader.SetUseShadows(useShadows && !isAxis);
-        // Sprites e formas 2D são desenhados como cores s?lidas. Não devem
+        // Sprites e formas 2D são desenhados como cores sólidas. Não devem
         // depender de luz, ambiente ou sombra para permanecerem visíveis.
         if (editorSelectionUnlitLocation >= 0)
             glUniform1i(editorSelectionUnlitLocation, 0);
@@ -3058,7 +3080,7 @@ void SceneRenderer::Render(
         }
 
         // Alpha de entidade e de material PBR compartilha o caminho de
-        // transpar?ncia existente. Não escreve depth durante o blend para não
+        // transparência existente. Não escreve depth durante o blend para não
         // esconder meshes opacos que já foram desenhados.
         const float materialAlpha = material->PBRParametersEnabled
             ? std::clamp(material->Alpha, 0.0f, 1.0f)
@@ -3152,8 +3174,8 @@ void SceneRenderer::Render(
             }
             else
             {
-                // Sele??o de LOD por objeto: escolhe o n?vel de detalhe pela
-                // dist?ncia da c?mera ao centro da malha, considerando a escala
+                // Seleção de LOD por objeto: escolhe o nível de detalhe pela
+                // distância da câmera ao centro da malha, considerando a escala
                 // da entidade. Malhas sem LOD caem no LOD 0 (Draw).
                 int lod = 0;
                 if (meshComponent.MeshData->GetLodCount() > 1)
@@ -3204,7 +3226,7 @@ void SceneRenderer::Render(
     }
 
     // Desenha os lotes instanciados coletados durante o loop. Todos são opacos
-    // e com escala positiva, ent?o fixamos o estado (blend/cull/winding) uma vez
+    // e com escala positiva, então fixamos o estado (blend/cull/winding) uma vez
     // e emitimos uma única chamada por lote em vez de uma por objeto.
     if (usedSceneBatchCount > 0)
     {
@@ -3237,9 +3259,8 @@ void SceneRenderer::Render(
                 continue;
 
             Material* batchMaterial = batch.Mat;
-            const glm::vec4 batchColor(batch.Color.r, batch.Color.g, batch.Color.b, 1.0f);
             shader.SetUVMode(batch.UVMode, batchMaterial->UVWorldScale, batch.Scale,
-                             batch.AtlasGrid, batchColor, batch.UVExtra);
+                             batch.AtlasGrid, batch.BgColor, batch.UVExtra);
 
             const GLuint batchTex = (batchMaterial->DiffuseTexture && batchMaterial->DiffuseTexture->Loaded)
                 ? batchMaterial->DiffuseTexture->ID
@@ -3331,7 +3352,7 @@ void SceneRenderer::Render(
     }
 
     // Partículas 2D em mundo 3D: sprites circulares billboard que acompanham
-    // a c?mera, simulados deterministicamente a partir do tempo do runtime.
+    // a câmera, simulados deterministicamente a partir do tempo do runtime.
     // O mesh é compartilhado e o limite por emissor mantém o custo previsível.
     if (!editor2DMode)
     {
@@ -3489,7 +3510,7 @@ void SceneRenderer::Render(
         glEnable(GL_DEPTH_TEST);
     }
 
-    // O grid e os eixos são uma sobreposi??o de editor, não entidades da cena.
+    // O grid e os eixos são uma sobreposição de editor, não entidades da cena.
     // Desenhá-los após os meshes mantém a cena visível mesmo com ambos
     // desligados e deixa o depth test decidir corretamente o que fica à frente.
     if (showGrid || showAxis)

@@ -15,7 +15,7 @@ public:
         bool viewportHovered
     );
 
-    // Libera o mouse quando o viewport passa a ser dirigido por uma c?mera
+    // Libera o mouse quando o viewport passa a ser dirigido por uma câmera
     // de cena, evitando que o fly continue capturando o cursor em segundo plano.
     void Reset(Window& window);
 

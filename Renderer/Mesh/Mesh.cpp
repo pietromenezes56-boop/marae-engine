@@ -291,8 +291,8 @@ void Mesh::Draw()
 
 void Mesh::DrawRange(unsigned int firstVertex, unsigned int vertexCount)
 {
-    // O intervalo pode tocar os v?rtices de LOD concatenados no VBO, ent?o o
-    // limite ? o total uploadado (não apenas os v?rtices do LOD 0).
+    // O intervalo pode tocar os vértices de LOD concatenados no VBO, então o
+    // limite é o total uploadado (não apenas os vértices do LOD 0).
     const unsigned int uploaded = m_UploadedVertexCount > 0 ? m_UploadedVertexCount : m_VertexCount;
     if (m_VAO == 0 || vertexCount == 0 || firstVertex >= uploaded)
         return;
@@ -320,7 +320,7 @@ void Mesh::DrawInstanced(const glm::mat4* modelMatrices, unsigned int instanceCo
     }
     else
     {
-        // Buffer orphaning evita stall de sincroniza??o CPU/GPU quando o driver
+        // Buffer orphaning evita stall de sincronização CPU/GPU quando o driver
         // ainda está consumindo as matrizes do frame anterior.
         glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(m_InstanceBufferCapacity), nullptr, GL_STREAM_DRAW);
         glBufferSubData(GL_ARRAY_BUFFER, 0, requiredBytes, modelMatrices);
@@ -455,8 +455,8 @@ void Mesh::Create(
             cleanedVertices.size()
             );
     m_Vertices = cleanedVertices;
-    // Create()/UpdateVertices() reconstroem a geometria CPU, ent?o a flag de
-    // libera??o volta ao estado inicial.
+    // Create()/UpdateVertices() reconstroem a geometria CPU, então a flag de
+    // liberação volta ao estado inicial.
     m_CpuGeometryReleased = false;
     // Antes de gerar LODs o VBO contém apenas o LOD 0.
     m_UploadedVertexCount = m_VertexCount;
@@ -493,7 +493,7 @@ void Mesh::Create(
     }
 
     // Assets e prefabs também podem ser lidos por testes, importadores e
-    // ferramentas antes da cria??o do contexto OpenGL. Nesse est?gio os
+    // ferramentas antes da criação do contexto OpenGL. Nesse estágio os
     // dados CPU continuam válidos; a parte GPU será criada quando o renderer
     // reconstruir o mesh com um contexto disponível.
     if (glGenVertexArrays == nullptr || glGenBuffers == nullptr)
@@ -606,7 +606,7 @@ void Mesh::Create(
 
     SyncGpuMemoryRegistration();
 
-    // Gera n?veis de LOD automaticamente apenas para malhas de tri?ngulos com
+    // Gera níveis de LOD automaticamente apenas para malhas de triângulos com
     // geometria suficiente. Malhas pequenas (primitivas, quads, sprites) não se
     // beneficiam de LOD e gerariam trabalho/overhead desnecessários.
     constexpr unsigned int kMinVerticesForLod = 512;
@@ -640,7 +640,7 @@ bool Mesh::GenerateLods(int lodCount)
     if (lodCount < 1)
         lodCount = 1;
 
-    // S? funcionamos com malhas de tri?ngulos que t?m c?pia CPU.
+    // Só funcionamos com malhas de triângulos que têm cópia CPU.
     if (m_PrimitiveType != GL_TRIANGLES || m_Vertices.size() < 3)
         return false;
 
@@ -651,12 +651,12 @@ bool Mesh::GenerateLods(int lodCount)
     const size_t originalVertexCount = m_Vertices.size();
     const size_t originalIndexCount = originalVertexCount; // não indexado
 
-    // ?ndices triviais (0, 1, 2, ...) já que a malha original não ? indexada.
+    // índices triviais (0, 1, 2, ...) já que a malha original não é indexada.
     std::vector<unsigned int> indices(originalIndexCount);
     for (size_t i = 0; i < originalIndexCount; ++i)
         indices[i] = static_cast<unsigned int>(i);
 
-    // Passo 1: indexar a malha - funde v?rtices com posi??o id?ntica.
+    // Passo 1: indexar a malha - funde vértices com posição idêntica.
     std::vector<unsigned int> remap(originalVertexCount);
     const size_t uniqueVertexCount = meshopt_generateVertexRemap(
         remap.data(),
@@ -681,7 +681,7 @@ bool Mesh::GenerateLods(int lodCount)
         originalIndexCount,
         remap.data());
 
-    // Raz?es de tri?ngulos para cada n?vel de LOD.
+    // Razões de triângulos para cada nível de LOD.
     // LOD 0 = 1.0 (original), LOD 1 = 0.5, LOD 2 = 0.25, ...
     std::vector<float> lodRatios(static_cast<size_t>(lodCount));
     for (int i = 0; i < lodCount; ++i)
@@ -778,11 +778,11 @@ int Mesh::SelectLod(float cameraDistance, float boundingRadius) const
     if (boundingRadius <= 0.0f)
         return 0;
 
-    // Raz?o entre a dist?ncia da c?mera e o tamanho aparente do objeto.
+    // Razão entre a distância da câmera e o tamanho aparente do objeto.
     // Objetos mais distantes ou menores usam LODs mais simplificados.
     const float distanceRatio = cameraDistance / boundingRadius;
 
-    // Mapeia a dist?ncia para ?ndices de LOD.
+    // Mapeia a distância para índices de LOD.
     // distanceRatio ~ 5   -> LOD 0
     // distanceRatio ~ 15  -> LOD 1
     // distanceRatio ~ 30  -> LOD 2

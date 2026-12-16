@@ -27,7 +27,7 @@ class FormulaGame
 public:
     enum class Phase
     {
-        Menu = 0,      // menu pr?-corrida (voltas/clima/câmera)
+        Menu = 0,      // menu pré-corrida (voltas/clima/câmera)
         Racing = 1,
         Finished = 2
     };

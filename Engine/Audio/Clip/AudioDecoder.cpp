@@ -12,7 +12,7 @@
 namespace fs = std::filesystem;
 
 // ---------------------------------------------------------------------------
-// Detec??o de formato por magic bytes
+// Detecção de formato por magic bytes
 // ---------------------------------------------------------------------------
 AudioFormat AudioDecoder::DetectFormat(const std::string& path)
 {
@@ -63,7 +63,7 @@ AudioFormat AudioDecoder::DetectFormat(const std::string& path)
 }
 
 // ---------------------------------------------------------------------------
-// Inspe??o de metadados via miniaudio decoder
+// Inspeção de metadados via miniaudio decoder
 // ---------------------------------------------------------------------------
 bool AudioDecoder::Inspect(AudioClip& clip)
 {
@@ -90,7 +90,7 @@ bool AudioDecoder::Inspect(AudioClip& clip)
         return false;
     }
 
-    // Usa miniaudio decoder para ler sample rate, canais e dura??o
+    // Usa miniaudio decoder para ler sample rate, canais e duração
     ma_decoder_config cfg = ma_decoder_config_init_default();
     ma_decoder decoder;
     ma_result result = ma_decoder_init_file(clip.GetPath().c_str(), &cfg, &decoder);
@@ -108,7 +108,7 @@ bool AudioDecoder::Inspect(AudioClip& clip)
     meta.SampleRate = decoder.outputSampleRate;
     meta.Channels   = static_cast<uint8_t>(decoder.outputChannels);
 
-    // Dura??o: total de frames / sample rate
+    // Duração: total de frames / sample rate
     ma_uint64 frameCount = 0;
     if (ma_decoder_get_length_in_pcm_frames(&decoder, &frameCount) == MA_SUCCESS
         && meta.SampleRate > 0)

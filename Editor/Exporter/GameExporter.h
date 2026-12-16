@@ -9,7 +9,7 @@
 // GameExporter
 //
 // Empacota os assets de um jogo Windows Desktop em staging limpo, valida os
-// arquivos obrigat?rios e s? ent?o publica a pasta final. Android e HTML s?
+// arquivos obrigatórios e só então publica a pasta final. Android e HTML só
 // são aceitos quando houver runtimes reais para essas plataformas.
 //
 // Estrutura comum:
@@ -18,11 +18,11 @@
 //     glfw3.dll              ← DLL GLFW
 //     *.dll                  ← qualquer outra DLL ao lado do editor
 //     Assets/
-//       ...                  ? árvore Assets completa, sem filtro de extensão
+//       ...                  → árvore Assets completa, sem filtro de extensão
 //     Scripts/               ← scripts fora de Assets, quando houver
 //     MaraeExport.manifest   ← manifest gerado com cena inicial
 //
-// O export ? s?ncrono mas chamado via std::thread para não travar o editor.
+// O export é síncrono mas chamado via std::thread para não travar o editor.
 // ---------------------------------------------------------------------------
 
 enum class ExportPlatform
@@ -41,7 +41,7 @@ struct ExportConfig
     std::string Version = "1.0.0";
     std::string OfficialName;      // nome público exibido na Marae Platform
     std::string IconPath;           // ícone da janela, absoluto ou relativo ao projeto
-    std::string Description;       // descri??o p?blica do jogo
+    std::string Description;       // descrição pública do jogo
     std::string CoverImage;        // capa principal, absoluta ou relativa ao projeto
     std::vector<std::string> PresentationImages;
     std::string StartScene;        // caminho relativo da cena inicial (ex. Assets/Scenes/Main.scene)
@@ -68,18 +68,18 @@ public:
     // Callback chamado a cada step: (message, progress 0..1)
     using ProgressCallback = std::function<void(const std::string&, float)>;
 
-    // Exporta??o s?ncrona - chame em thread separada para não travar ImGui.
+    // Exportação síncrona - chame em thread separada para não travar ImGui.
     static ExportResult Export(const ExportConfig& config,
                                ProgressCallback    onProgress = nullptr);
 
-    // Retorna o diretório padr?o de output sugerido para o projeto.
+    // Retorna o diretório padrão de output sugerido para o projeto.
     static std::string DefaultOutputPath(const std::string& projectPath,
                                          const std::string& gameName);
 
-    // Retorna a pasta do execut?vel da Marae em execução, usada como base do runtime.
+    // Retorna a pasta do executável da Marae em execução, usada como base do runtime.
     static std::string RuntimeSourceDir();
 
-    // Testes determin?sticos do pr?-voo de exporta??o (sem gerar builds reais).
+    // Testes determinísticos do pré-voo de exportação (sem gerar builds reais).
     static int RunRegressionTests();
 
     static const char* PlatformName(ExportPlatform platform);

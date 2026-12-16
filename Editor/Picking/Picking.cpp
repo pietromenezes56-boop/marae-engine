@@ -97,7 +97,7 @@ Picking::Hit Picking::PickEntityDetailed(
         const Transform& transform = const_cast<Entity&>(entity).GetTransform();
         const glm::mat4 model = (entity.GetParentID() != 0) ? transform.WorldMatrix : BuildModel(transform);
 
-        // C?meras não possuem mesh de cena: o viewport desenha um ?cone 2D
+        // Câmeras não possuem mesh de cena: o viewport desenha um ícone 2D
         // orientado no mundo. Ainda assim elas precisam participar do picking
         // para continuarem selecionáveis como qualquer outro componente.
         if (entity.HasCamera())
@@ -226,7 +226,7 @@ int Picking::PickEntity(
                 entities[i]
                 ).GetTransform();
 
-        // Constr?i a matriz de modelo completa (posi??o + rota??o + escala)
+        // Constrói a matriz de modelo completa (posição + rotação + escala)
         glm::mat4 model = glm::translate(
             glm::mat4(1.0f),
             glm::vec3(transform.Position.X, transform.Position.Y, transform.Position.Z));
@@ -235,9 +235,9 @@ int Picking::PickEntity(
             transform.Scale.X, transform.Scale.Y, transform.Scale.Z));
 
         // 8 cantos do OBB unitário local [-0.5, 0.5]^3. Isso corresponde a
-        // um mesh unit?rio (padr?o da MeshFactory), e considera a rota??o
-        // no c?lculo da AABB em world space - antes o teste ignorava rota??o,
-        // ent?o um cubo girado 45? tinha AABB menor que o objeto real,
+        // um mesh unitário (padrão da MeshFactory), e considera a rotação
+        // no cálculo da AABB em world space - antes o teste ignorava rotação,
+        // então um cubo girado 45° tinha AABB menor que o objeto real,
         // causando "missed clicks" em toda a borda.
         const glm::vec3 localCorners[8] = {
             {-0.5f, -0.5f, -0.5f}, { 0.5f, -0.5f, -0.5f},
@@ -255,7 +255,7 @@ int Picking::PickEntity(
             maxCorner = glm::max(maxCorner, world);
         }
 
-        // Folga extra para casos onde o mesh real não ? unit?rio ou tem
+        // Folga extra para casos onde o mesh real não é unitário ou tem
         // deslocamento (ex: pivô fora do centro). Evita falsos negativos
         // em objetos finos ou quase alinhados com o raio.
         const glm::vec3 padding(0.05f);
@@ -307,9 +307,9 @@ Ray Picking::ScreenPointToRay(
         ? static_cast<float>(viewportWidth) / static_cast<float>(viewportHeight)
         : 16.0f / 9.0f;
 
-    // Os parâmetros precisam bater com Renderer::Render(). A proje??o usada
+    // Os parâmetros precisam bater com Renderer::Render(). A projeção usada
     // para construir o raio deve ser idêntica àquela usada para desenhar a
-    // cena, inclusive quando uma c?mera ortogr?fica est? ativa.
+    // cena, inclusive quando uma câmera ortográfica está ativa.
     glm::mat4 projection;
     const float nearClip = std::max(0.001f, camera.NearClip);
     const float farClip = std::max(nearClip + 0.01f, camera.FarClip);

@@ -877,6 +877,7 @@ void TextEditor::Render()
 	}
 
 	ImVec2 cursorScreenPos = ImGui::GetCursorScreenPos();
+	mOriginScreenPos = cursorScreenPos;
 	auto scrollX = ImGui::GetScrollX();
 	auto scrollY = ImGui::GetScrollY();
 
@@ -1401,6 +1402,16 @@ void TextEditor::SetCursorPosition(const Coordinates & aPosition)
 		mCursorPositionChanged = true;
 		EnsureCursorVisible();
 	}
+}
+
+ImVec2 TextEditor::GetCaretScreenPos() const
+{
+	auto coords = GetActualCursorCoordinates();
+	// Mesma matemática usada em Render(): origem do texto + deslocamento da
+	// coluna (respeita tabs) e da linha.
+	const float x = mOriginScreenPos.x + mTextStart + TextDistanceToLineStart(coords);
+	const float y = mOriginScreenPos.y + coords.mLine * mCharAdvance.y;
+	return ImVec2(x, y);
 }
 
 void TextEditor::SetSelectionStart(const Coordinates & aPosition)

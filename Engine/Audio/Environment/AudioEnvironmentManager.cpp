@@ -71,7 +71,7 @@ void AudioEnvironmentManager::Update(const glm::vec3& listenerPos, float deltaTi
         m_TransitionTime        = 1.0f;
     }
 
-    // Interpola o estado atual em dire??o ao alvo
+    // Interpola o estado atual em direção ao alvo
     BlendState(deltaTime / std::max(m_TransitionTime, 0.001f), deltaTime);
 }
 

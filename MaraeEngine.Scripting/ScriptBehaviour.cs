@@ -4,15 +4,15 @@ using MaraeEngine.Serialization;
 namespace MaraeEngine
 {
     /// <summary>
-    /// Classe base abstrata para scripts de usuÃ¡rio. HerdÃ¡-la para criar comportamentos customizados
-    /// e anexar a entidades via <c>ScriptComponent</c>. ExpÃµe ciclo de vida estilo MonoBehaviour.
+    /// Classe base abstrata para scripts de usuário. Herdá-la para criar comportamentos customizados
+    /// e anexar a entidades via <c>ScriptComponent</c>. Expõe ciclo de vida estilo MonoBehaviour.
     /// </summary>
     public abstract class ScriptBehaviour
     {
-        /// <summary>Entidade Ã  qual este script estÃ¡ anexado.</summary>
+        /// <summary>Entidade à qual este script está anexado.</summary>
         public Entity? gameObject;
 
-        /// <summary>Entidade Ã  qual este script estÃ¡ anexado (alias para gameObject).</summary>
+        /// <summary>Entidade à qual este script está anexado (alias para gameObject).</summary>
         public Entity? GameObject => gameObject;
 
         /// <summary>Transform da entidade associada (atalho).</summary>
@@ -22,22 +22,22 @@ namespace MaraeEngine
         /// <summary>Construtor protegido (classe abstrata).</summary>
         protected ScriptBehaviour() { }
 
-        #region Ciclo de vida (virtuais vazios - override quando necessÃ¡rio)
+        #region Ciclo de vida (virtuais vazios - override quando necessário)
 
-        /// <summary>Chamado imediatamente apÃ³s o script ser habilitado ou a entidade ser ativada.</summary>
+        /// <summary>Chamado imediatamente após o script ser habilitado ou a entidade ser ativada.</summary>
         public virtual void OnEnable() { }
 
         /// <summary>Chamado imediatamente antes do script ser desabilitado ou a entidade desativada.</summary>
         public virtual void OnDisable() { }
 
-        /// <summary>Chamado uma Ãºnica vez, antes do primeiro <see cref="OnUpdate"/>.</summary>
+        /// <summary>Chamado uma única vez, antes do primeiro <see cref="OnUpdate"/>.</summary>
         public virtual void OnStart() { }
 
-        /// <summary>Chamado uma Ãºnica vez (estilo Unity Start).</summary>
+        /// <summary>Chamado uma única vez (estilo Unity Start).</summary>
         public virtual void Start() { }
 
-        /// <summary>Chamado a cada frame enquanto o script estÃ¡ habilitado e no modo Play.</summary>
-        /// <param name="dt">Delta time decorrido desde o Ãºltimo frame (segundos).</param>
+        /// <summary>Chamado a cada frame enquanto o script está habilitado e no modo Play.</summary>
+        /// <param name="dt">Delta time decorrido desde o último frame (segundos).</param>
         public virtual void OnUpdate(float dt) { }
 
         /// <summary>Chamado no passo fixo da física (padrão: 60 Hz), antes da simulação física.</summary>
@@ -49,30 +49,30 @@ namespace MaraeEngine
         /// <summary>Chamado a cada frame (estilo Unity Update).</summary>
         public virtual void Update() { }
 
-        /// <summary>Chamado ao destruir a instÃ¢ncia do script (sair do Play ou destruir entidade).</summary>
+        /// <summary>Chamado ao destruir a instância do script (sair do Play ou destruir entidade).</summary>
         public virtual void OnDestroy() { }
 
         #endregion
 
         #region Collision Stubs
 
-        /// <summary>Chamado quando o collider deste objeto comeÃ§a a colidir com outro collider.</summary>
-        /// <param name="collision">InformaÃ§Ãµes sobre a colisÃ£o.</param>
+        /// <summary>Chamado quando o collider deste objeto começa a colidir com outro collider.</summary>
+        /// <param name="collision">Informações sobre a colisão.</param>
         public virtual void OnCollisionEnter(Collision.Stubs.Collision collision) { }
 
         /// <summary>Chamado a cada frame enquanto o collider permanece colidindo.</summary>
         public virtual void OnCollisionStay(Collision.Stubs.Collision collision) { }
 
-        /// <summary>Chamado quando a colisÃ£o termina.</summary>
+        /// <summary>Chamado quando a colisão termina.</summary>
         public virtual void OnCollisionExit(Collision.Stubs.Collision collision) { }
 
-        /// <summary>Chamado quando um trigger comeÃ§a a sobrepor este objeto.</summary>
+        /// <summary>Chamado quando um trigger começa a sobrepor este objeto.</summary>
         public virtual void OnTriggerEnter(Collision.Stubs.Collider other) { }
 
-        /// <summary>Chamado a cada frame enquanto a sobreposiÃ§Ã£o de trigger permanece.</summary>
+        /// <summary>Chamado a cada frame enquanto a sobreposição de trigger permanece.</summary>
         public virtual void OnTriggerStay(Collision.Stubs.Collider other) { }
 
-        /// <summary>Chamado quando a sobreposiÃ§Ã£o do trigger termina.</summary>
+        /// <summary>Chamado quando a sobreposição do trigger termina.</summary>
         public virtual void OnTriggerExit(Collision.Stubs.Collider other) { }
 
         #endregion
@@ -97,36 +97,36 @@ namespace MaraeEngine
 
         #region Invoke e métodos personalizados
 
-        /// <summary>Invoca um mÃ©todo do script apÃ³s <paramref name="time"/> segundos.</summary>
-        /// <param name="methodName">Nome do mÃ©todo a invocar.</param>
+        /// <summary>Invoca um método do script após <paramref name="time"/> segundos.</summary>
+        /// <param name="methodName">Nome do método a invocar.</param>
         /// <param name="time">Atraso em segundos.</param>
         public void Invoke(string methodName, float time)
         {
             Internal.ScriptInvoker.ScheduleInvoke(this, methodName, time, 0.0f);
         }
 
-        /// <summary>Invoca repetidamente um mÃ©todo a cada <paramref name="repeatRate"/> segundos, apÃ³s um atraso inicial.</summary>
+        /// <summary>Invoca repetidamente um método a cada <paramref name="repeatRate"/> segundos, após um atraso inicial.</summary>
         public void InvokeRepeating(string methodName, float time, float repeatRate)
         {
             Internal.ScriptInvoker.ScheduleInvoke(this, methodName, time, repeatRate);
         }
 
-        /// <summary>Cancela todas as invocaÃ§Ãµes pendentes deste script.</summary>
+        /// <summary>Cancela todas as invocações pendentes deste script.</summary>
         public void CancelInvoke()
         {
             Internal.ScriptInvoker.CancelInvoke(this, null);
         }
 
-        /// <summary>Cancela as invocaÃ§Ãµes pendentes de um mÃ©todo especÃ­fico.</summary>
+        /// <summary>Cancela as invocações pendentes de um método específico.</summary>
         public void CancelInvoke(string methodName)
         {
             Internal.ScriptInvoker.CancelInvoke(this, methodName);
         }
 
-        /// <summary>Retorna verdadeiro se existe alguma invocaÃ§Ã£o pendente.</summary>
+        /// <summary>Retorna verdadeiro se existe alguma invocação pendente.</summary>
         public bool IsInvoking() => Internal.ScriptInvoker.IsInvoking(this, null);
 
-        /// <summary>Retorna verdadeiro se o mÃ©todo especÃ­fico tem invocaÃ§Ã£o pendente.</summary>
+        /// <summary>Retorna verdadeiro se o método específico tem invocação pendente.</summary>
         public bool IsInvoking(string methodName) => Internal.ScriptInvoker.IsInvoking(this, methodName);
 
         /// <summary>

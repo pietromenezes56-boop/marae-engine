@@ -5,10 +5,10 @@
 #include <cstdint>
 #include <vector>
 
-// Representa??o edit?vel da malha usada pelo Modelador. O renderer continua
+// Representação editável da malha usada pelo Modelador. O renderer continua
 // recebendo uma lista triangulada, mas as ferramentas trabalham com vértices
-// compartilhados e faces expl?citas. Isso evita que uma edi??o de topologia
-// fique limitada a tri?ngulos independentes.
+// compartilhados e faces explícitas. Isso evita que uma edição de topologia
+// fique limitada a triângulos independentes.
 class MeshTopology
 {
 public:

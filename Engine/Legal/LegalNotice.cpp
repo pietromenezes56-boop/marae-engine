@@ -125,9 +125,9 @@ namespace
 
             const bool hasPlaceholder = line.find("[PREENCHER]") != std::string::npos;
             const bool important = line.find("IMPORTANTE") != std::string::npos ||
-                line.find("Aten??o") != std::string::npos ||
+                line.find("Atenção") != std::string::npos ||
                 line.find("direito") != std::string::npos ||
-                line.find("não poder?") != std::string::npos;
+                line.find("não poderá") != std::string::npos;
             if (hasPlaceholder)
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.45f, 0.32f, 1.0f));
             else if (important)

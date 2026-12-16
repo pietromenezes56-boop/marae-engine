@@ -58,12 +58,12 @@ void AudioSceneSync::Update(Scene& scene,
 {
     AudioSystem& audioSystem = AudioSystem::Get();
 
-    // Listener derivado da mesma c?mera que o viewport est? usando.
+    // Listener derivado da mesma câmera que o viewport está usando.
     const glm::vec3 listenerPosition(listenerCamera.Position.X,
                                      listenerCamera.Position.Y,
                                      listenerCamera.Position.Z);
 
-    // Forward da c?mera: -Z rotacionada pela orienta??o.
+    // Forward da câmera: -Z rotacionada pela orientação.
     const float yawRad   = glm::radians(listenerCamera.Rotation.Y);
     const float pitchRad = glm::radians(listenerCamera.Rotation.X);
     const glm::vec3 listenerForward = glm::normalize(glm::vec3(
@@ -83,7 +83,7 @@ void AudioSceneSync::Update(Scene& scene,
 
     // Sincroniza as voices vinculadas a entidades durante o Play.
     // O handle fica no componente para que cada fonte preserve seu loop,
-    // pausa, posi??o, velocidade e bus independentemente.
+    // pausa, posição, velocidade e bus independentemente.
     if (gameplayActive)
     {
         for (Entity& entity : scene.GetEntities())

@@ -9,7 +9,13 @@
 **/outputs/
 **/Library/
 **/Projects/
-ScriptRuntime/*.dll
+ScriptRuntime/**
+!ScriptRuntime/.gitkeep
+.leve/
+.manus/
+LiodasPlayground/
+MaraeEngine-Windows-x64.exe
+MaraeEngine-Windows-x64-Console.exe
 *.user
 *.suo
 *.log

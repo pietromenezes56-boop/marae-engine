@@ -152,7 +152,7 @@ namespace
             s.ProviderIndex = j.value("provider", (int)APIProvider::Gemini);
 
             // Migra configurações antigas salvas pela engine. Esses modelos
-            // podem retornar 404 ou não estar dispon?veis para novas contas.
+            // podem retornar 404 ou não estar disponíveis para novas contas.
             if (s.ProviderIndex == (int)APIProvider::Gemini &&
                 (std::string(s.Model) == "gemini-1.0-pro" ||
                  std::string(s.Model) == "gemini-2.5-flash" ||
@@ -614,7 +614,7 @@ namespace
         json parsed = json::parse(response, nullptr, false);
         if (parsed.is_discarded())
         {
-            error = "A API devolveu uma resposta que não ? JSON.";
+            error = "A API devolveu uma resposta que não é JSON.";
             return {};
         }
 
@@ -685,7 +685,7 @@ namespace
                 return joined;
         }
 
-        error = "A resposta da API não cont?m texto.";
+        error = "A resposta da API não contém texto.";
         return {};
     }
 
@@ -1600,7 +1600,7 @@ namespace
                 if (!retryable || attempt == 2)
                     break;
 
-                // Backoff: 1,5 s e 3 s. 503/429 normalmente são transit?rios.
+                // Backoff: 1,5 s e 3 s. 503/429 normalmente são transitórios.
                 std::this_thread::sleep_for(
                     std::chrono::milliseconds(1500 * (1 << attempt)));
             }
@@ -1668,7 +1668,7 @@ namespace
             else if (result.Error.find("400") != std::string::npos && result.Error.find("API_KEY_INVALID") != std::string::npos)
             {
                 userMsg = "[Chave de API Invalida]\n"
-                          "A chave de API informada não ? v?lida. Verifique a chave no menu de configuracao da IA.";
+                          "A chave de API informada não é válida. Verifique a chave no menu de configuracao da IA.";
             }
 
             s.Messages.push_back({ false, userMsg });

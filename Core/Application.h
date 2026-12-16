@@ -221,7 +221,7 @@ public:
     uint32_t GetMobilePreviewTexture() const { return m_MobilePreviewFramebuffer.GetTexture(); }
     bool& GetShowMobilePreview() { return m_ShowMobilePreview; }
     // Liga/desliga a UI 2D (ScreenGui) desenhada sobre a cena no modo editor,
-    // para que os widgets nao atrapalhem a edicao. No Play a UI sempre aparece.
+    // para que os widgets não atrapalhem a edição. No Play a UI sempre aparece.
     bool& GetShowUIInEditor() { return m_ShowUIInEditor; }
     bool IsRenderUIInEditorActive() const
     {
@@ -316,6 +316,9 @@ public:
     void MarkDirty();
     bool IsDirty() const { return m_SceneDirty; }
     void ClearDirty() { m_SceneDirty = false; }
+    // Grava a cena imediatamente no arquivo atual. Usado pelo editor para
+    // persistir alterações de configuração assim que o usuário as conclui.
+    bool SaveSceneNow();
     void RequestEditorClose();
 
     // Audio preview controls for Inspector

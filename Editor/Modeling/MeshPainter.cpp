@@ -15,7 +15,7 @@
 #include <iostream>
 
 // ---------------------------------------------------------------------------
-// Vari?veis est?ticas de configura??o do Pincel
+// Variáveis estáticas de configuração do Pincel
 // ---------------------------------------------------------------------------
 std::unordered_map<uint64_t, std::shared_ptr<PaintCanvas>> MeshPainter::s_EntityCanvases;
 
@@ -46,7 +46,7 @@ PaintCanvas::PaintCanvas(int width, int height)
 
 PaintCanvas::~PaintCanvas()
 {
-    // A inst?ncia Texture (shared_ptr) já cuida de deletar seu OpenGL texture ID
+    // A instância Texture (shared_ptr) já cuida de deletar seu OpenGL texture ID
     m_Texture = nullptr;
     m_TextureID = 0;
 }
@@ -76,6 +76,8 @@ void PaintCanvas::InitTexture()
 
 void PaintCanvas::Clear(const glm::vec4& color)
 {
+    m_ClearColor = color;
+
     uint8_t r = static_cast<uint8_t>(std::clamp(color.r, 0.0f, 1.0f) * 255.0f);
     uint8_t g = static_cast<uint8_t>(std::clamp(color.g, 0.0f, 1.0f) * 255.0f);
     uint8_t b = static_cast<uint8_t>(std::clamp(color.b, 0.0f, 1.0f) * 255.0f);
@@ -252,7 +254,7 @@ void PaintCanvas::UpdateGPU()
 
     glBindTexture(GL_TEXTURE_2D, m_TextureID);
 
-    // Upload r?pido da regi?o afetada
+    // Upload rápido da região afetada
     if (updateW == m_Width && updateH == m_Height)
     {
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, m_Width, m_Height,
@@ -300,7 +302,7 @@ bool MeshPainter::EnsureAtlasUV(Entity& entity)
 
     // Verifica se as faces compartilham UV idêntico (ex: cubo com 36 vértices e UVs repetidos)
     bool needsAtlas = false;
-    if (vertices.size() == 36) // Cubo padr?o da engine
+    if (vertices.size() == 36) // Cubo padrão da engine
     {
         needsAtlas = true;
     }
@@ -320,7 +322,7 @@ bool MeshPainter::EnsureAtlasUV(Entity& entity)
     if (!needsAtlas) return false;
 
     // Desdobra em atlas (grid de faces)
-    // Para um cubo de 6 faces (6 quads = 12 tri?ngulos = 36 v?rtices, 6 por face):
+    // Para um cubo de 6 faces (6 quads = 12 triângulos = 36 vértices, 6 por face):
     if (vertices.size() == 36)
     {
         // Layout 3 colunas x 2 linhas
@@ -337,14 +339,14 @@ bool MeshPainter::EnsureAtlasUV(Entity& entity)
             float vMin = row * rowH + 0.005f;
             float vMax = (row + 1) * rowH - 0.005f;
 
-            // Cada face do cubo tem 6 v?rtices (2 tri?ngulos)
+            // Cada face do cubo tem 6 vértices (2 triângulos)
             int baseIdx = face * 6;
-            // Tri?ngulo 1: (0,0), (1,0), (1,1)
+            // Triângulo 1: (0,0), (1,0), (1,1)
             vertices[baseIdx + 0].U = uMin; vertices[baseIdx + 0].V = vMin;
             vertices[baseIdx + 1].U = uMax; vertices[baseIdx + 1].V = vMin;
             vertices[baseIdx + 2].U = uMax; vertices[baseIdx + 2].V = vMax;
 
-            // Tri?ngulo 2: (0,0), (1,1), (0,1)
+            // Triângulo 2: (0,0), (1,1), (0,1)
             vertices[baseIdx + 3].U = uMin; vertices[baseIdx + 3].V = vMin;
             vertices[baseIdx + 4].U = uMax; vertices[baseIdx + 4].V = vMax;
             vertices[baseIdx + 5].U = uMin; vertices[baseIdx + 5].V = vMax;
@@ -401,6 +403,12 @@ std::shared_ptr<PaintCanvas> MeshPainter::GetOrCreateCanvas(Entity& entity)
 
     s_EntityCanvases[id] = canvas;
     return canvas;
+}
+
+std::shared_ptr<PaintCanvas> MeshPainter::FindCanvas(uint64_t entityID)
+{
+    auto it = s_EntityCanvases.find(entityID);
+    return it != s_EntityCanvases.end() ? it->second : nullptr;
 }
 
 void MeshPainter::PaintSelectedFaces(Entity& entity, const std::vector<int>& faceIndices, const glm::vec4& color)

@@ -201,8 +201,8 @@ void PhysicsWorld::Update(Scene& scene, bool world2D, float deltaTime)
 
     while (m_Accumulator >= fixedTimeStep && stepCount < maximumStepsPerFrame)
     {
-        // Substeps adaptativos reduzem tunneling em corpos rÃ¡pidos sem
-        // obrigar todas as cenas a pagar o custo mÃ¡ximo de CCD.
+        // Substeps adaptativos reduzem tunneling em corpos rápidos sem
+        // obrigar todas as cenas a pagar o custo máximo de CCD.
         int microSteps = 1;
         for (const Entity& entity : scene.GetEntities())
         {
@@ -377,8 +377,8 @@ namespace
                 return mesh->GetBoundingHalfExtents();
         }
 
-        // DimensÃµes locais compatÃ­veis com MeshFactory: esfera/cilindro/cone
-        // tÃªm diÃ¢metro 1; a cÃ¡psula tem raio .5 e centros das tampas em +/- .5.
+        // Dimensões locais compatíveis com MeshFactory: esfera/cilindro/cone
+        // têm diâmetro 1; a cápsula tem raio .5 e centros das tampas em +/- .5.
         switch (entity.Collider)
         {
         case Entity::ColliderShape::Capsule: return glm::vec3(0.5f, 1.0f, 0.5f);
@@ -422,7 +422,7 @@ namespace
     static float PhysicsSphereRadius(const Entity& entity)
     {
         // Raio de bounding sphere para broadphase, calculado pela geometria do
-        // collider (PickingRadius Ã© de seleÃ§Ã£o/editor, nÃ£o escala fÃ­sica).
+        // collider (PickingRadius é de seleção/editor, não escala física).
         const Vector3 half = PhysicsBoxHalfExtents(entity);
         return std::max(0.005f, std::sqrt(
             half.X * half.X + half.Y * half.Y + half.Z * half.Z));
@@ -493,8 +493,8 @@ namespace
 
         if (entity.Collider == Entity::ColliderShape::Sphere)
         {
-            // Ellipsoide de suporte exato para escala nÃ£o uniforme; a esfera
-            // padrÃ£o continua tendo raio local .5, igual Ã  malha visÃ­vel.
+            // Ellipsoide de suporte exato para escala não uniforme; a esfera
+            // padrão continua tendo raio local .5, igual à malha visível.
             const glm::vec3 radii = half;
             const glm::vec3 weighted = radii * radii * d;
             const float denominator = std::sqrt(std::max(
@@ -548,8 +548,8 @@ namespace
                 radialLength > 0.000001f ? half.z * half.z * d.z / radialLength : 0.0f);
         }
 
-        // Box e Mesh usam proxy AABB orientado: o Mesh mantÃ©m dimensÃµes e
-        // centro local da geometria, mas ainda nÃ£o Ã© uma malha triangular.
+        // Box e Mesh usam proxy AABB orientado: o Mesh mantém dimensões e
+        // centro local da geometria, mas ainda não é uma malha triangular.
         return glm::vec3(
             d.x >= 0.0f ? half.x : -half.x,
             d.y >= 0.0f ? half.y : -half.y,
@@ -577,8 +577,8 @@ namespace
     }
 
     // Retorna o centro do recurso de suporte (face/aresta) de colliders
-    // poliedrais. Um Ãºnico vÃ©rtice extremo cria torque artificial em choques
-    // frontais simÃ©tricos; para primitivas curvas, o suporte continua pontual.
+    // poliedrais. Um único vértice extremo cria torque artificial em choques
+    // frontais simétricos; para primitivas curvas, o suporte continua pontual.
     static Vector3 PhysicsColliderSupportFeatureCenter(
         const Entity& entity,
         const Vector3& direction)
@@ -980,14 +980,14 @@ namespace
             {
                 if (PhysicsEpaContact(a, b, simplex, contact))
                     return true;
-                // GJK confirmou interseÃ§Ã£o, mas o EPA pode degenerar em
-                // contatos coplanares; cai no SAT de contingÃªncia abaixo.
+                // GJK confirmou interseção, mas o EPA pode degenerar em
+                // contatos coplanares; cai no SAT de contingência abaixo.
                 break;
             }
         }
 
         // GJK pode ficar degenerado em contatos coplanares grandes (p.ex. um
-        // cilindro inclinado sobre um chÃ£o muito maior). SÃ³ nesse caso limite,
+        // cilindro inclinado sobre um chão muito maior). Só nesse caso limite,
         // usa o SAT da caixa envolvente para confirmar o candidato; contatos
         // normais continuam no caminho convexo exato e falsos positivos que o
         // GJK conseguiu separar continuam rejeitados.
@@ -1063,7 +1063,7 @@ namespace
     }
 
     // Calcula o ponto resultante de apoio na face superior de uma plataforma
-    // estÃ¡tica finita. Enquanto o centro de massa estÃ¡ dentro da Ã¡rea, a forÃ§a
+    // estática finita. Enquanto o centro de massa está dentro da área, a força
     // normal passa por ele (sem torque); ao ultrapassar a borda, a resultante
     // fica no limite da plataforma e a gravidade pode tombar o corpo.
     static bool PhysicsStaticSupportPoint(
@@ -1083,9 +1083,9 @@ namespace
         if (std::abs(glm::dot(surfaceUp, glm::vec3(0.0f, 1.0f, 0.0f))) < 0.995f)
             return false;
 
-        // SÃ³ tratamos a base inteira como Ã¡rea de apoio quando uma face/eixo
-        // do corpo estÃ¡ paralelo ao piso. Um objeto inclinado que toca numa
-        // aresta nÃ£o pode receber uma forÃ§a fictÃ­cia sob o centro de massa.
+        // Só tratamos a base inteira como área de apoio quando uma face/eixo
+        // do corpo está paralelo ao piso. Um objeto inclinado que toca numa
+        // aresta não pode receber uma força fictícia sob o centro de massa.
         const Transform& bodyTransform = const_cast<Entity&>(body).GetTransform();
         const glm::mat3 bodyRotation = glm::mat3_cast(
             glm::normalize(bodyTransform.Rotation));
@@ -1093,7 +1093,7 @@ namespace
         for (int axis = 0; axis < 3; ++axis)
             bestFaceAlignment = std::max(bestFaceAlignment,
                 std::abs(glm::dot(glm::normalize(bodyRotation[axis]), surfaceUp)));
-        // SÃ³ absorve erro angular residual muito pequeno. TolerÃ¢ncias largas
+        // Só absorve erro angular residual muito pequeno. Tolerâncias largas
         // deixam um cubo inclinado equilibrado artificialmente sobre uma aresta.
         if (bestFaceAlignment < 0.9995f)
             return false;
@@ -1189,10 +1189,10 @@ namespace
 
         contact.Penetration = minimumOverlap;
         contact.Normal = Vector3(bestAxis.x, bestAxis.y, bestAxis.z);
-        // Usa o centro da face/aresta de apoio em vez de um Ãºnico vÃ©rtice
-        // extremo. Em impactos sobre rampas, um vÃ©rtice arbitrÃ¡rio desloca o
-        // braÃ§o do impulso e injeta torque que faz o corpo saltar/tombar sem
-        // correspondÃªncia com a Ã¡rea real de contato.
+        // Usa o centro da face/aresta de apoio em vez de um único vértice
+        // extremo. Em impactos sobre rampas, um vértice arbitrário desloca o
+        // braço do impulso e injeta torque que faz o corpo saltar/tombar sem
+        // correspondência com a área real de contato.
         const Vector3 supportA = PhysicsColliderSupportFeatureCenter(a, contact.Normal);
         const Vector3 inverseNormal(-contact.Normal.X, -contact.Normal.Y, -contact.Normal.Z);
         const Vector3 supportB = PhysicsColliderSupportFeatureCenter(b, inverseNormal);
@@ -1319,7 +1319,7 @@ namespace
             float derivativeZ = 0.0f;
             float height = 0.0f;
 
-            // Mesma diagonal e triangulaÃ§Ã£o que TerrainComponent::BuildVertices.
+            // Mesma diagonal e triangulação que TerrainComponent::BuildVertices.
             if (u >= v)
             {
                 height = h00 + u * (h10 - h00) + v * (h11 - h10);
@@ -1342,7 +1342,7 @@ namespace
                                          pointZ * scale.z);
             pointWorld = position + rotation * localSurface;
 
-            // Normal via inversa-transposta para respeitar escala nÃ£o uniforme.
+            // Normal via inversa-transposta para respeitar escala não uniforme.
             glm::vec3 localNormal(
                 -derivativeX / scale.x,
                 1.0f / scale.y,
@@ -1367,13 +1367,13 @@ namespace
                     surfaceHeight, normalWorld, surfacePoint))
         {
             // Perto da borda, o centro pode estar fora do heightfield embora
-            // a base do collider ainda alcance a superfÃ­cie.
+            // a base do collider ainda alcance a superfície.
             const glm::vec3 localSupport = inverseRotation * (supportWorld - position);
             if (!sample(localSupport.x, localSupport.z,
                         surfaceHeight, normalWorld, surfacePoint))
                 return false;
         }
-        // Heightfields representam sempre a superfÃ­cie superior. Inverter a
+        // Heightfields representam sempre a superfície superior. Inverter a
         // normal quando o corpo atravessa o terreno agravaria o tunneling.
         if (glm::dot(normalWorld, terrainUp) < 0.0f)
             normalWorld = -normalWorld;
@@ -1488,15 +1488,15 @@ namespace
         }
         else if (entity.Collider == Entity::ColliderShape::Sphere)
         {
-            // InÃ©rcia de um elipsoide maciÃ§o; funciona tambÃ©m com escala nÃ£o uniforme.
+            // Inércia de um elipsoide maciço; funciona também com escala não uniforme.
             inertia[0][0] = mass * (half.Y * half.Y + half.Z * half.Z) / 5.0f;
             inertia[1][1] = mass * (half.X * half.X + half.Z * half.Z) / 5.0f;
             inertia[2][2] = mass * (half.X * half.X + half.Y * half.Y) / 5.0f;
         }
         else if (entity.Collider == Entity::ColliderShape::Cone)
         {
-            // Cone maciÃ§o, aproximado sobre o pivÃ´ geomÃ©trico do asset (o
-            // centro de massa do cone deslocado Ã© tratado abaixo pelo eixo paralelo).
+            // Cone maciço, aproximado sobre o pivô geométrico do asset (o
+            // centro de massa do cone deslocado é tratado abaixo pelo eixo paralelo).
             const float height = half.Y * 2.0f;
             inertia[0][0] = mass * (0.15f * half.Z * half.Z + 0.10f * height * height);
             inertia[1][1] = mass * 0.15f * (half.X * half.X + half.Z * half.Z);
@@ -1524,7 +1524,7 @@ namespace
                     std::abs(transform.Scale.Y),
                     std::abs(transform.Scale.Z));
                 // Teorema dos eixos paralelos: o collider pode estar deslocado
-                // do pivÃ´/centro de massa usado pelo rigid body.
+                // do pivô/centro de massa usado pelo rigid body.
                 glm::mat3 offsetInertia(0.0f);
                 const float offsetSquared = glm::dot(offset, offset);
                 for (int column = 0; column < 3; ++column)
@@ -1575,7 +1575,7 @@ namespace
             return;
         }
 
-        // Evita quiques perpÃ©tuos/jitter quando a velocidade relativa normal for baixa
+        // Evita quiques perpétuos/jitter quando a velocidade relativa normal for baixa
         const float effectiveRestitution = std::abs(normalVelocity) < 0.75f
             ? 0.0f
             : std::clamp(restitution, 0.0f, 1.0f);
@@ -2057,8 +2057,8 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
                         contact.NormalX, contact.NormalY, 0.0f });
                 }
 
-                // Triggeres informam scripts sem alterar velocidade, posiÃ§Ã£o,
-                // atrito ou repouso dos corpos que se sobrepÃµem.
+                // Triggeres informam scripts sem alterar velocidade, posição,
+                // atrito ou repouso dos corpos que se sobrepõem.
                 if (a.IsTrigger || b.IsTrigger)
                     continue;
 
@@ -2333,9 +2333,9 @@ void PhysicsWorld::Step(Scene& scene, bool world2D, float fixedDeltaTime)
 
         if (entity.UseGravity)
         {
-            // Arrasto quadrÃ¡tico do ar. Em velocidades baixas quase nÃ£o altera
-            // a gravidade terrestre; em quedas longas sua forÃ§a cresce atÃ©
-            // equilibrar g prÃ³ximo Ã  velocidade terminal configurada.
+            // Arrasto quadrático do ar. Em velocidades baixas quase não altera
+            // a gravidade terrestre; em quedas longas sua força cresce até
+            // equilibrar g próximo à velocidade terminal configurada.
             const float dragCoefficient = -gravity /
                 (terminalFallSpeed * terminalFallSpeed);
             const float airDragAcceleration = -dragCoefficient *
@@ -2351,7 +2351,7 @@ void PhysicsWorld::Step(Scene& scene, bool world2D, float fixedDeltaTime)
         entity.Velocity.Y *= linDampFactor;
         entity.Velocity.Z *= linDampFactor;
 
-        // Clamp de velocidade linear para evitar tunneling catastrÃ³fico
+        // Clamp de velocidade linear para evitar tunneling catastrófico
         constexpr float maximumLinearSpeed = 120.0f;
         const float currentSpeedSq = PhysicsLengthSquared(entity.Velocity);
         if (currentSpeedSq > maximumLinearSpeed * maximumLinearSpeed)
@@ -2362,8 +2362,8 @@ void PhysicsWorld::Step(Scene& scene, bool world2D, float fixedDeltaTime)
             entity.Velocity.Z *= speedScale;
         }
 
-        // Contatos fora do centro aplicam torque. Amortecimento angular configurÃ¡vel
-        // protege contra giro perpÃ©tuo e acÃºmulo de energia em contatos sucessivos.
+        // Contatos fora do centro aplicam torque. Amortecimento angular configurável
+        // protege contra giro perpétuo e acúmulo de energia em contatos sucessivos.
         if (!entity.FreezeRotation)
         {
             const float totalAngularDampRate = angularDampingPerSecond + 0.5f;
@@ -2592,9 +2592,9 @@ void PhysicsWorld::Step(Scene& scene, bool world2D, float fixedDeltaTime)
                     std::clamp(a.Friction, 0.0f, 1.0f) *
                     std::clamp(b.Friction, 0.0f, 1.0f)
                 );
-                // Em plataformas horizontais, use a resultante da Ã¡rea de
+                // Em plataformas horizontais, use a resultante da área de
                 // apoio: no interior ela passa sob o centro de massa; na borda
-                // fica limitada ao contorno real da superfÃ­cie.
+                // fica limitada ao contorno real da superfície.
                 bool centerOfMassInsideSupport = true;
                 bool hasHorizontalStaticSupport = false;
                 if ((a.IsStatic != b.IsStatic) &&
@@ -2628,12 +2628,12 @@ void PhysicsWorld::Step(Scene& scene, bool world2D, float fixedDeltaTime)
                     combinedFriction,
                     contact.Point
                 );
-                // ResistÃªncia ao rolamento: uma Ãºnica ponta de contato pode
-                // gerar torque num cubo apoiado, mas esse torque nÃ£o deve ser
-                // reaplicado indefinidamente quando o corpo jÃ¡ estÃ¡ em repouso.
-                // SÃ³ estabiliza repouso sobre piso quase horizontal. Rampa,
-                // deslizamento e saÃ­da de borda precisam conservar a velocidade
-                // tangencial para que o corpo possa entrar em voo balÃ­stico.
+                // Resistência ao rolamento: uma única ponta de contato pode
+                // gerar torque num cubo apoiado, mas esse torque não deve ser
+                // reaplicado indefinidamente quando o corpo já está em repouso.
+                // Só estabiliza repouso sobre piso quase horizontal. Rampa,
+                // deslizamento e saída de borda precisam conservar a velocidade
+                // tangencial para que o corpo possa entrar em voo balístico.
                 if ((a.IsStatic || b.IsStatic) &&
                     hasHorizontalStaticSupport &&
                     centerOfMassInsideSupport)
@@ -3042,7 +3042,7 @@ int PhysicsWorld::RunRegressionTests()
 
 
     // 1) Gravidade: um corpo livre deve adquirir aproximadamente g*t de
-    // velocidade e deslocar-se para baixo de forma determinÃ­stica.
+    // velocidade e deslocar-se para baixo de forma determinística.
     m_Scene.Clear();
     Entity& fallingSphere = m_Scene.CreateEntity();
     configureBody(fallingSphere, Vector3(0.0f, 10.0f, 0.0f), false,
@@ -3056,7 +3056,7 @@ int PhysicsWorld::RunRegressionTests()
     check(fallingSphere.Velocity.Y < -8.0f && fallingSphere.Velocity.Y > -11.0f,
           "aceleracao gravitacional proxima de -9.81 m/s^2");
 
-    // A resistÃªncia aerodinÃ¢mica deve crescer com a velocidade: queda longa
+    // A resistência aerodinâmica deve crescer com a velocidade: queda longa
     // converge suavemente para uma velocidade terminal, sem clamp brusco.
     m_Scene.Clear();
     Entity& longFall = m_Scene.CreateEntity();
@@ -3077,8 +3077,8 @@ int PhysicsWorld::RunRegressionTests()
     check(fallSpeedChangedSmoothly,
           "resistencia do ar reduz a aceleracao progressivamente sem salto de velocidade");
 
-    // Um corpo lanÃ§ado preserva velocidade horizontal, sobe e depois retorna
-    // em arco sob aÃ§Ã£o contÃ­nua da gravidade.
+    // Um corpo lançado preserva velocidade horizontal, sobe e depois retorna
+    // em arco sob ação contínua da gravidade.
     m_Scene.Clear();
     Entity& projectile = m_Scene.CreateEntity();
     configureBody(projectile, Vector3(0.0f, 2.0f, 0.0f), false,
@@ -3094,7 +3094,7 @@ int PhysicsWorld::RunRegressionTests()
     check(projectileHorizontalAtHalfSecond > 3.5f &&
               projectileApexApproachY > 2.0f &&
               projectile.GetTransform().Position.Y < 2.0f,
-          "impulso produz trajetÃ³ria balÃ­stica com subida, avanÃ§o e queda");
+          "impulso produz trajetória balística com subida, avanço e queda");
 
     // Um corpo descendo uma rampa preserva a velocidade ao sair pela ponta.
     m_Scene.Clear();
@@ -3121,10 +3121,10 @@ int PhysicsWorld::RunRegressionTests()
           "corpo atravessa a ponta da rampa preservando impulso horizontal");
     check(rampRunner.Velocity.Y < -0.5f &&
               rampRunner.GetTransform().Position.Y < 2.75f,
-          "corpo deixa a rampa em voo livre sem ser atraÃ­do pelo contato");
+          "corpo deixa a rampa em voo livre sem ser atraído pelo contato");
 
-    // Contato de Ã¡rea em rampa: um cubo alinhado Ã  superfÃ­cie e com restituiÃ§Ã£o
-    // zero nÃ£o deve receber torque de um vÃ©rtice arbitrÃ¡rio nem ser lanÃ§ado
+    // Contato de área em rampa: um cubo alinhado à superfície e com restituição
+    // zero não deve receber torque de um vértice arbitrário nem ser lançado
     // para fora pelo solver ao pousar.
     m_Scene.Clear();
     Entity& stableRamp = m_Scene.CreateEntity();
@@ -3156,11 +3156,11 @@ int PhysicsWorld::RunRegressionTests()
         rampLandingBox.AngularVelocity.Y * rampLandingBox.AngularVelocity.Y +
         rampLandingBox.AngularVelocity.Z * rampLandingBox.AngularVelocity.Z);
     check(maximumRampSeparationSpeed < 0.20f,
-          "impacto sem restituiÃ§Ã£o na rampa nÃ£o lanÃ§a o cubo para longe da superfÃ­cie");
+          "impacto sem restituição na rampa não lança o cubo para longe da superfície");
     check(rampLandingAngularSpeed < 0.60f,
-          "contato alinhado na rampa nÃ£o injeta rotaÃ§Ã£o artificial persistente");
+          "contato alinhado na rampa não injeta rotação artificial persistente");
 
-    // 2) Repouso: a plataforma e o corpo devem terminar sem penetraÃ§Ã£o nem
+    // 2) Repouso: a plataforma e o corpo devem terminar sem penetração nem
     // velocidade vertical residual relevante.
     m_Scene.Clear();
     Entity& platform = m_Scene.CreateEntity();
@@ -3180,8 +3180,8 @@ int PhysicsWorld::RunRegressionTests()
     check(std::abs(restingBox.Velocity.Y) < 0.08f,
           "corpo estabiliza em repouso");
 
-    // 3) ColisÃ£o dinÃ¢mica: duas caixas com velocidades opostas devem
-    // separar-se apÃ³s o impacto, sem atravessar uma Ã  outra.
+    // 3) Colisão dinâmica: duas caixas com velocidades opostas devem
+    // separar-se após o impacto, sem atravessar uma à outra.
     m_Scene.Clear();
     Entity& leftBox = m_Scene.CreateEntity();
     configureBody(leftBox, Vector3(-2.0f, 2.0f, 0.0f), false,
@@ -3202,8 +3202,8 @@ int PhysicsWorld::RunRegressionTests()
     check(leftBox.Velocity.X < 0.0f && rightBox.Velocity.X > 0.0f,
           "impulso troca o sentido das velocidades");
 
-    // 4) Caso de regressÃ£o: cubo dinÃ¢mico levemente inclinado sobre cubo
-    // estÃ¡tico nÃ£o pode conservar torque indefinidamente.
+    // 4) Caso de regressão: cubo dinâmico levemente inclinado sobre cubo
+    // estático não pode conservar torque indefinidamente.
     m_Scene.Clear();
     Entity& staticCube = m_Scene.CreateEntity();
     configureBody(staticCube, Vector3(0.0f, 0.5f, 0.0f), true,
@@ -3226,7 +3226,7 @@ int PhysicsWorld::RunRegressionTests()
           "cubo apoiado para de girar");
 
     // 5) Atrito: caixas em faixas separadas devem desacelerar de forma
-    // diferente quando deslizam sobre uma plataforma estÃ¡tica.
+    // diferente quando deslizam sobre uma plataforma estática.
     m_Scene.Clear();
     Entity& floorF = m_Scene.CreateEntity();
     configureBody(floorF, Vector3(0.0f, -0.5f, 0.0f), true,
@@ -3258,15 +3258,15 @@ int PhysicsWorld::RunRegressionTests()
     configureBody(heavy, Vector3(1.0f, 1.0f, 0.0f), false,
                   Entity::ColliderShape::Box);
     heavy.Mass = 5.0f;
-    // Simula um impulso horizontal idÃªntico: deltaV = impulse / mass
+    // Simula um impulso horizontal idêntico: deltaV = impulse / mass
     const float impulse = 10.0f;
     light.Velocity.X += impulse / light.Mass;
     heavy.Velocity.X += impulse / heavy.Mass;
     check(std::abs(light.Velocity.X) > std::abs(heavy.Velocity.X),
           "massa menor recebe maior velocidade apos impulso igual");
 
-    // 7) Cubo dinÃ¢mico sobre estÃ¡tico â€” variaÃ§Ã£o de massa: mesmo com massa
-    // grande o estÃ¡tico nÃ£o deve penetrar e o dinÃ¢mico deve estabilizar.
+    // 7) Cubo dinâmico sobre estático — variação de massa: mesmo com massa
+    // grande o estático não deve penetrar e o dinâmico deve estabilizar.
     m_Scene.Clear();
     Entity& staticLarge = m_Scene.CreateEntity();
     configureBody(staticLarge, Vector3(0.0f, 0.5f, 0.0f), true,
@@ -3283,7 +3283,7 @@ int PhysicsWorld::RunRegressionTests()
     check(dynamicHeavy.GetTransform().Position.Y >= 0.49f,
           "cubo pesado nao atravessa o cubo estatico");
 
-    // 8) RegressÃ£o principal: queda sobre um collider estÃ¡tico real. O corpo
+    // 8) Regressão principal: queda sobre um collider estático real. O corpo
     // deve absorver o impacto sem quicar, sem receber torque artificial e
     // sem acumular velocidade depois de entrar em repouso.
     m_Scene.Clear();
@@ -3325,8 +3325,8 @@ int PhysicsWorld::RunRegressionTests()
     check(settledFaceAlignment > 0.9986f,
           "cubo 3D que cai inclinado termina apoiado por uma face inteira");
 
-    // Queda em diagonal significativa: a estabilizaÃ§Ã£o de repouso nÃ£o pode
-    // mascarar a rotaÃ§Ã£o inicial nem o impacto pode manter energia acumulada.
+    // Queda em diagonal significativa: a estabilização de repouso não pode
+    // mascarar a rotação inicial nem o impacto pode manter energia acumulada.
     m_Scene.Clear();
     Entity& diagonalFloor3D = m_Scene.CreateEntity();
     configureBody(diagonalFloor3D, Vector3(0.0f, -0.5f, 0.0f), true,
@@ -3358,8 +3358,8 @@ int PhysicsWorld::RunRegressionTests()
     check(maximumDiagonalImpactSpeed < 12.0f && diagonalAngularSpeed < 1.0f,
           "impacto diagonal 3D dissipa energia sem giro residual excessivo");
 
-    // 9) Centro de massa dentro da Ã¡rea de apoio: mesmo com parte da base
-    // para fora, um cubo com a maior parte apoiada permanece estÃ¡vel.
+    // 9) Centro de massa dentro da área de apoio: mesmo com parte da base
+    // para fora, um cubo com a maior parte apoiada permanece estável.
     m_Scene.Clear();
     Entity& edgePlatformStable = m_Scene.CreateEntity();
     configureBody(edgePlatformStable, Vector3(0.0f, -0.5f, 0.0f), true,
@@ -3374,8 +3374,8 @@ int PhysicsWorld::RunRegressionTests()
               overhangingBox.GetTransform().Position.X < 2.0f,
           "cubo permanece apoiado quando o centro de massa esta dentro da plataforma");
 
-    // 10) Centro de massa alÃ©m do contorno: a reaÃ§Ã£o no limite deve produzir
-    // torque e o corpo comeÃ§a a tombar, em vez de ficar suspenso no ar.
+    // 10) Centro de massa além do contorno: a reação no limite deve produzir
+    // torque e o corpo começa a tombar, em vez de ficar suspenso no ar.
     m_Scene.Clear();
     Entity& edgePlatformTip = m_Scene.CreateEntity();
     configureBody(edgePlatformTip, Vector3(0.0f, -0.5f, 0.0f), true,
@@ -3391,7 +3391,7 @@ int PhysicsWorld::RunRegressionTests()
               tippingBox.GetTransform().Position.Y < 0.35f,
           "cubo tomba quando o centro de massa ultrapassa a borda da plataforma");
 
-    // Apoio mÃ­nimo e centro de massa bem fora da plataforma devem tombar.
+    // Apoio mínimo e centro de massa bem fora da plataforma devem tombar.
     m_Scene.Clear();
     Entity& narrowSupport = m_Scene.CreateEntity();
     configureBody(narrowSupport, Vector3(0.0f, -0.5f, 0.0f), true,
@@ -3444,7 +3444,7 @@ int PhysicsWorld::RunRegressionTests()
         SimulatePhysicsStep(step);
     check(fallingSphereCollider.GetTransform().Position.Y >= 0.49f &&
               std::abs(fallingSphereCollider.Velocity.Y) < 0.15f,
-          "esfera repousa no piso usando raio visÃ­vel de 0.5 m");
+          "esfera repousa no piso usando raio visível de 0.5 m");
 
     m_Scene.Clear();
     Entity& capsuleFloor = m_Scene.CreateEntity();
@@ -3458,7 +3458,7 @@ int PhysicsWorld::RunRegressionTests()
         SimulatePhysicsStep(step);
     check(fallingCapsule.GetTransform().Position.Y >= 0.98f &&
               std::abs(fallingCapsule.Velocity.Y) < 0.20f,
-          "cÃ¡psula mantÃ©m a altura de suporte real ao repousar");
+          "cápsula mantém a altura de suporte real ao repousar");
 
     m_Scene.Clear();
     Entity& coneFloor = m_Scene.CreateEntity();
@@ -3474,8 +3474,8 @@ int PhysicsWorld::RunRegressionTests()
               std::abs(fallingCone.Velocity.Y) < 0.20f,
           "cone apoia pela base real em vez de colidir como esfera");
 
-    // RegressÃ£o de falso positivo: um cilindro circular nÃ£o pode colidir com
-    // o canto de uma caixa quando a distÃ¢ncia radial passa entre as duas.
+    // Regressão de falso positivo: um cilindro circular não pode colidir com
+    // o canto de uma caixa quando a distância radial passa entre as duas.
     m_Scene.Clear();
     Entity& cornerBlock = m_Scene.CreateEntity();
     configureBody(cornerBlock, Vector3(0.55f, 0.0f, 0.55f), true,
@@ -3490,7 +3490,7 @@ int PhysicsWorld::RunRegressionTests()
     check(cylinderCornerPosition.X * cylinderCornerPosition.X +
               cylinderCornerPosition.Y * cylinderCornerPosition.Y +
               cylinderCornerPosition.Z * cylinderCornerPosition.Z < 0.0001f,
-          "cilindro nÃ£o recebe colisÃ£o falsa no canto do collider retangular");
+          "cilindro não recebe colisão falsa no canto do collider retangular");
 
     m_Scene.Clear();
     Entity& verticalWall = m_Scene.CreateEntity();
@@ -3506,10 +3506,10 @@ int PhysicsWorld::RunRegressionTests()
         SimulatePhysicsStep(step);
     check(movingCylinder.GetTransform().Position.X < -0.54f &&
               std::abs(movingCylinder.Velocity.X) < 0.35f,
-          "cilindro colide com parede usando a seÃ§Ã£o circular e nÃ£o a caixa envolvente");
+          "cilindro colide com parede usando a seção circular e não a caixa envolvente");
 
-    // Collider Mesh usa os limites e o centro local do mesh, nÃ£o o pivÃ´ como
-    // centro da caixa. Um mesh deslocado nÃ£o deve bloquear um corpo no pivÃ´.
+    // Collider Mesh usa os limites e o centro local do mesh, não o pivô como
+    // centro da caixa. Um mesh deslocado não deve bloquear um corpo no pivô.
     m_Scene.Clear();
     Entity& offsetMesh = m_Scene.CreateEntity();
     configureBody(offsetMesh, Vector3(0.0f, 0.0f, 0.0f), true,
@@ -3595,8 +3595,8 @@ int PhysicsWorld::RunRegressionTests()
               std::abs(lowlandSphere.Velocity.Y) < 0.2f,
           "corpo colide com a altura local do terreno, sem usar o pico da caixa envolvente");
 
-    // 11) CCD: uma queda muito rÃ¡pida ainda deve terminar apoiada no piso,
-    // sem atravessar o collider estÃ¡tico entre dois passos fixos.
+    // 11) CCD: uma queda muito rápida ainda deve terminar apoiada no piso,
+    // sem atravessar o collider estático entre dois passos fixos.
     m_Scene.Clear();
     Entity& ccdFloor = m_Scene.CreateEntity();
     configureBody(ccdFloor, Vector3(0.0f, -0.5f, 0.0f), true,
@@ -3612,8 +3612,8 @@ int PhysicsWorld::RunRegressionTests()
     check(fastDrop.GetTransform().Position.Y >= 0.49f,
           "CCD impede atravessar o piso em alta velocidade");
 
-    // 12) FÃ­sica 2D prÃ³pria: gravidade, repouso em colisor estÃ¡tico e
-    // restriÃ§Ã£o de movimento ao plano XY, sem chamar o solver tridimensional.
+    // 12) Física 2D própria: gravidade, repouso em colisor estático e
+    // restrição de movimento ao plano XY, sem chamar o solver tridimensional.
     m_Scene.Clear();
     Entity& floor2D = m_Scene.CreateEntity();
     configureBody(floor2D, Vector3(0.0f, -0.5f, 8.0f), true,
@@ -3627,9 +3627,9 @@ int PhysicsWorld::RunRegressionTests()
         SimulatePhysics2DStep(step);
     check(std::abs(falling2D.GetTransform().Position.Y - 0.5f) < 0.08f &&
               std::abs(falling2D.Velocity.Y) < 0.1f,
-          "gravidade 2D e colisÃ£o de caixa mantÃªm corpo dinÃ¢mico apoiado");
+          "gravidade 2D e colisão de caixa mantêm corpo dinâmico apoiado");
     check(falling2D.GetTransform().Position.Z == 0.0f && falling2D.Velocity.Z == 0.0f,
-          "corpo fÃ­sico 2D permanece no plano XY");
+          "corpo físico 2D permanece no plano XY");
 
     m_Scene.Clear();
     Entity& flatFloor2D = m_Scene.CreateEntity();
@@ -3646,10 +3646,10 @@ int PhysicsWorld::RunRegressionTests()
         SimulatePhysics2DStep(step);
     check(tiltedDrop2D.GetTransform().Position.Y > 0.48f &&
               glm::angle(tiltedDrop2D.GetTransform().Rotation) < glm::radians(3.0f),
-          "quadrado 2D que cai inclinado assenta a base inteira no chÃ£o");
+          "quadrado 2D que cai inclinado assenta a base inteira no chão");
 
-    // Caixa e chÃ£o inclinados precisam usar as mesmas orientaÃ§Ãµes reais no
-    // narrow phase; um AABB horizontal antigo nÃ£o pode continuar colidindo.
+    // Caixa e chão inclinados precisam usar as mesmas orientações reais no
+    // narrow phase; um AABB horizontal antigo não pode continuar colidindo.
     m_Scene.Clear();
     const float rampAngle2D = glm::radians(20.0f);
     const glm::quat rampRotation2D = glm::angleAxis(
@@ -3680,10 +3680,10 @@ int PhysicsWorld::RunRegressionTests()
                        rampBox2D.Velocity.Y * rampNormal2D.y) < 0.15f &&
               rampTangentSpeed2D < 0.15f &&
               std::abs(rampBox2D.GetTransform().EulerRotation.Z - 20.0f) < 2.0f,
-          "caixa 2D repousa na face inclinada real sem colisÃ£o fantasma horizontal");
+          "caixa 2D repousa na face inclinada real sem colisão fantasma horizontal");
 
-    // O centro de massa alÃ©m da borda nÃ£o deve receber um apoio fictÃ­cio no
-    // centro do piso: a reaÃ§Ã£o no contato perifÃ©rico precisa tombar a caixa.
+    // O centro de massa além da borda não deve receber um apoio fictício no
+    // centro do piso: a reação no contato periférico precisa tombar a caixa.
     m_Scene.Clear();
     Entity& shortFloor2D = m_Scene.CreateEntity();
     configureBody(shortFloor2D, Vector3(0.0f, 0.0f, 0.0f), true,
@@ -3698,8 +3698,8 @@ int PhysicsWorld::RunRegressionTests()
     check(std::abs(edgeBox2D.GetTransform().EulerRotation.Z) > 8.0f,
           "caixa 2D tomba quando o centro de massa ultrapassa a borda do apoio");
 
-    // Um cÃ­rculo dinÃ¢mico sobreposto a outro estÃ¡tico deve ser separado, e
-    // marcar Gravity nÃ£o move um corpo estÃ¡tico.
+    // Um círculo dinâmico sobreposto a outro estático deve ser separado, e
+    // marcar Gravity não move um corpo estático.
     m_Scene.Clear();
     Entity& static2D = m_Scene.CreateEntity();
     configureBody(static2D, Vector3(0.0f, 2.0f, 0.0f), true,
@@ -3716,7 +3716,7 @@ int PhysicsWorld::RunRegressionTests()
     check(circleDistance >= 0.99f,
           "colisores circulares 2D separam dois corpos sobrepostos");
     check(static2D.GetTransform().Position.Y == 2.0f,
-          "corpo estÃ¡tico 2D ignora a gravidade");
+          "corpo estático 2D ignora a gravidade");
 
     m_Scene.Clear();
     Entity& trigger2D = m_Scene.CreateEntity();
@@ -3731,7 +3731,7 @@ int PhysicsWorld::RunRegressionTests()
     const Vector3 trigger2DStart = entrant2D.GetTransform().Position;
     SimulatePhysics2DStep(step);
     check(std::abs(entrant2D.GetTransform().Position.X - trigger2DStart.X) < 0.001f,
-          "trigger 2D detecta sobreposiÃ§Ã£o sem corrigir posiÃ§Ã£o");
+          "trigger 2D detecta sobreposição sem corrigir posição");
 
     m_Scene.Clear();
     Entity& trigger3D = m_Scene.CreateEntity();
@@ -3747,7 +3747,7 @@ int PhysicsWorld::RunRegressionTests()
     SimulatePhysicsStep(step);
     check(std::abs(entrant3D.GetTransform().Position.X - trigger3DStart.X) < 0.001f &&
               std::abs(entrant3D.GetTransform().Position.Y - trigger3DStart.Y) < 0.001f,
-          "trigger 3D detecta sobreposiÃ§Ã£o sem corrigir posiÃ§Ã£o");
+          "trigger 3D detecta sobreposição sem corrigir posição");
 
     // Collision masks are bilateral and use a physics-only layer namespace.
     // Existing entities default to all bits enabled, preserving old scenes.

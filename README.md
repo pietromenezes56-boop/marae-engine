@@ -2,7 +2,7 @@
 
 Marae Engine is a Windows game engine project with an integrated editor, 2D and 3D workflows, C# scripting, scene tools, audio, physics, lighting, and asset management.
 
-This repository contains the source code and build dependencies. It also provides two Windows x64 editor executables in the repository root: `MaraeEngine-Windows-x64-Console.exe` (with console output) and `MaraeEngine-Windows-x64.exe` (without a console window), plus the managed scripting API in `ScriptRuntime/`. These are direct editor builds, not an installer or a self-contained runtime bundle. The project remains under active development; expect incomplete features and compatibility changes.
+This repository contains only the engine source code and its build dependencies: no editor executables, no scripting binaries, no IDE state, and no user projects. Build it locally (see below) to run it, so a fresh clone starts clean on any machine and carries nothing from the machine it was cloned on. The project remains under active development; expect incomplete features and compatibility changes.
 
 ## Build on Windows
 
@@ -19,9 +19,11 @@ The editor uses the bundled third-party dependencies under ThirdParty/. Their li
 
 User projects, scenes, settings, generated scripts, and build output are intentionally not part of this repository. Create a fresh project from the editor after building it.
 
+Editor state is stored outside the engine folder, in `Documents/MaraeEngine`: `projects.json` holds the project list and `editor_settings.cfg` holds the global editor settings. That is why deleting or re-cloning the engine never deletes your projects. When the project list is empty at startup, the Project Hub looks for the `Project.marae` marker under `Documents/MaraeEngine/Projects` and re-registers whatever it finds, so projects survive a reinstall. On a machine that never used Marae that folder does not exist, nothing is found, and the Hub opens empty.
+
 ## Rendering status
 
-OpenGL is the established renderer. Vulkan support is experimental and may fall back to OpenGL based on the detected GPU and driver. The checked-in executables are editor builds, not a signed installer or a claim of full Vulkan parity.
+OpenGL is the established renderer. Vulkan support is experimental and may fall back to OpenGL based on the detected GPU and driver. Locally built editor binaries are not a signed installer and are not a claim of full Vulkan parity.
 
 ## Local AI integration (MCP)
 

@@ -54,7 +54,7 @@ public:
         float cameraOrthoSize = 10.0f,
         bool editor2DMode = false,
         // Desenha a UI 2D (ScreenGui) por cima da cena. Desligado em renders
-        // auxiliares (ex.: pr?-visualiza??o de c?mera) que não devem mostrar UI.
+        // auxiliares (ex.: pré-visualização de câmera) que não devem mostrar UI.
         bool renderUI = true
     );
 

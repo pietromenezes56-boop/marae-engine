@@ -112,7 +112,7 @@ private:
     void InitPointShadowMaps(int requiredMapCount);
     bool EnsureShadowEdgeResources(unsigned int fullSize);
     void DestroyShadowEdgeResources();
-    // Desenha o miolo do shadow map em metade da resolu??o. O destino continua
+    // Desenha o miolo do shadow map em metade da resolução. O destino continua
     // no tamanho escolhido; a borda é refinada depois, via stencil.
     bool BeginShadowInteriorPass(unsigned int fullSize, bool stencilReady);
     void UpscaleShadowInteriorAndMaskEdges(GLuint destinationFBO, unsigned int fullSize);
@@ -160,7 +160,7 @@ private:
     bool m_DirectionalShadowCacheValid = false;
     std::array<glm::mat4, Shader::MAX_SHADOW_CASCADES> m_CachedCascadeMatrices{};
     // Alcance em unidades de mundo do depth ortográfico de cada cascata
-    // (farPlane - nearPlane). O shader usa para converter o v?o
+    // (farPlane - nearPlane). O shader usa para converter o vão
     // oclusor→receptor em penumbra física.
     std::array<float, Shader::MAX_SHADOW_CASCADES> m_CachedCascadeDepthRanges{};
     bool m_UseShadows = true;
@@ -208,6 +208,7 @@ private:
         glm::vec4 UVExtra{ 0.0f };
         glm::vec2 AtlasGrid{ 1.0f };
         glm::vec3 Scale{ 1.0f };
+        glm::vec4 BgColor{ 1.0f };
         std::vector<glm::mat4> Models;
     };
     std::vector<ShadowBatch> m_ShadowBatchScratch;

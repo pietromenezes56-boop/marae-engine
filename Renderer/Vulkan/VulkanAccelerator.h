@@ -22,7 +22,7 @@ struct VulkanAcceleratorConfig
     // Configurações de sombra
     VulkanShadowConfig ShadowConfig;
     
-    // Configura??es de ilumina??o
+    // Configurações de iluminação
     VulkanLightingConfig LightingConfig;
     
     // Configurações de memória
@@ -48,7 +48,7 @@ public:
     // Atualiza estatísticas da cena e decide se deve ativar recursos Vulkan
     void UpdateSceneStats(int objectCount, int lightCount, size_t memoryUsage);
     
-    // Verifica se recursos Vulkan est?o ativos
+    // Verifica se recursos Vulkan estão ativos
     bool IsShadowRenderingActive() const;
     bool IsLightingProcessingActive() const;
     bool IsMemoryManagementActive() const;
@@ -57,7 +57,7 @@ public:
     bool RenderShadows(const glm::mat4& lightViewMatrix, const glm::mat4& lightProjMatrix,
                        const std::vector<glm::mat4>& objectTransforms);
     
-    // Processa ilumina??o com Vulkan (se ativo)
+    // Processa iluminação com Vulkan (se ativo)
     bool ProcessLighting(const std::vector<LightData>& lights);
     
     // Gerencia memória com Vulkan (se ativo)
@@ -66,7 +66,7 @@ public:
     // Stream texturas com Vulkan (se ativo)
     bool StreamTexture(const std::string& texturePath, int priority = 0);
     
-    // Configura??o
+    // Configuração
     const VulkanAcceleratorConfig& GetConfig() const { return m_Config; }
     void SetConfig(const VulkanAcceleratorConfig& config) { m_Config = config; }
 

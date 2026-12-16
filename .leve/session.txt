@@ -1,3 +1,0 @@
-MaraeEngine\Engine\Animation\Animation.cpp
-MaraeEngine\Renderer\Mesh\MeshCache.cpp
-*MaraeEngine\Renderer\Mesh\MeshCache.cpp
