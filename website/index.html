@@ -52,7 +52,7 @@
           <h1 data-i18n="hero.title">Build 2D and 3D games<br>in one editor.</h1>
           <p class="lead" data-i18n="hero.lead">Marae is a C++20 engine with a scene editor, OpenGL rendering (Vulkan experimental), physics, lighting, audio and animation. Script your game in C# or in Liodas, a small embedded language.</p>
           <div class="hero-actions">
-            <a class="button button-primary" href="https://github.com/pietromenezes56-boop/marae-engine/releases/download/marae-windows-x64-2026.11.30/MaraeEngine-Windows-x64-Portable.zip" data-i18n="hero.cta.download">Download for Windows</a>
+            <a class="button button-primary" href="https://github.com/pietromenezes56-boop/marae-engine/archive/refs/heads/main.zip" data-i18n="hero.cta.download">Download the engine</a>
             <a class="button button-ghost" href="parkour3d.html" data-i18n="hero.cta.play">Play the 3D demo</a>
           </div>
           <p class="hero-note" data-i18n="hero.note">Windows x64 preview build. Linux builds from source with CMake.</p>
@@ -240,18 +240,29 @@
       <div class="section-head">
         <p class="kicker" data-i18n="dl.kicker">Downloads</p>
         <h2 data-i18n="dl.title">Files.</h2>
-        <p class="lead" data-i18n="dl.lead">The Windows build is portable: unzip and run. Nothing is installed and no project files are bundled.</p>
+        <p class="lead" data-i18n="dl.lead">Start with the full source and build it with CMake, or grab the prebuilt Windows editor if you only want to run it.</p>
       </div>
 
       <div class="dl-list">
         <div class="dl-row">
           <div>
+            <h3 data-i18n="dl.source.title">Engine source code</h3>
+            <p class="dl-meta">main · ~55 MB · zip</p>
+          </div>
+          <p data-i18n="dl.source.desc">The complete engine: Core, Renderer, Editor, Scene, Engine, the C# scripting runtime and the third-party dependencies. Build it with CMake on Windows or Linux.</p>
+          <div class="dl-actions">
+            <a class="button button-primary" href="https://github.com/pietromenezes56-boop/marae-engine/archive/refs/heads/main.zip"><span data-i18n="dl.source.action">Download source ZIP</span></a>
+          </div>
+        </div>
+
+        <div class="dl-row">
+          <div>
             <h3 data-i18n="dl.win.title">Windows x64</h3>
             <p class="dl-meta">2026.11.30 · portable</p>
           </div>
-          <p data-i18n="dl.win.desc">Portable editor, 2026.11.30 build. Requires the Visual C++ x64 Redistributable and the .NET 8 runtime for C# scripts.</p>
+          <p data-i18n="dl.win.desc">Prebuilt portable editor, v0.1.0 alpha (2026.11.30 build). This is a binary only — it does not include the source. Requires the Visual C++ x64 Redistributable and the .NET 8 runtime for C# scripts.</p>
           <div class="dl-actions">
-            <a class="button button-primary" href="https://github.com/pietromenezes56-boop/marae-engine/releases/download/marae-windows-x64-2026.11.30/MaraeEngine-Windows-x64-Portable.zip" data-i18n="dl.win.primary">MaraeEngine-Windows-x64-Portable.zip</a>
+            <a class="button button-ghost" href="https://github.com/pietromenezes56-boop/marae-engine/releases/download/marae-windows-x64-2026.11.30/MaraeEngine-Windows-x64-Portable.zip" data-i18n="dl.win.primary">MaraeEngine-Windows-x64-Portable.zip</a>
             <a class="text-link" href="https://github.com/pietromenezes56-boop/marae-engine/releases/download/marae-windows-x64-2026.11.30/MaraeEngine-Windows-x64-Console-Portable.zip"><span data-i18n="dl.win.console">Console build for logs (ZIP)</span></a>
           </div>
         </div>
@@ -264,17 +275,6 @@
           <p data-i18n="dl.linux.desc">There is no Linux binary yet. Configure the CMake presets and build from source.</p>
           <div class="dl-actions">
             <a class="button button-ghost" href="#build" data-i18n="dl.linux.action">Open the build steps</a>
-          </div>
-        </div>
-
-        <div class="dl-row">
-          <div>
-            <h3 data-i18n="dl.source.title">Source code</h3>
-            <p class="dl-meta">main · github</p>
-          </div>
-          <p data-i18n="dl.source.desc">The full repository: engine, editor and third-party dependencies.</p>
-          <div class="dl-actions">
-            <a class="button button-ghost" href="https://github.com/pietromenezes56-boop/marae-engine/archive/refs/heads/main.zip"><span data-i18n="dl.source.action">Download source ZIP</span></a>
           </div>
         </div>
       </div>
