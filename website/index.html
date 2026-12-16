@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#080b12">
-  <meta name="description" content="Marae Engine: an open-source 2D and 3D game engine. Download the Windows x64 preview or follow Linux development.">
+  <meta name="theme-color" content="#0f0e0d">
+  <meta name="description" content="Marae Engine — a C++20 game engine with an integrated editor, 2D and 3D workflows, and C# plus Liodas scripting. Windows preview build; builds from source with CMake on Windows and Linux.">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Marae Engine — create 2D and 3D games">
-  <meta property="og:description" content="Explore Marae Engine, browse the source code, and follow development.">
+  <meta property="og:description" content="A C++20 game engine with an integrated editor, a playable 3D demo, and C# plus Liodas scripting.">
   <meta property="og:image" content="assets/marae-logo.png">
   <title>Marae Engine — 2D and 3D game development</title>
   <link rel="icon" type="image/png" href="assets/marae-mark.png">
@@ -15,165 +15,300 @@
 </head>
 <body>
   <a class="skip-link" href="#conteudo">Skip to content</a>
+
   <header class="site-header">
     <div class="header-inner">
       <a class="brand" href="#inicio" aria-label="Marae Engine, home">
-        <img src="assets/marae-mark.png" alt="" width="38" height="38">
+        <img src="assets/marae-mark.png" alt="" width="34" height="34">
         <span>Marae <strong>Engine</strong></span>
       </a>
-      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open menu">
+
+      <nav id="site-nav" class="site-nav" aria-label="Main navigation">
+        <a href="#exemplos" data-i18n="nav.examples">Examples</a>
+        <a href="#recursos" data-i18n="nav.features">Features</a>
+        <a href="#scripting" data-i18n="nav.scripting">Scripting</a>
+        <a href="#downloads" data-i18n="nav.downloads">Downloads</a>
+        <a href="#licenca" data-i18n="nav.license">License</a>
+        <a class="nav-github" href="https://github.com/pietromenezes56-boop/marae-engine" target="_blank" rel="noreferrer"><span data-i18n="nav.github">GitHub</span> <span aria-hidden="true">↗</span></a>
+      </nav>
+
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button type="button" data-lang-option="en" aria-pressed="true">EN</button>
+        <button type="button" data-lang-option="pt" aria-pressed="false">PT</button>
+      </div>
+
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Abrir menu">
         <span></span><span></span><span></span>
       </button>
-      <nav id="site-nav" class="site-nav" aria-label="Main navigation">
-        <a href="#recursos">Features</a>
-        <a href="#projeto">About</a>
-        <a href="#versoes">Releases</a>
-        <a href="#licenca">License</a>
-        <a class="nav-github" href="https://github.com/pietromenezes56-boop/marae-engine" target="_blank" rel="noreferrer">GitHub <span aria-hidden="true">↗</span></a>
-      </nav>
     </div>
   </header>
 
   <main id="conteudo">
     <section class="hero wrap" id="inicio">
-      <div class="hero-copy">
-        <p class="eyebrow"><span class="status-dot"></span> Open-source project · Windows x64 · Linux in development</p>
-        <h1>From your first object<br>to <span>your next game.</span></h1>
-        <p class="hero-lead">Marae Engine is an evolving toolkit for creating 2D and 3D games in one editor. Its source code is open for you to explore and follow.</p>
-        <div class="hero-actions">
-          <a class="button button-primary" href="https://github.com/pietromenezes56-boop/marae-engine/archive/refs/heads/main.zip">Download source ZIP <span aria-hidden="true">↓</span></a>
-          <a class="button button-secondary" href="https://github.com/pietromenezes56-boop/marae-engine" target="_blank" rel="noreferrer">View on GitHub <span aria-hidden="true">↗</span></a>
+      <div class="hero-grid">
+        <div>
+          <p class="kicker" data-i18n="hero.kicker">C++ game engine with an integrated editor</p>
+          <h1 data-i18n="hero.title">Build 2D and 3D games<br>in one editor.</h1>
+          <p class="lead" data-i18n="hero.lead">Marae is a C++20 engine with a scene editor, OpenGL rendering (Vulkan experimental), physics, lighting, audio and animation. Script your game in C# or in Liodas, a small embedded language.</p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="https://github.com/pietromenezes56-boop/marae-engine/releases/download/marae-windows-x64-2026.11.30/MaraeEngine-Windows-x64-Portable.zip" data-i18n="hero.cta.download">Download for Windows</a>
+            <a class="button button-ghost" href="parkour3d.html" data-i18n="hero.cta.play">Play the 3D demo</a>
+          </div>
+          <p class="hero-note" data-i18n="hero.note">Windows x64 preview build. Linux builds from source with CMake.</p>
         </div>
-        <p class="hero-note">A Windows x64 preview executable is available. A Linux download is still in development.</p>
-      </div>
-      <div class="hero-art" aria-label="Abstract illustration of the Marae Engine identity" role="img">
-        <div class="art-grid"></div>
-        <div class="art-orbit orbit-one"></div>
-        <div class="art-orbit orbit-two"></div>
-        <div class="art-glow"></div>
-        <img class="hero-mark" src="assets/marae-mark.png" alt="">
-        <div class="art-caption"><span>MARAE ENGINE</span><span>2D&nbsp; / &nbsp;3D</span></div>
-        <div class="art-coordinates">EDITOR&nbsp;&nbsp;·&nbsp;&nbsp;C#&nbsp;&nbsp;·&nbsp;&nbsp;OPEN SOURCE</div>
+
+        <aside class="specimen" aria-label="Engine at a glance">
+          <div class="specimen-bar"><i></i><i></i><i></i><span>Project.marae</span></div>
+          <div class="specimen-body">
+            <dl>
+              <dt>engine</dt><dd>marae 0.1</dd>
+              <dt>renderer</dt><dd>opengl / vulkan</dd>
+              <dt>scripting</dt><dd>c# · liodas</dd>
+              <dt>platforms</dt><dd>windows · linux</dd>
+              <dt>state</dt><dd>~/Documents/MaraeEngine</dd>
+            </dl>
+          </div>
+        </aside>
       </div>
     </section>
 
-    <section class="trust-row wrap" aria-label="Project overview">
-      <div><span class="trust-value">2D + 3D</span><span class="trust-label">creation workflows</span></div>
-      <div><span class="trust-value">C++ / C#</span><span class="trust-label">engine and scripting</span></div>
-      <div><span class="trust-value">MIT</span><span class="trust-label">original source license</span></div>
-      <div><span class="trust-value">Local</span><span class="trust-label">projects on your computer</span></div>
+    <div class="wrap">
+      <div class="facts">
+        <div>
+          <p class="f-value" data-i18n="fact.1.v">2026.11.30</p>
+          <p class="f-label" data-i18n="fact.1.l">Windows preview build</p>
+        </div>
+        <div>
+          <p class="f-value" data-i18n="fact.2.v">C# + Liodas</p>
+          <p class="f-label" data-i18n="fact.2.l">Scripting languages</p>
+        </div>
+        <div>
+          <p class="f-value" data-i18n="fact.3.v">Source-available</p>
+          <p class="f-label" data-i18n="fact.3.l">Personal-use license</p>
+        </div>
+      </div>
+    </div>
+
+    <section class="section wrap" id="exemplos">
+      <div class="section-head">
+        <p class="kicker" data-i18n="examples.kicker">Playable right now</p>
+        <h2 data-i18n="examples.title">Two games, both in your browser.</h2>
+        <p class="lead" data-i18n="examples.lead">These are real Marae projects. The 3D one runs here as a browser build of the same scene you get in the editor.</p>
+      </div>
+
+      <div class="example-grid">
+        <article class="example-card">
+          <span class="example-index">01</span>
+          <p class="example-tag" data-i18n="ex.parkour.tag">3D · full project included</p>
+          <h3 data-i18n="ex.parkour.title">Parkour 3D — Skyline Protocol</h3>
+          <p data-i18n="ex.parkour.desc">Five stages, ten collectibles, checkpoints, a dash move and a rotating hazard. The complete project folder, with its C# scripts, textures and sounds, is available to download.</p>
+          <div class="example-actions">
+            <a class="button button-primary" href="parkour3d.html" data-i18n="ex.parkour.play">Play Parkour 3D</a>
+            <a class="text-link" href="downloads/Parkour3D-MaraeProject.zip" download><span data-i18n="ex.parkour.project">Download the Marae project (.zip)</span></a>
+          </div>
+        </article>
+
+        <article class="example-card">
+          <span class="example-index">02</span>
+          <p class="example-tag" data-i18n="ex.flappy.tag">2D · quick look</p>
+          <h3 data-i18n="ex.flappy.title">Flappy Bird</h3>
+          <p data-i18n="ex.flappy.desc">A short 2D project used to test input, sprites and the game loop. Tap or press Space to fly.</p>
+          <div class="example-actions">
+            <a class="button button-ghost" href="flappybird.html" data-i18n="ex.flappy.play">Play Flappy Bird</a>
+          </div>
+        </article>
+      </div>
     </section>
 
     <section class="section wrap" id="recursos">
-      <div class="section-heading">
-        <p class="eyebrow">Inside Marae</p>
-        <h2>Tools to build<br><span>and experiment.</span></h2>
-        <p>The editor brings creation tools together. Marae is still in development; check the repository for its current status and build requirements.</p>
+      <div class="section-head">
+        <p class="kicker" data-i18n="features.kicker">What is inside</p>
+        <h2 data-i18n="features.title">The engine, subsystem by subsystem.</h2>
+        <p class="lead" data-i18n="features.lead">Everything below is in the repository. Some parts are more finished than others — the project is under active development.</p>
       </div>
-      <div class="feature-grid">
-        <article class="feature-card feature-large">
-          <div class="feature-icon icon-scene" aria-hidden="true"><i></i><i></i><i></i></div>
-          <p class="card-kicker">01 / Scenes</p>
-          <h3>A space to build your game</h3>
-          <p>Organize objects in the Hierarchy, edit properties in the Inspector, and work in the viewport with tools for 2D and 3D scenes.</p>
-          <div class="mini-hierarchy" aria-hidden="true"><span>⌄ Scene</span><span>◇ Camera</span><span>◇ Object</span><span>◇ Light</span></div>
+
+      <div class="feature-list">
+        <article class="feature-item">
+          <span class="feature-num">01</span>
+          <h3 data-i18n="feat.1.t">Editor</h3>
+          <p data-i18n="feat.1.d">Hierarchy, inspector, viewport with transform gizmos, undo and redo, prefabs and a scene manager for 2D and 3D scenes.</p>
         </article>
-        <article class="feature-card">
-          <div class="feature-icon icon-script" aria-hidden="true">{ }</div>
-          <p class="card-kicker">02 / Scripting</p>
-          <h3>Integrated C#</h3>
-          <p>Write C# scripts and attach behavior to scene objects with the Marae API.</p>
-          <span class="code-line">public class MyScript : ScriptBehaviour</span>
+        <article class="feature-item">
+          <span class="feature-num">02</span>
+          <h3 data-i18n="feat.2.t">Rendering</h3>
+          <p data-i18n="feat.2.d">OpenGL renderer with PBR materials, shadows, post-processing and sky. A Vulkan path is experimental and can fall back to OpenGL.</p>
         </article>
-        <article class="feature-card">
-          <div class="feature-icon icon-world" aria-hidden="true"><span></span></div>
-          <p class="card-kicker">03 / Systems</p>
-          <h3>Physics, lighting, and audio</h3>
-          <p>Explore engine systems in one project and browse the source to see what is currently available.</p>
-          <div class="system-tags"><span>Physics</span><span>Lighting</span><span>Audio</span></div>
+        <article class="feature-item">
+          <span class="feature-num">03</span>
+          <h3 data-i18n="feat.3.t">Scripting</h3>
+          <p data-i18n="feat.3.d">C# through .NET, plus Liodas, a small scripting language embedded in the engine and exposed through the same API.</p>
+        </article>
+        <article class="feature-item">
+          <span class="feature-num">04</span>
+          <h3 data-i18n="feat.4.t">Physics and navigation</h3>
+          <p data-i18n="feat.4.d">Rigid bodies, colliders, a navigation system and a voxel world for block-based scenes.</p>
+        </article>
+        <article class="feature-item">
+          <span class="feature-num">05</span>
+          <h3 data-i18n="feat.5.t">Audio</h3>
+          <p data-i18n="feat.5.d">miniaudio playback with mixers, groups, environment reverb and acoustic zones.</p>
+        </article>
+        <article class="feature-item">
+          <span class="feature-num">06</span>
+          <h3 data-i18n="feat.6.t">Animation and UI</h3>
+          <p data-i18n="feat.6.d">Animation components and a UI renderer with an input bridge for building in-game interfaces.</p>
+        </article>
+        <article class="feature-item">
+          <span class="feature-num">07</span>
+          <h3 data-i18n="feat.7.t">Web export</h3>
+          <p data-i18n="feat.7.d">Export a scene to a browser runtime, which is how the two demos on this page run.</p>
+        </article>
+        <article class="feature-item">
+          <span class="feature-num">08</span>
+          <h3 data-i18n="feat.8.t">Local AI over MCP</h3>
+          <p data-i18n="feat.8.d">An optional MCP server lets AI clients inspect scenes and edit entities and scripts, scoped to one project and written with backups.</p>
         </article>
       </div>
-      <details class="sample-drawer">
-        <summary>Want to see an example built with Marae? <span>Explore sample project, assets &amp; scripts ▾</span></summary>
-        <div class="sample-drawer-body">
+    </section>
+
+    <section class="section wrap" id="scripting">
+      <div class="section-head">
+        <p class="kicker" data-i18n="script.kicker">Two languages</p>
+        <h2 data-i18n="script.title">C# for structure, Liodas for speed.</h2>
+        <p class="lead" data-i18n="script.lead">Both languages talk to the same engine API. A script is attached to an entity and receives update callbacks, exactly like a component.</p>
+      </div>
+
+      <div class="split">
+        <article class="panel">
+          <h3 data-i18n="script.csharp.title">C# — full .NET runtime</h3>
+          <p data-i18n="script.csharp.d">The scripting runtime loads compiled assemblies and gives scripts access to transforms, input, time, audio, UI and events.</p>
+          <pre class="code"><span class="k">using</span> MaraeEngine;
+
+<span class="k">public sealed class</span> Spinner : ScriptBehaviour
+{
+    <span class="k">public float</span> DegreesPerSecond = 90f;
+
+    <span class="k">public override void</span> OnFixedUpdate(<span class="k">float</span> dt)
+    {
+        transform.Rotate(0f, DegreesPerSecond * Mathf.Deg2Rad * dt, 0f, Space.World);
+    }
+}</pre>
+        </article>
+
+        <article class="panel">
+          <h3 data-i18n="script.liodas.title">Liodas — small and embedded</h3>
+          <p data-i18n="script.liodas.d">A compact language with its own VM inside the engine. Good for quick behaviour, prototypes and scripting without a build step. The same script can also be written in Liodas.</p>
+          <pre class="code"><span class="k">import</span> <span class="s">"marae"</span> <span class="k">for</span> Engine
+
+<span class="k">var</span> spinSpeed = 60.0
+
+<span class="k">var</span> onUpdate = fn(dt) {
+  <span class="k">var</span> euler = Engine.getEuler(Engine.entityId)
+  Engine.setEuler(Engine.entityId, euler[0], euler[1] + spinSpeed * dt, euler[2])
+}</pre>
+          <div class="panel-foot">
+            <a class="text-link" href="https://github.com/pietromenezes56-boop/marae-engine/tree/main/ThirdParty/Liodas" target="_blank" rel="noreferrer"><span data-i18n="script.docs">Read the Liodas reference</span> <span aria-hidden="true">↗</span></a>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="section wrap" id="build">
+      <div class="section-head">
+        <p class="kicker" data-i18n="build.kicker">Build it yourself</p>
+        <h2 data-i18n="build.title">CMake on Windows and Linux.</h2>
+        <p class="lead" data-i18n="build.lead">The repository ships a CMake build for both platforms, so an IDE can configure and compile without touching the Visual Studio project.</p>
+      </div>
+
+      <div class="split">
+        <article class="panel">
+          <h3 data-i18n="build.win.title">Windows</h3>
+          <p data-i18n="build.win.d">Visual Studio 2022/2026 with the C++ workload, or Ninja from a Developer prompt.</p>
+        </article>
+        <article class="panel">
+          <h3 data-i18n="build.linux.title">Linux</h3>
+          <p data-i18n="build.linux.d">Needs a C++20 compiler, OpenGL and GLFW development packages, plus zenity or kdialog for the file dialogs.</p>
+        </article>
+      </div>
+
+      <p class="note" data-i18n="build.cmake.note">Presets are included: windows-vs, windows-ninja, linux-ninja and linux-makefiles.</p>
+      <p class="note" data-i18n="build.msbuild">The Visual Studio solution (MaraeEngine.slnx) is still supported. Build MaraeEngine.Scripting afterwards so its output lands in ScriptRuntime/.</p>
+    </section>
+
+    <section class="section wrap" id="downloads">
+      <div class="section-head">
+        <p class="kicker" data-i18n="dl.kicker">Downloads</p>
+        <h2 data-i18n="dl.title">Files.</h2>
+        <p class="lead" data-i18n="dl.lead">The Windows build is portable: unzip and run. Nothing is installed and no project files are bundled.</p>
+      </div>
+
+      <div class="dl-list">
+        <div class="dl-row">
           <div>
-            <strong>Parkour 3D — Skyline Protocol</strong>
-            <p>Play the browser preview, open the full <code>Parkour3D</code> project folder in Marae Engine, or inspect its WAV sounds, mesh PNG textures, and C# scripts.</p>
+            <h3 data-i18n="dl.win.title">Windows x64</h3>
+            <p class="dl-meta">2026.11.30 · portable</p>
           </div>
-          <div class="sample-drawer-actions">
-            <a class="button button-primary" href="parkour3d.html">Open Parkour 3D example →</a>
-            <a class="button button-secondary" href="downloads/Parkour3D-MaraeProject.zip" download>Download Marae project (.zip) ↓</a>
-            <a class="text-link" href="flappybird.html">Flappy Bird 2D demo →</a>
+          <p data-i18n="dl.win.desc">Portable editor, 2026.11.30 build. Requires the Visual C++ x64 Redistributable and the .NET 8 runtime for C# scripts.</p>
+          <div class="dl-actions">
+            <a class="button button-primary" href="https://github.com/pietromenezes56-boop/marae-engine/releases/download/marae-windows-x64-2026.11.30/MaraeEngine-Windows-x64-Portable.zip" data-i18n="dl.win.primary">MaraeEngine-Windows-x64-Portable.zip</a>
+            <a class="text-link" href="https://github.com/pietromenezes56-boop/marae-engine/releases/download/marae-windows-x64-2026.11.30/MaraeEngine-Windows-x64-Console-Portable.zip"><span data-i18n="dl.win.console">Console build for logs (ZIP)</span></a>
           </div>
         </div>
-      </details>
+
+        <div class="dl-row">
+          <div>
+            <h3 data-i18n="dl.linux.title">Linux x64</h3>
+            <p class="dl-meta">source build · cmake</p>
+          </div>
+          <p data-i18n="dl.linux.desc">There is no Linux binary yet. Configure the CMake presets and build from source.</p>
+          <div class="dl-actions">
+            <a class="button button-ghost" href="#build" data-i18n="dl.linux.action">Open the build steps</a>
+          </div>
+        </div>
+
+        <div class="dl-row">
+          <div>
+            <h3 data-i18n="dl.source.title">Source code</h3>
+            <p class="dl-meta">main · github</p>
+          </div>
+          <p data-i18n="dl.source.desc">The full repository: engine, editor and third-party dependencies.</p>
+          <div class="dl-actions">
+            <a class="button button-ghost" href="https://github.com/pietromenezes56-boop/marae-engine/archive/refs/heads/main.zip"><span data-i18n="dl.source.action">Download source ZIP</span></a>
+          </div>
+        </div>
+      </div>
+
+      <p class="note" data-i18n="dl.note">All releases are on the GitHub releases page.</p>
     </section>
 
-    <section class="project-section" id="projeto">
-      <div class="wrap project-layout">
+    <section class="section wrap" id="licenca">
+      <div class="license-grid">
         <div>
-          <p class="eyebrow">Transparent development</p>
-          <h2>See how the engine<br>is built.</h2>
-          <p class="project-copy">The public repository contains Marae source code and third-party dependencies. Personal projects and local development files are not included.</p>
-          <a class="text-link" href="https://github.com/pietromenezes56-boop/marae-engine" target="_blank" rel="noreferrer">Explore the repository <span aria-hidden="true">↗</span></a>
+          <p class="kicker" data-i18n="lic.kicker">License</p>
+          <h2 data-i18n="lic.title">Source-available, not open source.</h2>
         </div>
-        <div class="repo-card">
-          <div class="repo-top"><span class="repo-mark">M</span><div><strong>marae-engine</strong><span>pietromenezes56-boop / public</span></div><span class="repo-open">OPEN SOURCE</span></div>
-          <div class="repo-rule"></div>
-          <p>2D and 3D game engine with an integrated editor and C# scripting. Windows preview available; Linux support is in development.</p>
-          <div class="repo-meta"><span><i class="language-dot"></i> C++</span><span>MIT License</span><span>Public repository</span></div>
-          <a class="repo-link" href="https://github.com/pietromenezes56-boop/marae-engine" target="_blank" rel="noreferrer">Open on GitHub <span aria-hidden="true">↗</span></a>
+        <div class="license-copy">
+          <p data-i18n="lic.lead">New copies of the source are under the Marae Engine Personal-Use Source License v1.0. You may study, modify and share the source for personal, non-commercial use. Commercial use of the engine or a modified engine is not granted, and derivatives must drop the Marae name and branding.</p>
+          <p data-i18n="lic.games">Games you make are yours. You may publish and sell a game built with an official, unmodified release, and no royalty is charged. Copies distributed earlier under the MIT License stay under MIT.</p>
+          <div class="license-links">
+            <a href="https://github.com/pietromenezes56-boop/marae-engine/blob/main/LICENSE" target="_blank" rel="noreferrer" data-i18n="lic.link.license">Read the license</a>
+            <a href="https://github.com/pietromenezes56-boop/marae-engine/blob/main/TERMS_OF_USE.md" target="_blank" rel="noreferrer" data-i18n="lic.link.terms">Terms of use (v1.5)</a>
+            <a href="https://github.com/pietromenezes56-boop/marae-engine/blob/main/THIRD_PARTY_NOTICES.md" target="_blank" rel="noreferrer" data-i18n="lic.link.third">Third-party notices</a>
+          </div>
         </div>
-      </div>
-    </section>
-
-    <section class="section wrap release-section" id="versoes">
-      <div class="section-heading section-heading-row">
-        <div><p class="eyebrow">Releases and downloads</p><h2>Choose your platform.</h2></div>
-        <a class="text-link" href="https://github.com/pietromenezes56-boop/marae-engine/releases" target="_blank" rel="noreferrer">View GitHub releases <span aria-hidden="true">↗</span></a>
-      </div>
-      <div class="platform-grid">
-        <article class="platform-card platform-card-windows">
-          <div class="platform-card-top"><span class="platform-icon" aria-hidden="true">W</span><span class="platform-status"><i class="status-dot"></i> Preview available</span></div>
-          <p class="card-kicker">Windows · x64</p>
-          <h3>Marae Engine for Windows</h3>
-          <p class="platform-description">Portable editor executable. Download and run it on 64-bit Windows 10 or 11.</p>
-          <p class="platform-version">Build 2026.11.28 · Preview</p>
-          <div class="platform-actions">
-            <a class="button button-primary" href="https://github.com/pietromenezes56-boop/marae-engine/releases/download/marae-windows-x64-2026.11.28/MaraeEngine-Windows-x64.exe">Download Windows x64 <span aria-hidden="true">↓</span></a>
-            <a class="platform-secondary-link" href="https://github.com/pietromenezes56-boop/marae-engine/releases/download/marae-windows-x64-2026.11.28/MaraeEngine-Windows-x64-Console.exe">Download with console</a>
-          </div>
-          <div class="requirements"><span>Windows 10/11</span><span>64-bit</span><span>Preview build</span></div>
-          <a class="platform-release-link" href="https://github.com/pietromenezes56-boop/marae-engine/releases/tag/marae-windows-x64-2026.11.28" target="_blank" rel="noreferrer">Release notes and files <span aria-hidden="true">↗</span></a>
-        </article>
-
-        <article class="platform-card platform-card-linux">
-          <div class="platform-card-top"><span class="platform-icon platform-icon-linux" aria-hidden="true">L</span><span class="platform-status platform-status-source">In development</span></div>
-          <p class="card-kicker">Linux · x64</p>
-          <h3>Marae Engine for Linux</h3>
-          <p class="platform-description">A native Linux download is not available yet. We’ll list it here after a Linux build is ready for users.</p>
-          <p class="platform-version">Linux · x64 · In development</p>
-          <div class="platform-actions">
-            <a class="button button-secondary" href="https://github.com/pietromenezes56-boop/marae-engine/releases" target="_blank" rel="noreferrer">Check Linux releases <span aria-hidden="true">↗</span></a>
-          </div>
-          <div class="requirements"><span>Linux x64</span><span>Native package pending</span></div>
-          <a class="platform-release-link" href="https://github.com/pietromenezes56-boop/marae-engine" target="_blank" rel="noreferrer">Follow development on GitHub <span aria-hidden="true">↗</span></a>
-        </article>
-      </div>
-      <p class="release-footnote">The Windows download is a preview executable, not an installer. A Linux package will appear here after it is built and verified.</p>
-    </section>
-
-    <section class="license-section" id="licenca">
-      <div class="wrap license-inner">
-        <div><p class="eyebrow">License and credits</p><h2>Open source.<br>Credits preserved.</h2></div>
-        <div class="license-copy"><p>The original project code is licensed under the MIT License. Third-party components retain their own licenses. The MIT License does not grant rights to the Marae name, logos, or other brand assets.</p><div class="license-links"><a href="https://github.com/pietromenezes56-boop/marae-engine/blob/main/LICENSE" target="_blank" rel="noreferrer">MIT License <span aria-hidden="true">↗</span></a><a href="https://github.com/pietromenezes56-boop/marae-engine/blob/main/THIRD_PARTY_NOTICES.md" target="_blank" rel="noreferrer">Third-party notices <span aria-hidden="true">↗</span></a><a href="https://github.com/pietromenezes56-boop/marae-engine/blob/main/OPEN_SOURCE_NOTICE.md" target="_blank" rel="noreferrer">Open-source notice <span aria-hidden="true">↗</span></a></div></div>
       </div>
     </section>
   </main>
 
   <footer class="site-footer">
-    <div class="wrap footer-inner"><a class="brand footer-brand" href="#inicio"><img src="assets/marae-mark.png" alt="" width="30" height="30"><span>Marae <strong>Engine</strong></span></a><span>An evolving project built for creating.</span><a href="https://github.com/pietromenezes56-boop/marae-engine" target="_blank" rel="noreferrer">GitHub ↗</a></div>
+    <div class="wrap footer-inner">
+      <a class="footer-brand" href="#inicio"><img src="assets/marae-mark.png" alt="" width="26" height="26"><span>Marae Engine</span></a>
+      <p data-i18n="footer.note">Marae Engine — a personal project, built in the open.</p>
+      <a href="#inicio" data-i18n="footer.top">Back to top</a>
+    </div>
   </footer>
+
+  <script src="js/i18n.js" defer></script>
   <script src="js/site.js" defer></script>
 </body>
 </html>
