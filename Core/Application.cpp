@@ -97,17 +97,41 @@ void* g_CurrentApplication = nullptr;
 
 static void ApplyGraphicsPresetToLighting(LightingSettings& settings, GraphicsQuality quality);
 
-static bool OpenGmailBugReportDraft()
+static std::string UrlEncodeQueryValue(const std::string& value)
 {
+    static constexpr char hex[] = "0123456789ABCDEF";
+    std::string encoded;
+    encoded.reserve(value.size() * 3);
+    for (unsigned char c : value)
+    {
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+            (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~')
+        {
+            encoded.push_back(static_cast<char>(c));
+        }
+        else
+        {
+            encoded.push_back('%');
+            encoded.push_back(hex[(c >> 4) & 0x0F]);
+            encoded.push_back(hex[c & 0x0F]);
+        }
+    }
+    return encoded;
+}
+
+static bool OpenGmailBugReportDraft(const std::string& report)
+{
+    const std::string url =
+        "https://mail.google.com/mail/?view=cm&fs=1&to=maraeengine%40gmail.com"
+        "&su=Marae%20Engine%20bug%20report&body=" + UrlEncodeQueryValue(report);
 #ifdef _WIN32
-    const HINSTANCE result = ShellExecuteA(nullptr, "open",
-        "https://mail.google.com/mail/?view=cm&fs=1&to=maraeengine%40gmail.com&su=Marae%20Engine%20bug%20report",
+    const HINSTANCE result = ShellExecuteA(nullptr, "open", url.c_str(),
         nullptr, nullptr, SW_SHOWNORMAL);
     return reinterpret_cast<INT_PTR>(result) > 32;
 #elif defined(__APPLE__)
-    return std::system("open 'https://mail.google.com/mail/?view=cm&fs=1&to=maraeengine%40gmail.com&su=Marae%20Engine%20bug%20report'") == 0;
+    return std::system(("open '" + url + "'").c_str()) == 0;
 #else
-    return std::system("xdg-open 'https://mail.google.com/mail/?view=cm&fs=1&to=maraeengine%40gmail.com&su=Marae%20Engine%20bug%20report' >/dev/null 2>&1 &") == 0;
+    return std::system(("xdg-open '" + url + "' >/dev/null 2>&1 &").c_str()) == 0;
 #endif
 }
 
@@ -9197,24 +9221,25 @@ void Application::RenderBugReportModal()
                     : std::filesystem::path(m_ProjectConfig.ProjectPath).filename().string())
                << "\n\n"
                << "Screenshot: none attached automatically; reviewed screenshot may be attached manually.\n";
-        ImGui::SetClipboardText(report.str().c_str());
-        if (!OpenGmailBugReportDraft())
+        const std::string reportText = report.str();
+        ImGui::SetClipboardText(reportText.c_str());
+        if (!OpenGmailBugReportDraft(reportText))
             ImGui::OpenPopup("Gmail unavailable##MaraeBugReport");
         else
             ImGui::OpenPopup("Gmail opened##MaraeBugReport");
     }
     if (!canPrepare) ImGui::EndDisabled();
 
-    ImGui::TextWrapped("Gmail opens with maraeengine@gmail.com as the recipient. Paste the copied report into the message, review it, and press Send. Add a screenshot manually only after checking and cropping it.");
+    ImGui::TextWrapped("Gmail opens with the recipient and report filled in. Review the message, add a screenshot manually only after checking and cropping it, then press Send.");
 
     if (ImGui::BeginPopup("Gmail opened##MaraeBugReport"))
     {
-        ImGui::TextWrapped("The report is copied. Paste it into the Gmail draft and review everything before sending.");
+        ImGui::TextWrapped("The report is copied and opened in a Gmail draft. Review everything before sending.");
         ImGui::EndPopup();
     }
     if (ImGui::BeginPopup("Gmail unavailable##MaraeBugReport"))
     {
-        ImGui::TextWrapped("Could not open Gmail in your browser. The report is still copied; open Gmail manually, address it to maraeengine@gmail.com, then paste and review the report.");
+        ImGui::TextWrapped("Could not open Gmail in your browser. The report is still copied; open Gmail manually, address it to maraeengine@gmail.com, then paste and review it.");
         ImGui::EndPopup();
     }
     ImGui::End();
