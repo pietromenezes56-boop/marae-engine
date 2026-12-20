@@ -3846,6 +3846,13 @@ void Application::OnUpdate()
     ImGui_ImplGlfw_NewFrame();
     ImGui::NewFrame();
 
+    if (!m_ProjectConfig.RuntimeGame && ImGui::GetIO().KeyCtrl &&
+        ImGui::IsKeyPressed(ImGuiKey_K, false) && !ImGui::GetIO().WantTextInput)
+    {
+        m_CommandPaletteQuery[0] = '\0';
+        m_ShowCommandPalette = true;
+    }
+
     ImGuiViewport* mainViewport = ImGui::GetMainViewport();
     constexpr int defaultDockLayoutVersion = 10;
     bool firstUseOfDockLayout = false;
@@ -4038,6 +4045,12 @@ void Application::OnUpdate()
         // Unity: Edit — undo/redo, duplicate/delete, preferences
         if (ImGui::BeginMenu(L("menu.edit")))
         {
+            if (ImGui::MenuItem("Command Palette...", "Ctrl+K"))
+            {
+                m_CommandPaletteQuery[0] = '\0';
+                m_ShowCommandPalette = true;
+            }
+            ImGui::Separator();
             if (ImGui::MenuItem(L("menu.edit.copy"), "Ctrl+C")) CopySelectedEntities();
             if (ImGui::MenuItem(L("menu.edit.paste"), "Ctrl+V", false, !m_EntityClipboard.empty())) PasteCopiedEntities();
             ImGui::Separator();
@@ -4226,6 +4239,11 @@ void Application::OnUpdate()
             ImGui::TextDisabled("0%% Royalties  •  100%% Creator Ownership");
             ImGui::Separator();
             if (ImGui::MenuItem(L("menu.help.terms_dialog")))    m_ShowTermsModal = true;
+            if (ImGui::MenuItem("Project Health Check..."))
+            {
+                AssetDatabase::Validate(m_ProjectConfig.ProjectPath);
+                m_ShowProjectHealthCheck = true;
+            }
             if (ImGui::MenuItem("Report a bug..."))
             {
                 m_BugReportSummary[0] = '\0';
@@ -4391,6 +4409,8 @@ void Application::OnUpdate()
     m_SceneManager.RenderTransitionOverlay(static_cast<float>(m_Window.GetWidth()), static_cast<float>(m_Window.GetHeight()));
     if (m_ShowTermsModal)  RenderTermsModal();
     if (m_ShowBugReportModal) RenderBugReportModal();
+    if (m_ShowProjectHealthCheck) RenderProjectHealthCheck();
+    if (m_ShowCommandPalette) RenderCommandPalette();
     if (m_ShowExportModal) RenderExportModal();
 
     // Render internal script editor UI if open
@@ -9241,6 +9261,245 @@ void Application::RenderBugReportModal()
     {
         ImGui::TextWrapped("Could not open Gmail in your browser. The report is still copied; open Gmail manually, address it to maraeengine@gmail.com, then paste and review it.");
         ImGui::EndPopup();
+    }
+    ImGui::End();
+}
+
+void Application::RenderProjectHealthCheck()
+{
+    ImGui::SetNextWindowSize(ImVec2(680.0f, 620.0f), ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin("Project Health Check##MaraeHealthCheck",
+                      &m_ShowProjectHealthCheck, ImGuiWindowFlags_NoCollapse))
+    {
+        ImGui::End();
+        return;
+    }
+
+    const std::filesystem::path root(m_ProjectConfig.ProjectPath);
+    std::error_code fsError;
+    const bool projectExists = !root.empty() && std::filesystem::is_directory(root, fsError);
+    fsError.clear();
+    const bool assetsDirectoryExists = projectExists &&
+        std::filesystem::is_directory(root / "Assets", fsError);
+    const std::string activeScene = m_SceneManager.GetActiveScenePath();
+    fsError.clear();
+    const bool activeSceneExists = !activeScene.empty() &&
+        std::filesystem::is_regular_file(activeScene, fsError);
+
+    size_t cameraCount = 0;
+    size_t enabledScriptCount = 0;
+    std::vector<std::string> missingScripts;
+    for (Entity& entity : m_Scene.GetEntities())
+    {
+        if (entity.HasCamera()) ++cameraCount;
+        const ScriptComponent& script = entity.GetScriptComponent();
+        if (!script.Enabled || script.ScriptPath.empty()) continue;
+        ++enabledScriptCount;
+        std::filesystem::path scriptPath(script.ScriptPath);
+        if (!scriptPath.is_absolute()) scriptPath = root / scriptPath;
+        fsError.clear();
+        if (!std::filesystem::is_regular_file(scriptPath, fsError))
+            missingScripts.push_back(entity.GetName() + " — " + script.ScriptPath);
+    }
+
+    const auto& issues = AssetDatabase::GetValidationIssues();
+    const auto& unused = AssetDatabase::GetUnusedAssets();
+    const AssetScanStats& stats = AssetDatabase::GetLastScanStats();
+    const std::vector<MaraeDiagnostics::LogEntry> logs =
+        MaraeDiagnostics::DiagnosticLog::Get().Snapshot();
+    size_t errorCount = 0;
+    size_t warningCount = 0;
+    for (const auto& entry : logs)
+    {
+        if (entry.Level == MaraeDiagnostics::LogLevel::Error) ++errorCount;
+        else if (entry.Level == MaraeDiagnostics::LogLevel::Warning) ++warningCount;
+    }
+
+    ImGui::TextWrapped("Checks the active project folder, scene, asset references, and recent editor diagnostics. This report is local and does not upload project data.");
+    ImGui::Separator();
+    ImGui::Text("Project folder: %s", projectExists ? "Found" : "Missing or unavailable");
+    ImGui::Text("Assets folder: %s", assetsDirectoryExists ? "Found" : "Missing");
+    ImGui::Text("Active scene: %s", activeSceneExists ? "File found" :
+        (activeScene.empty() ? "Unsaved or not set" : "File missing"));
+    ImGui::Text("Loaded scene: %zu entities, %zu cameras",
+        m_Scene.GetEntities().size(), cameraCount);
+    ImGui::Text("Enabled scripts: %zu | Missing script files: %zu",
+        enabledScriptCount, missingScripts.size());
+    ImGui::Text("Indexed assets: %zu | Broken references: %zu | Possibly unused: %zu",
+        stats.Total, issues.size(), unused.size());
+    ImGui::Text("Recent diagnostics: %zu errors, %zu warnings", errorCount, warningCount);
+
+    if (!projectExists || !assetsDirectoryExists || (!activeScene.empty() && !activeSceneExists))
+        ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.35f, 1.0f),
+            "Project structure needs attention. Check the missing folder or scene above.");
+    else if (issues.empty() && errorCount == 0 && missingScripts.empty() &&
+             (m_ProjectConfig.RuntimeGame || cameraCount > 0))
+        ImGui::TextColored(ImVec4(0.40f, 0.85f, 0.50f, 1.0f),
+            "No broken asset references or recent editor errors were found.");
+    else
+        ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.30f, 1.0f),
+            "Review the findings below. Warnings and unused-asset hints do not always mean the project is broken.");
+
+    if (ImGui::Button("Recheck asset references"))
+        AssetDatabase::Validate(m_ProjectConfig.ProjectPath);
+    ImGui::SameLine();
+    if (ImGui::Button("Open Assets panel"))
+    {
+        m_ShowAssetBrowser = true;
+        m_ShowProjectHealthCheck = false;
+    }
+
+    ImGui::BeginChild("##HealthCheckFindings", ImVec2(0.0f, 300.0f), true);
+    if (!m_ProjectConfig.RuntimeGame && cameraCount == 0)
+        ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.30f, 1.0f),
+            "WARNING: the loaded scene has no camera component. Add a Camera before testing the game view.");
+    for (const std::string& path : missingScripts)
+        ImGui::TextColored(ImVec4(1.0f, 0.42f, 0.35f, 1.0f),
+            "SCRIPT FILE MISSING: %s", path.c_str());
+    if (issues.empty())
+        ImGui::TextDisabled("No broken asset references are currently indexed.");
+    else
+    {
+        ImGui::TextUnformatted("Asset reference findings");
+        for (const AssetValidationIssue& issue : issues)
+        {
+            ImGui::PushID(&issue);
+            const ImVec4 color = issue.Error
+                ? ImVec4(1.0f, 0.42f, 0.35f, 1.0f)
+                : ImVec4(1.0f, 0.75f, 0.30f, 1.0f);
+            ImGui::TextColored(color, "%s", issue.Error ? "ERROR" : "WARNING");
+            ImGui::SameLine();
+            ImGui::TextWrapped("%s — %s", issue.AssetPath.c_str(), issue.Message.c_str());
+            ImGui::PopID();
+        }
+    }
+
+    if (errorCount > 0 || warningCount > 0)
+    {
+        ImGui::Separator();
+        ImGui::TextUnformatted("Recent editor errors and warnings");
+        int shown = 0;
+        for (auto it = logs.rbegin(); it != logs.rend() && shown < 12; ++it)
+        {
+            if (it->Level != MaraeDiagnostics::LogLevel::Error &&
+                it->Level != MaraeDiagnostics::LogLevel::Warning)
+                continue;
+            const ImVec4 color = it->Level == MaraeDiagnostics::LogLevel::Error
+                ? ImVec4(1.0f, 0.42f, 0.35f, 1.0f)
+                : ImVec4(1.0f, 0.75f, 0.30f, 1.0f);
+            ImGui::TextColored(color, "%s", it->Level == MaraeDiagnostics::LogLevel::Error
+                ? "ERROR" : "WARNING");
+            ImGui::SameLine();
+            ImGui::TextWrapped("%s", it->Message.c_str());
+            ++shown;
+        }
+    }
+    ImGui::EndChild();
+    ImGui::End();
+}
+
+void Application::RenderCommandPalette()
+{
+    struct PaletteCommand { const char* Name; const char* Detail; int Action; };
+    std::vector<PaletteCommand> commands = {
+        { "New Scene", "Start a scene", 0 },
+        { "Save Scene", "Save the active scene", 1 },
+        { "Create Cube", "Add a 3D cube", 2 },
+        { "Create Sphere", "Add a 3D sphere", 3 },
+        { "Create 2D Quad", "Add a flat 2D shape", 4 },
+        { "Duplicate Selection", "Duplicate selected objects", 5 },
+        { "Delete Selection", "Delete selected objects", 6 },
+        { "Toggle Hierarchy", "Show or hide the Hierarchy panel", 7 },
+        { "Toggle Inspector", "Show or hide the Inspector panel", 8 },
+        { "Toggle Assets", "Show or hide the Assets panel", 9 },
+        { "Toggle Scene Settings", "Open scene settings", 10 },
+        { "Toggle Timeline", "Show or hide the Timeline", 11 },
+        { "Toggle Mobile Preview", "Show or hide the mobile preview", 12 },
+        { "Project Health Check", "Check scene, assets, and diagnostics", 13 },
+        { "Report a bug", "Prepare a report for the developer", 14 },
+        { "Export Game", "Open export settings", 15 },
+        { "Editor Preferences", "Open editor preferences", 16 }
+    };
+    if (Is2DWorldMode())
+    {
+        commands.erase(std::remove_if(commands.begin(), commands.end(), [](const PaletteCommand& command)
+            { return command.Action == 2 || command.Action == 3; }), commands.end());
+    }
+    else
+    {
+        commands.erase(std::remove_if(commands.begin(), commands.end(), [](const PaletteCommand& command)
+            { return command.Action == 4; }), commands.end());
+    }
+
+    ImGui::SetNextWindowSize(ImVec2(560.0f, 520.0f), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing,
+                            ImVec2(0.5f, 0.5f));
+    if (!ImGui::Begin("Command Palette##MaraeCommands", &m_ShowCommandPalette,
+                      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings))
+    {
+        ImGui::End();
+        return;
+    }
+
+    ImGui::TextDisabled("Search scene actions and panels. Press Ctrl+K to open.");
+    const bool submitted = ImGui::InputText("##CommandSearch", m_CommandPaletteQuery,
+        sizeof(m_CommandPaletteQuery), ImGuiInputTextFlags_EnterReturnsTrue |
+                                      ImGuiInputTextFlags_AutoSelectAll);
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+        m_ShowCommandPalette = false;
+
+    auto lower = [](std::string value)
+    {
+        std::transform(value.begin(), value.end(), value.begin(),
+            [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return value;
+    };
+    const std::string query = lower(m_CommandPaletteQuery);
+    int firstMatch = -1;
+    int selectedAction = -1;
+    ImGui::BeginChild("##CommandResults", ImVec2(0.0f, 395.0f), true);
+    for (const PaletteCommand& command : commands)
+    {
+        if (!query.empty() && lower(std::string(command.Name) + " " + command.Detail).find(query) == std::string::npos)
+            continue;
+        if (firstMatch < 0) firstMatch = command.Action;
+        ImGui::PushID(command.Action);
+        if (ImGui::Selectable(command.Name, false, ImGuiSelectableFlags_SpanAvailWidth))
+            selectedAction = command.Action;
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", command.Detail);
+        ImGui::PopID();
+    }
+    ImGui::EndChild();
+    if (submitted) selectedAction = firstMatch;
+
+    if (selectedAction >= 0)
+    {
+        switch (selectedAction)
+        {
+        case 0: NewScene(); break;
+        case 1: SaveScene(); break;
+        case 2: CreateCubeEntity(); break;
+        case 3: CreateSphereEntity(); break;
+        case 4: CreateQuadEntity(); break;
+        case 5: DuplicateSelectedEntity(); break;
+        case 6: DeleteSelectedEntity(); break;
+        case 7: m_ShowHierarchy = !m_ShowHierarchy; break;
+        case 8: m_ShowInspector = !m_ShowInspector; break;
+        case 9: m_ShowAssetBrowser = !m_ShowAssetBrowser; break;
+        case 10: m_ShowSceneSettings = !m_ShowSceneSettings; break;
+        case 11: m_ShowTimeline = !m_ShowTimeline; break;
+        case 12: m_ShowMobilePreview = !m_ShowMobilePreview; break;
+        case 13:
+            AssetDatabase::Validate(m_ProjectConfig.ProjectPath);
+            m_ShowProjectHealthCheck = true;
+            break;
+        case 14: m_ShowBugReportModal = true; break;
+        case 15: m_ShowExportModal = true; break;
+        case 16: m_ShowGlobalEditorSettings = true; break;
+        default: break;
+        }
+        m_ShowCommandPalette = false;
     }
     ImGui::End();
 }

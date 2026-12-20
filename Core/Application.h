@@ -314,6 +314,11 @@ public:
     char m_BugReportExpected[1024] = {};
     char m_BugReportActual[1024] = {};
     void RenderBugReportModal();
+    bool m_ShowProjectHealthCheck = false;
+    bool m_ShowCommandPalette = false;
+    char m_CommandPaletteQuery[128] = {};
+    void RenderProjectHealthCheck();
+    void RenderCommandPalette();
 
     void SetSelectedAsset(const AssetInfo* asset);
     const AssetInfo* GetSelectedAsset() const;
