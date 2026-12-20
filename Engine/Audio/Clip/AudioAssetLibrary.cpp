@@ -91,17 +91,49 @@ std::shared_ptr<AudioClip> AudioAssetLibrary::Import(const std::string& absolute
 }
 
 void AudioAssetLibrary::ScanDirectory(const std::string& directory,
-                                      const std::string& projectRoot)
+                                      const std::string& projectRoot,
+                                      const std::function<bool()>& keepGoing)
 {
     if (!fs::exists(directory)) return;
 
-    for (const auto& entry : fs::recursive_directory_iterator(
-             directory, fs::directory_options::skip_permission_denied))
+    std::error_code error;
+    fs::recursive_directory_iterator it(
+        directory, fs::directory_options::skip_permission_denied, error), end;
+    for (; !error && it != end; it.increment(error))
     {
+        if (keepGoing && !keepGoing()) return;
+        const auto& entry = *it;
         if (!entry.is_regular_file()) continue;
         std::string ext = entry.path().extension().string();
         if (!IsSupportedExtension(ext)) continue;
         Import(entry.path().string(), projectRoot);
+    }
+}
+
+std::vector<std::shared_ptr<AudioClip>> AudioAssetLibrary::BuildScanSnapshot(
+    const std::string& directory, const std::string& projectRoot,
+    const std::function<bool()>& keepGoing)
+{
+    // Keep decoding/metadata inspection isolated from the live library while
+    // the Asset Browser scans. Only the completed snapshot is published by UI.
+    AudioAssetLibrary temporary;
+    temporary.Load(projectRoot, keepGoing);
+    if (keepGoing && !keepGoing()) return {};
+    temporary.ScanDirectory(directory, projectRoot, keepGoing);
+    return std::move(temporary.m_Clips);
+}
+
+void AudioAssetLibrary::ApplyScanSnapshot(std::vector<std::shared_ptr<AudioClip>>&& clips)
+{
+    Clear();
+    m_Clips = std::move(clips);
+    for (const auto& clip : m_Clips)
+    {
+        if (!clip) continue;
+        m_ByID[clip->GetID()] = clip;
+        m_ByPath[clip->GetPath()] = clip;
+        if (!clip->GetRelativePath().empty())
+            m_ByPath[clip->GetRelativePath()] = clip;
     }
 }
 
@@ -170,7 +202,8 @@ void AudioAssetLibrary::Save(const std::string& projectRoot) const
     }
 }
 
-void AudioAssetLibrary::Load(const std::string& projectRoot)
+void AudioAssetLibrary::Load(const std::string& projectRoot,
+                             const std::function<bool()>& keepGoing)
 {
     if (projectRoot.empty()) return;
 
@@ -189,6 +222,7 @@ void AudioAssetLibrary::Load(const std::string& projectRoot)
 
     auto FlushClip = [&]()
     {
+        if (keepGoing && !keepGoing()) return;
         if (!inClip || pendingID.empty() || pendingRel.empty()) return;
 
         const fs::path relative = fs::path(pendingRel);
@@ -221,6 +255,7 @@ void AudioAssetLibrary::Load(const std::string& projectRoot)
 
     while (std::getline(f, line))
     {
+        if (keepGoing && !keepGoing()) return;
         if (line == "[clip]")
         {
             FlushClip();

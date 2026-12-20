@@ -56,6 +56,7 @@ bool SkyRenderer::Init()
         "uniform vec3 u_SunDirection;\n"
         "uniform vec3 u_SunColor;\n"
         "uniform float u_SunIntensity;\n"
+        "uniform float u_DirectionalSourceAngularRadius;\n"
         "uniform vec3 u_MoonDirection;\n"
         "uniform vec3 u_MoonColor;\n"
         "uniform float u_MoonIntensity;\n"
@@ -163,15 +164,17 @@ bool SkyRenderer::Init()
         "\n"
         "    // Disco solar com borda suavizada e escurecimento de limbo: o centro e\n"
         "    // mais quente que a borda, como no sol real, em vez de um bloco chapado.\n"
-        "    const float kSunAngularRadius = 0.0400;\n"
+        "    // Radius supplied in radians from the configured angular diameter.\n"
+        "    // The real apparent solar diameter is about 0.53 degrees.\n"
+        "    float kSunAngularRadius = clamp(u_DirectionalSourceAngularRadius, 0.00005, 0.05);\n"
         "    float sunAngle = acos(clamp(cosTheta, -1.0, 1.0));\n"
         "    float discMask = 1.0 - smoothstep(kSunAngularRadius * 0.90, kSunAngularRadius, sunAngle);\n"
         "    float rNorm = clamp(sunAngle / kSunAngularRadius, 0.0, 1.0);\n"
         "    float limbDarkening = mix(1.0, 0.42, pow(rNorm, 1.8));\n"
         "    float sunCore = discMask * limbDarkening;\n"
-        "    float sunCorona = pow(max(0.0, cosTheta), 260.0) * 1.30;\n"
-        "    float sunHalo   = pow(max(0.0, cosTheta), 14.0) * 0.40;\n"
-        "    float sunWide   = pow(max(0.0, cosTheta), 3.0) * 0.16;\n"
+        "    float sunCorona = pow(max(0.0, cosTheta), 1800.0) * 0.65;\n"
+        "    float sunHalo   = pow(max(0.0, cosTheta), 96.0) * 0.16;\n"
+        "    float sunWide   = pow(max(0.0, cosTheta), 12.0) * 0.025;\n"
         "    float sunGlow   = sunCorona + sunHalo + sunWide;\n"
         "\n"
         "    vec3 sunTint = sunDiscTint * u_SunIntensity;\n"
@@ -180,7 +183,8 @@ bool SkyRenderer::Init()
         "    vec3 moonDir = -normalize(u_MoonDirection);\n"
         "    if (length(moonDir) < 0.001) moonDir = vec3(0.0, 1.0, 0.0);\n"
         "    float moonCos = dot(rayDir, moonDir);\n"
-        "    float moonCore = smoothstep(0.9990, 0.99975, moonCos);\n"
+        "    float moonAngle = acos(clamp(moonCos, -1.0, 1.0));\n"
+        "    float moonCore = 1.0 - smoothstep(kSunAngularRadius * 0.90, kSunAngularRadius, moonAngle);\n"
         "    float moonHalo = pow(max(0.0, moonCos), 48.0) * 0.12;\n"
         "    vec3 moonContribution = u_MoonColor * u_MoonIntensity * (moonCore + moonHalo);\n"
         "\n"
@@ -312,6 +316,7 @@ bool SkyRenderer::Init()
     m_LocSunDirection = glGetUniformLocation(m_ProgramID, "u_SunDirection");
     m_LocSunColor = glGetUniformLocation(m_ProgramID, "u_SunColor");
     m_LocSunIntensity = glGetUniformLocation(m_ProgramID, "u_SunIntensity");
+    m_LocDirectionalSourceAngularRadius = glGetUniformLocation(m_ProgramID, "u_DirectionalSourceAngularRadius");
     m_LocMoonDirection = glGetUniformLocation(m_ProgramID, "u_MoonDirection");
     m_LocMoonColor = glGetUniformLocation(m_ProgramID, "u_MoonColor");
     m_LocMoonIntensity = glGetUniformLocation(m_ProgramID, "u_MoonIntensity");
@@ -496,6 +501,16 @@ void SkyRenderer::Render(
         glUniform3f(m_LocSunColor, sunColor.r, sunColor.g, sunColor.b);
     if (m_LocSunIntensity >= 0)
         glUniform1f(m_LocSunIntensity, sunIntensity);
+    if (m_LocDirectionalSourceAngularRadius >= 0)
+    {
+        constexpr float kDegreesToRadians = 0.017453292519943295f;
+        const float angularDiameterDegrees = advancedSettings
+            ? advancedSettings->DirectionalSourceAngularDiameterDegrees
+            : 0.53f;
+        const float angularRadius = std::clamp(angularDiameterDegrees, 0.10f, 2.0f)
+            * kDegreesToRadians * 0.5f;
+        glUniform1f(m_LocDirectionalSourceAngularRadius, angularRadius);
+    }
     if (m_LocMoonDirection >= 0)
         glUniform3f(m_LocMoonDirection, moonDirection.x, moonDirection.y, moonDirection.z);
     if (m_LocMoonColor >= 0)

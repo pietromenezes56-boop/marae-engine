@@ -7,6 +7,7 @@
 **/build/
 **/Builds/
 **/outputs/
+dist/
 **/Library/
 **/Projects/
 ScriptRuntime/**

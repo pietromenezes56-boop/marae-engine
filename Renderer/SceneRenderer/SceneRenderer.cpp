@@ -75,7 +75,9 @@ namespace
             metallic = 0.0f;
             roughness = 0.18f;
             specular = 0.72f;
-            emissionStrength = 0.85f;
+            // Emissão de tela forte o bastante para o bright-pass criar halo,
+            // sem adicionar luz direta/indireta aos outros objetos da cena.
+            emissionStrength = 1.4f;
             break;
         case MaterialType::Glass:
             metallic = 0.0f;
@@ -902,7 +904,8 @@ void SceneRenderer::Render(
     bool showAxis,
     bool showGrid,
     float gridRenderDistance,
-    bool editor2DMode)
+    bool editor2DMode,
+    bool modelingIsolation)
 {
     const auto renderStart = std::chrono::steady_clock::now();
     m_LastStats = RenderStats{};
@@ -1879,6 +1882,11 @@ void SceneRenderer::Render(
             {
                 Entity& ent = const_cast<Entity&>(entities[i]);
 
+                // Modo Modelador isolado (M-054): apenas o objeto de trabalho
+                // projeta sombra; o resto da cena não participa do passe.
+                if (modelingIsolation && ent.GetID() != InspectorPanel::GetModelingEntityID())
+                    continue;
+
                 if (ent.IsEditorOnly() || ent.HasUI() || ent.HasCamera() ||
                     !isEntityActiveInHierarchy(ent) || m_EntityShadowOpacityScratch[i] <= 0.001f ||
                     ent.GetName() == "Grid" || ent.GetName() == "Axis" ||
@@ -2145,6 +2153,12 @@ void SceneRenderer::Render(
                 {
                     const Entity& sourceEntity = entities[entIdx];
                     Entity& ent = const_cast<Entity&>(sourceEntity);
+
+                    // Modo Modelador isolado (M-054): apenas o objeto de
+                    // trabalho projeta sombra no passe local.
+                    if (modelingIsolation && ent.GetID() != InspectorPanel::GetModelingEntityID())
+                        continue;
+
                     if (source.EmitterEntityID != 0 && lightRigEntities.count(ent.GetID()) > 0)
                     {
                         continue;
@@ -2658,6 +2672,13 @@ void SceneRenderer::Render(
     {
         const size_t i = static_cast<size_t>(drawOrder[orderIdx]);
         Entity& currentEntity = const_cast<Entity&>(entities[i]);
+
+        // Modo Modelador isolado (M-054): somente a entidade em edição é
+        // desenhada. O restante da cena fica de fora, deixando uma área de
+        // trabalho limpa com o objeto de trabalho (ex.: o cubo), como no
+        // Blender.
+        if (modelingIsolation && currentEntity.GetID() != InspectorPanel::GetModelingEntityID())
+            continue;
 
         // Câmeras de cena são componentes do editor/runtime, não meshes
         // cúbicos. O ícone orientado no viewport é desenhado pelo overlay.

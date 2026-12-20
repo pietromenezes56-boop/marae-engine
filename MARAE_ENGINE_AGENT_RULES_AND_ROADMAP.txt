@@ -367,6 +367,12 @@ glTF/GLB, incluindo conversão FBX para GLB autocontido, reprodução de skinnin
 seleção de clipe importado e reassociação ao reabrir a cena. Build Debug x64
 passou; validação visual com FBX real, sombras esqueléticas e limites de formatos
 continua pendente. M-017 permanece EM_ANDAMENTO.
+Retomada 2026-12-17: adicionada a curva de suavização "Frear"
+(AnimationComponent::EasingType::Brake) e a seleção de curva de cruzamento por
+transição (Transition::BlendEasing), aplicada a posição/rotação/escala e poses
+esqueléticas ao mudar de estado; exposta no Inspector e serializada em
+@anim_transition de forma retrocompatível. Build Debug x64 passou; validação
+visual do "frear" no viewport continua pendente.
 M-018 (EM_ANDAMENTO) UI de runtime responsiva com anchors e layouts.
 Verificação: posição/tamanho adaptam ao canvas em resoluções distintas e dados
 antigos continuam preservados.
@@ -409,7 +415,8 @@ visão não faz raycast de oclusão, movimento de perseguir/fugir é steering pl
 direto e não usa NavMesh; audição, grupos e editor gráfico de nós ficam para
 marcos posteriores.
 M-024 (PLANEJADO) Localization de texto, assets, fontes e UI.
-M-025 (PLANEJADO) Terrain editor, foliage, água, clima, LOD e world streaming.
+M-025 (REVISAR) Terrain editor (escultura incl. ruído e cor por altura já
+disponíveis; foliage, água, clima, LOD e world streaming pendentes).
 M-026 (PLANEJADO) Integração Git com status, diffs, conflitos e locks.
 M-027 (PLANEJADO) Hot reload seguro para scripts e assets compatíveis.
 M-028 (PLANEJADO) Sistema de plugins para ferramentas e importadores.
@@ -555,7 +562,101 @@ aparecem no mesmo swapchain. Geometria, materiais, luzes e sombras ainda são
 renderizados pelo OpenGL auxiliar. Vulkan-only permanece indisponível até esses
 passes serem migrados; não declarar paridade nem desempenho antes de validação.
 
+M-053 (TESTANDO) Clareza e identificação dos elementos da interface do editor.
+Escopo: reduzir a dificuldade de entender "o que é cada coisa" no editor —
+nomes, rótulos, ícones e agrupamento dos controles devem dizer por si o que
+fazem, sem depender de conhecimento prévio da engine.
+Verificação: implementado no Inspector — todos os cabeçalhos de catálogo passam
+a exibir um ícone do catálogo vetorial e um tooltip explicativo, e os prefixos
+crípticos "[M]", "[Physics]", "[Acústica]" e "[2D]" foram substituídos por
+ícones. Build Debug x64 passou (exit 0). Falta validação visual com o
+usuário/terceiros.
+Notas: origem — revisão de um amigo do usuário ("na engine ele diz que é
+difícil saber o que é cada coisa"; "deixar as coisas mais claras").
+Implementação compartilhada com M-055 (ver registro de decisões).
+
+M-054 (TESTANDO) Área de modelagem isolada na aba Modelador (estilo Blender).
+Escopo: ao clicar na aba Modelador, o viewport normal do editor deve sair de cena
+e dar lugar a uma área isolada de fundo cinza, sem a grade/cena do editor, com o
+objeto de trabalho (ex.: o cubo) — análogo ao modo de modelagem do Blender.
+Verificação: implementado — no modo Modelador o renderer usa fundo cinza
+(0.22/0.22/0.24), suprime o céu, a grade e os eixos, e filtra a cena para
+renderizar apenas a entidade em edição (inclusive nos passes de sombra). Ao sair
+da aba, o estado normal é restaurado. Build Debug x64 passou (exit 0). Falta
+validação visual.
+Notas: origem — mesma revisão ("quando clicar na aba de modelador, o viewport
+normal sair, e aparecer uma área cinza no fundo sem nada, e com o cubo, tipo o
+blender"). Implementação em Renderer/Renderer.{h,cpp},
+Renderer/SceneRenderer/SceneRenderer.{h,cpp}, Core/Application.cpp e
+Editor/ViewportPanel/ViewportPanel.cpp (ver registro de decisões).
+
+M-055 (TESTANDO) Organização do Inspector em catálogos separados.
+Escopo: separar por catálogos o conteúdo do Inspector, hoje misturado, para que
+cada grupo de propriedades/ferramentas seja localizável por tipo.
+Verificação: implementado — o Inspector passa a agrupar Transformação, Estado da
+Entidade, Malha e cada componente (Câmera, Materiais, Animação, Física, Luz,
+Audio, Luz local, Partículas, Script, Modelador, Global Light, Global Script) em
+catálogos recolhíveis e identificáveis por ícone. Build Debug x64 passou
+(exit 0). Falta conferir no editor que os grupos ficam identificáveis e que
+nenhuma propriedade foi perdida ou duplicada.
+Notas: origem — mesma revisão ("separar por 'catálogos no inspector' ... tá tudo
+misturado"). Relacionado a M-043 (clareza das ações no Inspector), mas é escopo
+maior: aqui é organização por catálogo, não só estilo. Implementado em
+Editor/InspectorPanel/InspectorPanel.cpp (ver registro de decisões).
+
 ================================================================================
+M-057 (TESTANDO) Guia Liodas integrado e API de scripting acessível.
+Escopo: manter a documentação de Liodas completa e consultável no editor,
+descrever apenas funções realmente registradas pelo runtime, e reduzir erros de
+uso comuns sem quebrar scripts existentes.
+Verificação: botão Liodas Guide abre a referência integrada, com busca, exemplos
+copiáveis e páginas de ciclo de vida, sintaxe, API completa, propriedades e
+limitações. `Docs/Scripting/LIODAS.md` foi revisado contra os bindings nativos.
+`enableUI` agora aceita nomes de componente sem diferenciar maiúsculas/minúsculas
+ou os códigos numéricos existentes; um nome desconhecido retorna false em vez
+de criar silenciosamente um Frame. Build Debug x64 passou (exit 0), incluindo os
+arquivos C++ alterados; `git diff --check` passou.
+Limitação: fluxo visual no editor e execução de exemplo Liodas precisam de
+validação em runtime; manter M-057 como TESTANDO até essa confirmação.
+
+M-058 (TESTANDO) Navegação em árvore para Assets e console de diagnóstico enxuto.
+Escopo: substituir os atalhos horizontais de pastas por uma árvore vertical de
+categorias e subpastas reais; reduzir ações expostas e deixar criação/validação
+em um menu; tornar o console mais automático sem interromper a leitura manual.
+Verificação: importação, refresh e criação de C#/Liodas/material preservados;
+cache de diretórios reconstruído somente ao escanear/atualizar Assets. No Debug,
+filtros e configuração de breakpoints ficam recolhidos por padrão, a busca e
+seguir novas mensagens ficam na linha principal, e a rolagem só acompanha uma
+mensagem nova se a lista já estava no fim. Build Debug x64 e `git diff --check`
+executados; falta inspeção visual e interação no editor em runtime.
+Limitação: manter M-058 como TESTANDO até confirmar navegação, importação,
+drag-and-drop e autoscroll visualmente.
+
+M-059 (TESTANDO) Remover atualização duplicada de animação no loop principal.
+Achado confirmado no código: Application::Run chamava AnimationSystem::Update
+em todos os frames, inclusive no Editor; Application::OnUpdate já chamava o
+mesmo sistema uma vez por frame de Play. A duplicidade fazia o Play avançar
+animações em dobro e percorria todas as entidades no Editor mesmo sem runtime.
+A chamada redundante foi removida. Play mantém uma atualização; a prévia da
+Timeline continua aplicando a pose diretamente. Build Debug x64 passou; falta
+medir CPU em uma cena grande e confirmar animação Play/Timeline no editor.
+Esta mudança reduz trabalho de CPU, sem alterar resolução, shaders ou qualidade
+visual; não atribuir redução de RAM a ela.
+
+M-060 (TESTANDO) Fluxos práticos de Assets e Hierarquia em projetos grandes.
+Escopo: deixar importação/atualização com progresso e cancelamento, publicar
+índices somente após conclusão, reter armazenamento da árvore entre frames e
+explicar falhas de drag-and-drop com uma ação seguinte clara.
+Verificação: MSBuild Debug x64 passou em diretório isolado após a integração.
+Falta validar interativamente cancelar/importar/atualizar Assets, abrir cenas
+grandes e testar drops de script, material e tipo não suportado.
+Notas: indexação e materiais rodam em snapshot na thread de trabalho; o catálogo
+de áudio é montado isoladamente após o Asset Database ser publicado e só então
+substitui o estado ativo. Cancelamento do scan mantém os dados anteriores. A
+Hierarquia reaproveita buffers dos filhos, mantém a clipagem de raízes e agora
+clipa resultados de busca; a recursão expandida ainda não tem virtualização
+completa.
+
 8. O QUE NÃO DEVE SER PRIORIDADE AGORA
 ================================================================================
 
@@ -596,6 +697,105 @@ Não apagar decisões anteriores. Se uma decisão for substituída, manter a dec
 antiga e registrar a nova com o motivo e a autorização correspondente.
 
 REGISTRO DE DECISÕES:
+
+[2026-12-17] [M-048] Sombras em "Super alto" degradadas pelo fallback de GPU Intel.
+Motivo: o usuário relatou que, mesmo com a qualidade em "Super alto", a renderização
+das sombras estava ruim (borradas/esfumaçadas e com bordas em escada). A GPU é
+Intel(R) UHD Graphics, que ativa o fallback de segurança (IsLegacyIntelIntegratedGPU);
+ele aplicava Performance (1024, 2 cascatas) no runtime, mas a UI continuava exibindo
+"Super alto", produzindo sombras de baixa resolução sem que o motivo ficasse claro.
+Autorizado por: solicitação direta do usuário ("a qualidade estar no super alto, mas
+mesmo assim a renderização das sombras está ruim, olha isso"), com escopo confirmado
+como correção da qualidade das sombras no preset máximo.
+Impacto: Application::SetGraphicsQuality ganhou o parâmetro userInitiated. A escolha
+explícita no combo de qualidade (EditorSettingsPanel) libera o fallback, aplica o preset
+real (Ultra = ShadowMapResolution 4096 / 4 cascatas) e marca
+m_ProjectConfig.HardwareRiskAccepted, que passou a ser lido/gravado em
+LoadEditorSettings/SaveEditorSettings. Assim o fallback deixa de rebaixar as sombras
+silenciosamente entre aberturas do projeto. Build Debug x64 passou (exit 0).
+Limitações: enquanto HardwareRiskAccepted for falso, o fallback continua protegendo a
+abertura em GPU Intel HD/UHD; o usuário precisa selecionar "Super alto" uma vez na UI
+para liberar 4096/4 cascatas. Validação visual interativa não foi realizada nesta
+máquina (o notebook tem histórico de falhas de driver Intel OpenGL). M-048 permanece
+TESTANDO.
+
+[2026-12-18] [M-056] Cena abre com vinheta e tom amarelado por padrão.
+Motivo: o usuário relatou que, ao abrir o projeto, a viewport abria com uma vinheta
+forte (grande círculo claro com cantos escurecidos) e um tom amarelado, conforme
+captura enviada. Observado no código: GlobalLightComponent tinha defaults de vinheta
+e temperatura/tint em valor máximo (VignetteStrength = 1.0, VignetteRadius = 1.0,
+Temperature = 1.0, Tint = 1.0), enquanto todos os demais pontos neutros do projeto
+(CommonStructs.h, Shader.cpp, SkyRenderer) usam 0.0 / 0.72. Em Renderer.cpp esses
+valores alimentam o pós-processamento (s.Color.Temperature/Tint -> TemperatureTint
+com warm = (1.10, 1.0, 0.90), e s.Vignette.Enabled = strength > 0). CreateDefaultObjects
+(Editor/EditorObjects/EditorObjects.cpp) definia ToneMapping=None na primeira abertura,
+mas nunca zerava vinheta/temperatura/tint, então a cena nova herdava os defaults fortes.
+Autorizado por: relato direto do usuário ("também quando foi abrir o projeto, abriu por
+padrão a vinheta, a cor amerelada"), com escopo restrito a esse comportamento.
+Impacto: GlobalLightComponent passou a VignetteStrength = 0.0, VignetteRadius = 0.72,
+Temperature = 0.0, Tint = 0.0; e CreateDefaultObjects agora define esses quatro campos
+explicitamente (semelha aos demais ajustes neutros de primeira abertura). A cena nova
+abre neutra; cenas salvas continuam lendo o valor gravado em @lighting. O botão Reset
+do Inspector também passa a redefinir para valores neutros. Build Debug x64 passou (exit 0).
+Limitações: validação visual interativa não foi feita nesta máquina (histórico de falha de
+driver Intel OpenGL). M-056 permanece TESTANDO até confirmação do usuário. Cenas já
+salvas com vinheta/temperatura gravados precisam ser corrigidas pelo próprio usuário no
+Inspector (aba "Lente e textura de filme").
+
+[2026-12-17] [M-052] Faixa clara dentro da sombra: pegada do teste grosso do PCF.
+Motivo: o usuário relatou um artefato adicional ("mas tem isso também, negócio branco
+na tela"), confirmado por ele como "faixa clara dentro da sombra", presente "sempre,
+em qualquer cena". Em CalculateShadowCascade (Renderer/Shader/Shader.cpp) o teste
+grosso que evita o loop caro usava coarseRadiusUV = max(radiusUV, texelSize * 2.0) e
+apenas os 4 cantos. Como a penumbra física do Sol (0,53°) mantém radiusUV no piso
+(1,0 texel nas cascatas 0/1 e 0,6 nas demais), a pegada do teste era ~2x (e até 3,3x
+nas cascatas distantes) maior que o kernel fino e não incluía o centro. O teste então
+declarava "sem sombra" onde o núcleo do filtro ainda via o oclusor: a espinha de
+sombras estreitas era apagada (faixa clara dentro da sombra) e o miolo ficava erodido
+em relação à penumbra.
+Autorizado por: relato direto do usuário ("mas tem isso também, negócio branco na
+tela"), com escopo restrito a esse artefato de sombra.
+Impacto: a pegada passou a ser radiusUV * 0.70710678 (dentro do kernel fino) e a
+amostra central entrou no teste; os limiares passaram a 0.001/4.999 para as 5 amostras.
+O custo do teste subiu de 4 para 5 amostras e o early-out continua funcionando, agora
+sem descartar sombra mais fina que o kernel. Build Debug x64 passou (exit 0).
+Limitações: validação visual interativa não foi feita nesta máquina (histórico de falha
+de driver Intel OpenGL). O GLSL compila em runtime, portanto o build valida apenas o
+literal C++; a aparência depende da confirmação do usuário. M-052 permanece TESTANDO.
+
+[2026-12-17] [M-017] Animação: curva "Frear" no cruzamento entre estados.
+Motivo: pedido direto do usuário para adicionar, no modo de animação, uma função
+de tipo "frear" antes de mudar de estado (mover/escalar), para dar suavidade.
+Autorizado por: solicitação do usuário ("no modo de animação adicione mais uma
+função de tipo frear antes de mudar de estado, seja mover, escalar, pra dar
+suavidade").
+Impacto: AnimationComponent ganhou a curva EasingType::Brake ("Frear", ease-out
+cúbico) e o campo por transição Transition::BlendEasing (padrão SmoothStep,
+preservando o comportamento anterior). O cruzamento de estados agora aplica essa
+curva à posição, rotação, escala e às poses esqueléticas ao entrar no estado de
+destino; a curva do blend é exposta por transição no Inspector, "Frear" entrou nas
+listas de easing do Inspector e da Timeline, e o campo é serializado em
+@anim_transition de forma retrocompatível (linhas antigas mantêm SmoothStep).
+Build Debug x64 passou.
+Limitações: blend trees, layers e IK continuam pendentes (M-017 permanece aberto);
+validação visual interativa do "frear" no viewport ainda não realizada.
+
+[2026-12-17] [M-025] Terrain 3D: cor por altura, ferramenta Ruído e catálogo 2D.
+Motivo: pedido direto do usuário para melhorar o terreno 3D e adicionar um catálogo
+de Objetos 2D (quad, triângulo, círculo e demais formas) no menu "Adicionar
+Componente".
+Autorizado por: solicitação do usuário ("melhore o terreno 3d e adicione no
+adicionar componente como, 2d objetcs catalogo, com quadr, tringle, circle"), com
+escopo de escultura/material/performance confirmado pelo usuário.
+Impacto: TerrainComponent ganhou SculptMode::Noise (ruído de valor determinístico)
+e cor por altura via gradiente de três cores; a altitude normalizada é codificada na
+coordenada V da malha e amostrada por uma textura 1x256 gerada em runtime, sem
+alterar o formato de Vertex. O campo @terrain da cena passou a persistir cores e
+janela de altitude (versão 2, retrocompatível: cenas antigas mantêm os padrões). O
+Inspector expõe o modo Ruído e os controles de cor por altura; o popup "Adicionar
+Componente" ganhou o catálogo "Objetos 2D". Build Debug x64 passou.
+Limitações: foliage, água, clima, LOD e world streaming continuam pendentes;
+validação visual interativa do degradê no viewport ainda não realizada.
 
 [2026-11-26] [M-051] Apresentação híbrida Vulkan/OpenGL sem apagar o caminho OpenGL.
 Motivo: a seleção Vulkan apresentava somente a UI e deixava a viewport vazia; o
@@ -1093,6 +1293,107 @@ Roslyn assemblies, .NET 8 nethost.dll, and related license notices.
 Runtime startup and visual rendering were not attempted due to the documented
 Intel OpenGL crash risk. The build and package layout are verified; successful
 startup on a compatible machine remains open and must not be described as tested.
+
+================================================================================
+Correcao do pacote Windows publicado — 2026-12-17
+================================================================================
+
+O pacote Windows do release marae-windows-x64-2026.11.30 apresentou dois defeitos
+relatados pelo usuario: a logo da Marae nao aparecia e a engine fechava sem aviso
+ao abrir um projeto com scripts.
+
+Causa 1 (logo): o ZIP nao incluia Editor/Branding, Editor/Thumbnails/Icons e
+Engine/Localization/langs. A engine resolve esses recursos pelo diretorio de
+trabalho, entao sem eles ela inicia sem logo, sem icones e sem localizacao.
+
+Causa 2 (fechamento): o ZIP trazia um MaraeEngine.Scripting.deps.json minimo, que
+nao listava Microsoft.CodeAnalysis. Com o deps.json incompleto o host .NET nao
+carregava o Roslyn ao compilar scripts, disparando excecao CLR nao tratada
+(0xe0434352) e encerrando o processo. Projetos sem scripts nao eram afetados.
+
+Correcao: adicionado scripts/package-windows.ps1, que compila o runtime C#,
+reune executavel, nethost.dll, ScriptRuntime e as pastas de recursos, valida os
+itens essenciais e gera MaraeEngine-Windows-x64-Portable.zip de forma
+reproduzivel. O workflow Linux (.github/workflows/linux-build.yml) tambem passou
+a incluir Editor/Branding e Editor/Thumbnails/Icons, que faltavam pelo mesmo
+motivo.
+
+Verificado: o pacote montado foi extraido e executado. A logo carregou, o log
+mostrou "[AssemblyManager] Referencias Roslyn carregadas: 169" e
+"[Scripting] Compilacao de scripts de usuario: OK", sem fechamento do processo.
+Pendente: publicar um novo release (nova tag) depende de autorizacao do usuario.
+Observacao: os PNGs de Editor/Thumbnails/Icons estao em 2000x2000 (~4,5 MB cada),
+o que infla o pacote para ~44 MB. Redimensiona-los e uma tarefa separada.
+
+================================================================================
+[2026-12-18] [M-053/M-054/M-055] Clareza do Inspector, modelagem isolada e catálogos.
+================================================================================
+
+Id: M-053 (clareza e identificação dos elementos da interface), M-054 (área de
+modelagem isolada na aba Modelador) e M-055 (Inspector por catálogos separados).
+
+Arquivos alterados: Renderer/Renderer.h, Renderer/Renderer.cpp,
+Renderer/SceneRenderer/SceneRenderer.h, Renderer/SceneRenderer/SceneRenderer.cpp,
+Core/Application.cpp, Editor/ViewportPanel/ViewportPanel.cpp,
+Editor/InspectorPanel/InspectorPanel.cpp.
+
+Comportamento implementado:
+- M-054: ao entrar na aba Modelador o renderer passa a usar uma flag de
+  isolamento (modelingIsolation). O viewport adota fundo cinza (0.22/0.22/0.24),
+  suprime céu, grade e eixos, e filtra a cena para desenhar apenas a entidade em
+  edição (o cubo de trabalho), inclusive nos passes de sombra direcionais, de
+  ponto e locais. Ao sair da aba o estado anterior é restaurado.
+- M-055: o Inspector passa a agrupar Transformação, Estado da Entidade, Malha e
+  cada componente (Câmera, Luz, Física 2D/3D, Áudio, Animação, Script, Modelador,
+  Global Light, Global Script, 2D, IA, Mixer, Acústica, UI) em catálogos
+  recolhíveis por tipo, em vez do conteúdo misturado anterior. Criado o helper
+  interno SectionCatalog, que desenha o cabeçalho recolhível padrão com ícone.
+- M-053: todos os cabeçalhos de catálogo passam a exibir um ícone do catálogo
+  MaraeUI::EditorIcon logo após a seta de recolhimento, e os prefixos crípticos
+  "[M]", "[Physics]", "[Acústica]" e "[2D]" foram substituídos por ícones,
+  tornando cada grupo identificável pelo seu símbolo.
+
+Testes executados: build MSBuild Debug x64 (VS Community). Exit 0, gerando
+x64\Debug\MaraeEngine.exe. Sem erros de compilação novos; os avisos C4828
+(json.hpp), C4005 (APIENTRY) e LNK4098 (MSVCRT) são pré-existentes.
+
+Resultado: implementado e compilado; status movido de (PLANEJADO) para (TESTANDO).
+
+Limitações conhecidas: a aparência final (fundo cinza, ausência de grade/céu,
+ícones e agrupamento dos catálogos) não foi verificada em runtime nesta sessão,
+porque a janela do renderer não foi aberta; a validação visual depende do
+usuário. Os ícones escolhidos seguem o catálogo existente e podem ser ajustados
+após a inspeção visual. O ícone não altera a área clicável do cabeçalho,
+conforme o DESIGN_SYSTEM.md.
+
+Próxima ação: o usuário deve abrir o editor, entrar na aba Modelador e percorrer
+o Inspector para validar M-053/M-054/M-055; após confirmação, mover os itens para
+(FEITO).
+
+================================================================================
+[2026-12-19] [M-060] Operações de Assets em segundo plano e drops claros.
+================================================================================
+
+Arquivos alterados: Assets/AssetDatabase/AssetDatabase.h/.cpp,
+Assets/MaterialDatabase/MaterialDatabase.h/.cpp,
+Engine/Audio/Clip/AudioAssetLibrary.h/.cpp,
+Editor/Panels/AssetBrowser/AssetBrowserPanel.h/.cpp,
+Editor/HierarchyPanel/HierarchyPanel.cpp.
+
+Comportamento: importação copia em blocos para arquivo temporário único, mostra
+bytes/progresso e pode ser cancelada sem publicar uma cópia incompleta. Scan
+enumera diretórios, cria snapshots de assets e materiais no worker; a UI publica
+os resultados somente depois de juntar a tarefa. Áudio é inspecionado em uma
+biblioteca temporária em segundo plano e substituído apenas ao concluir. Erros,
+cancelamentos e drops rejeitados mostram resultado na interface. Hierarquia
+reutiliza capacidades de vetores de filhos e preserva o clipper de raízes.
+
+Verificação: `git diff --check` passou. MSBuild Debug x64 isolado concluiu com
+exit 0 e gerou `_build_verify/MaraeEngine.exe`; avisos C4828/C4005/LNK4098
+continuam pré-existentes. O editor não foi iniciado: a validação visual e a
+interação não foram feitas. A recursão totalmente expandida da Hierarquia ainda
+não foi virtualizada; isso permanece limitação conhecida, não declarar M-060
+como FEITO antes de validação interativa.
 
 ================================================================================
 10. CHECKLIST FINAL OBRIGATÓRIO DO AGENTE

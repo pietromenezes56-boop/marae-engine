@@ -345,6 +345,64 @@ Texture::~Texture()
     --s_TextureCount;
 }
 
+bool Texture::CreateFromPixels(int width, int height, const unsigned char* rgba, bool srgb)
+{
+    if (width <= 0 || height <= 0 || !rgba)
+        return false;
+
+    // Libera recursos anteriores (caso a textura seja reconstruída).
+    if (ID != 0)
+    {
+        glDeleteTextures(1, &ID);
+        ID = 0;
+    }
+    if (m_CompressedData)
+    {
+        delete[] m_CompressedData;
+        m_CompressedData = nullptr;
+        m_CompressedSize = 0;
+    }
+    Compressed = false;
+    CPUDataReleased = false;
+
+    Width = width;
+    Height = height;
+    Channels = 4;
+    SRGB = srgb;
+    Path.clear();
+
+    glGenTextures(1, &ID);
+    glBindTexture(GL_TEXTURE_2D, ID);
+
+    // Gradientes procedurais não se repetem: fixamos nas bordas para evitar
+    // costuras quando a coordenada V chega exatamente a 0 ou 1.
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexImage2D(
+        GL_TEXTURE_2D,
+        0,
+        SRGB ? GL_SRGB8_ALPHA8 : GL_RGBA8,
+        Width,
+        Height,
+        0,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        rgba
+    );
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+
+    glBindTexture(GL_TEXTURE_2D, 0);
+
+    Loaded = true;
+    ++s_TextureCount;
+    SyncGpuMemoryRegistration();
+    return true;
+}
+
 void Texture::CreateFallbackTexture()
 {
     // Cria textura de fallback: padrão xadrez magenta/cinza

@@ -17,19 +17,26 @@ std::vector<Material>& MaterialDatabase::GetMaterials()
 
 void MaterialDatabase::ScanMaterials()
 {
-    s_Materials.clear();
+    ApplyScanSnapshot(BuildScanSnapshot(std::filesystem::current_path()));
+}
 
-    std::filesystem::path folder =
-        "Assets/Materials";
+std::vector<Material> MaterialDatabase::BuildScanSnapshot(
+    const std::filesystem::path& projectRoot,
+    const std::function<bool()>& keepGoing)
+{
+    std::vector<Material> scanned;
+    const std::filesystem::path folder = projectRoot / "Assets" / "Materials";
+    std::error_code error;
+    if (!std::filesystem::is_directory(folder, error) || error)
+        return scanned;
 
-    if (!std::filesystem::exists(folder))
-        return;
-
-    for (const auto& file :
-        std::filesystem::directory_iterator(folder))
+    std::filesystem::directory_iterator it(folder,
+        std::filesystem::directory_options::skip_permission_denied, error), end;
+    for (; !error && it != end; it.increment(error))
     {
-        if (file.path().extension() == ".mat" ||
-            file.path().extension() == ".material")
+        if (keepGoing && !keepGoing()) break;
+        const auto& file = *it;
+        if (file.path().extension() == ".mat" || file.path().extension() == ".material")
         {
             Material material =
                 MaterialSerializer::Load(
@@ -41,9 +48,15 @@ void MaterialDatabase::ScanMaterials()
                 continue;
             }
 
-            s_Materials.push_back(material);
+            scanned.push_back(std::move(material));
         }
     }
+    return scanned;
+}
+
+void MaterialDatabase::ApplyScanSnapshot(std::vector<Material>&& materials)
+{
+    s_Materials = std::move(materials);
 }
 
 void MaterialDatabase::RegisterMaterial(

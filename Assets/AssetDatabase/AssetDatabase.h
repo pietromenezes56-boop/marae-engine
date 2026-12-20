@@ -4,6 +4,7 @@
 #include <vector>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 
 enum class AssetType
 {
@@ -47,6 +48,15 @@ struct AssetScanStats
     size_t Prefabs = 0;
 };
 
+struct AssetScanSnapshot
+{
+    std::string ProjectRoot;
+    std::vector<AssetInfo> Assets;
+    AssetScanStats Stats;
+    bool AssetsDirectoryExists = false;
+    bool Cancelled = false;
+};
+
 class AssetDatabase
 {
 public:
@@ -54,6 +64,15 @@ public:
     static void Initialize();
 
     static void ScanAssets(const std::string& projectRoot = {});
+
+    // Builds an isolated scan result without changing the live database. Safe to
+    // run on a worker; publish it on the editor thread with ApplyScanSnapshot.
+    static AssetScanSnapshot BuildScanSnapshot(
+        const std::string& projectRoot,
+        const std::vector<std::filesystem::path>& files,
+        const std::vector<AssetInfo>& previousAssets,
+        const std::function<bool(size_t, size_t)>& keepGoing = {});
+    static void ApplyScanSnapshot(AssetScanSnapshot&& snapshot);
 
     // Resolve caminhos relativos de Assets a partir da raiz do projeto ativo,
     // não do diretório de trabalho do executável/editor.

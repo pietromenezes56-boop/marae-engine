@@ -119,30 +119,58 @@ void AssetDatabase::ScanAssets(const std::string& projectRoot)
 {
     namespace fs = std::filesystem;
     const fs::path root = projectRoot.empty() ? fs::current_path() : fs::path(projectRoot);
-    s_ProjectRoot = root;
     const fs::path assetsRoot = root / "Assets";
-
-    s_LastScanStats = {};
-
-    if (!fs::exists(assetsRoot))
+    std::vector<fs::path> files;
+    std::error_code error;
+    if (fs::is_directory(assetsRoot, error) && !error)
     {
-        s_Assets.clear();
-        s_ValidationIssues.clear();
-        s_UnusedAssets.clear();
-        return;
+        fs::recursive_directory_iterator it(
+            assetsRoot, fs::directory_options::skip_permission_denied, error), end;
+        for (; !error && it != end; it.increment(error))
+        {
+            std::error_code entryError;
+            if (it->is_regular_file(entryError) && !entryError)
+                files.push_back(it->path());
+        }
     }
-    std::vector<AssetInfo> scannedAssets;
+    ApplyScanSnapshot(BuildScanSnapshot(root.string(), files, s_Assets));
+}
+
+AssetScanSnapshot AssetDatabase::BuildScanSnapshot(
+    const std::string& projectRoot,
+    const std::vector<std::filesystem::path>& files,
+    const std::vector<AssetInfo>& previousAssets,
+    const std::function<bool(size_t, size_t)>& keepGoing)
+{
+    namespace fs = std::filesystem;
+    const fs::path root = projectRoot.empty() ? fs::current_path() : fs::path(projectRoot);
+    const fs::path assetsRoot = root / "Assets";
+    AssetScanSnapshot snapshot;
+    snapshot.ProjectRoot = root.string();
+    std::error_code existsError;
+    snapshot.AssetsDirectoryExists = fs::is_directory(assetsRoot, existsError) && !existsError;
+    if (!snapshot.AssetsDirectoryExists)
+        return snapshot;
+
     std::unordered_map<std::string, std::string> previousGuids;
-    previousGuids.reserve(s_Assets.size());
-    for (const auto& oldAsset : s_Assets)
+    previousGuids.reserve(previousAssets.size());
+    for (const auto& oldAsset : previousAssets)
     {
         if (!oldAsset.Path.empty() && !oldAsset.GUID.empty())
             previousGuids.emplace(oldAsset.Path, oldAsset.GUID);
     }
 
-    for (const auto& entry : fs::recursive_directory_iterator(assetsRoot))
+    for (size_t fileIndex = 0; fileIndex < files.size(); ++fileIndex)
     {
-        if (!entry.is_regular_file())
+        if (keepGoing && !keepGoing(fileIndex, files.size()))
+        {
+            snapshot.Cancelled = true;
+            snapshot.Assets.clear();
+            return snapshot;
+        }
+        const fs::path& filePath = files[fileIndex];
+        std::error_code regularError;
+        if (!fs::is_regular_file(filePath, regularError) || regularError)
             continue;
 
         AssetInfo asset;
@@ -151,13 +179,13 @@ void AssetDatabase::ScanAssets(const std::string& projectRoot)
         // No Windows, generic_string() usa a página de código local e pode
         // produzir bytes inválidos para o JSON quando o nome contém acentos.
         // u8string() garante que o banco receba UTF-8 válido.
-        asset.Path = NormalizeAssetPath(PathToUTF8(fs::relative(entry.path(), root, relativeError)));
+        asset.Path = NormalizeAssetPath(PathToUTF8(fs::relative(filePath, root, relativeError)));
         if (relativeError || asset.Path.empty())
-            asset.Path = NormalizeAssetPath(PathToUTF8(entry.path()));
-        asset.Name = PathToUTF8(entry.path().stem());
-        asset.LastWriteTime = LastWriteTimeValue(entry.path());
+            asset.Path = NormalizeAssetPath(PathToUTF8(filePath));
+        asset.Name = PathToUTF8(filePath.stem());
+        asset.LastWriteTime = LastWriteTimeValue(filePath);
         std::error_code sizeError;
-        asset.FileSize = entry.file_size(sizeError);
+        asset.FileSize = fs::file_size(filePath, sizeError);
         if (sizeError) asset.FileSize = 0;
         const auto previous = previousGuids.find(asset.Path);
         if (previous != previousGuids.end())
@@ -165,7 +193,7 @@ void AssetDatabase::ScanAssets(const std::string& projectRoot)
         else
             asset.GUID = GUID::Generate();
 
-        std::string extension = entry.path().extension().string();
+        std::string extension = filePath.extension().string();
         std::transform(extension.begin(), extension.end(), extension.begin(),
             [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
 
@@ -228,28 +256,43 @@ void AssetDatabase::ScanAssets(const std::string& projectRoot)
         {
             continue;
         }
-        asset.Dependencies = ReadAssetDependencies(entry.path(), root);
-        scannedAssets.push_back(asset);
+        asset.Dependencies = ReadAssetDependencies(filePath, root);
+        snapshot.Assets.push_back(std::move(asset));
     }
 
-    s_Assets = scannedAssets;
-    s_LastScanStats.Total = s_Assets.size();
-    for (const auto& asset : s_Assets)
+    snapshot.Stats.Total = snapshot.Assets.size();
+    for (const auto& asset : snapshot.Assets)
     {
         switch (asset.Type)
         {
-        case AssetType::Texture: ++s_LastScanStats.Textures; break;
-        case AssetType::Mesh: ++s_LastScanStats.Meshes; break;
-        case AssetType::Material: ++s_LastScanStats.Materials; break;
-        case AssetType::Audio: ++s_LastScanStats.Audio; break;
-        case AssetType::Scene: ++s_LastScanStats.Scenes; break;
-        case AssetType::Script: ++s_LastScanStats.Scripts; break;
-        case AssetType::Prefab: ++s_LastScanStats.Prefabs; break;
+        case AssetType::Texture: ++snapshot.Stats.Textures; break;
+        case AssetType::Mesh: ++snapshot.Stats.Meshes; break;
+        case AssetType::Material: ++snapshot.Stats.Materials; break;
+        case AssetType::Audio: ++snapshot.Stats.Audio; break;
+        case AssetType::Scene: ++snapshot.Stats.Scenes; break;
+        case AssetType::Script: ++snapshot.Stats.Scripts; break;
+        case AssetType::Prefab: ++snapshot.Stats.Prefabs; break;
         default: break;
         }
     }
-    Validate(root.string());
-    Save(root.string());
+    return snapshot;
+}
+
+void AssetDatabase::ApplyScanSnapshot(AssetScanSnapshot&& snapshot)
+{
+    if (snapshot.Cancelled)
+        return;
+    s_ProjectRoot = snapshot.ProjectRoot;
+    s_LastScanStats = snapshot.Stats;
+    s_Assets = std::move(snapshot.Assets);
+    if (!snapshot.AssetsDirectoryExists)
+    {
+        s_ValidationIssues.clear();
+        s_UnusedAssets.clear();
+        return;
+    }
+    Validate(snapshot.ProjectRoot);
+    Save(snapshot.ProjectRoot);
 }
 
 const std::vector<AssetInfo>& AssetDatabase::GetAssets()

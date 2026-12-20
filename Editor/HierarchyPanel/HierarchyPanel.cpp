@@ -54,6 +54,8 @@ namespace
     bool s_MultiDragStarted = false; // true após threshold de distância
     enum class HierarchyContextAction { Duplicate, Delete };
     std::vector<std::pair<HierarchyContextAction, uint64_t>> s_PendingHierarchyContextActions;
+    std::string s_HierarchyActionMessage;
+    bool s_HierarchyActionIsError = false;
     uint64_t s_PendingChildParentID = 0;
     uint64_t s_PendingAddComponentEntityID = 0;
     std::vector<uint64_t> s_PendingParentForChildrenIDs;
@@ -71,6 +73,17 @@ namespace
     bool IsHierarchyNameDoubleClicked()
     {
         return ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0);
+    }
+
+    bool ContainsInsensitive(const std::string& value, const std::string& lowerQuery)
+    {
+        if (lowerQuery.empty()) return true;
+        if (lowerQuery.size() > value.size()) return false;
+        return std::search(value.begin(), value.end(), lowerQuery.begin(), lowerQuery.end(),
+            [](unsigned char lhs, unsigned char rhs)
+            {
+                return std::tolower(lhs) == rhs;
+            }) != value.end();
     }
 
     void BeginHierarchyInlineRename(const Entity& entity)
@@ -1198,9 +1211,9 @@ void HierarchyPanel::DrawEntityNode(
     if (entity.GetAnimationComponent().Clip && !entity.GetAnimationComponent().Clip->Name.empty()) ++componentCount;
     if (entity.HasUI()) ++componentCount;
 
-    const bool hasChildren =
-        s_HierarchyChildrenByParent.find(entity.GetID()) !=
-        s_HierarchyChildrenByParent.end();
+    const auto entityChildren = s_HierarchyChildrenByParent.find(entity.GetID());
+    const bool hasChildren = entityChildren != s_HierarchyChildrenByParent.end() &&
+        !entityChildren->second.empty();
     if (!hasChildren && componentCount == 0)
         flags |= ImGuiTreeNodeFlags_Leaf;
 
@@ -1404,20 +1417,52 @@ void HierarchyPanel::DrawEntityNode(
                 }
 
                 Scene& scene = app.GetScene();
+                size_t parentedCount = 0;
+                size_t rejectedCount = 0;
                 for (uint64_t draggedID : idsToReparent)
                 {
                     if (draggedID == entity.GetID())
+                    {
+                        ++rejectedCount;
                         continue;
+                    }
                     if (WouldCreateParentCycle(scene, draggedID, entity.GetID()))
+                    {
+                        ++rejectedCount;
                         continue;
+                    }
 
                     Entity* child = scene.FindEntityByID(draggedID);
-                    const bool preserveWorld = !child || !(child->HasUI() && entity.HasUI());
+                    if (!child)
+                    {
+                        ++rejectedCount;
+                        continue;
+                    }
+                    const bool preserveWorld = !(child->HasUI() && entity.HasUI());
                     scene.SetParent(draggedID, entity.GetID(), preserveWorld);
+                    const Entity* updatedChild = scene.FindEntityByID(draggedID);
+                    if (updatedChild && updatedChild->GetParentID() == entity.GetID())
+                        ++parentedCount;
+                    else
+                        ++rejectedCount;
                 }
 
-                scene.UpdateTransforms();
-                app.MarkDirty();
+                if (parentedCount > 0)
+                {
+                    scene.UpdateTransforms();
+                    app.MarkDirty();
+                }
+                s_HierarchyActionIsError = parentedCount == 0;
+                if (parentedCount > 0)
+                {
+                    s_HierarchyActionMessage = UI("Parented ");
+                    s_HierarchyActionMessage += std::to_string(parentedCount);
+                    s_HierarchyActionMessage += UI(" object(s)");
+                    if (rejectedCount > 0)
+                        s_HierarchyActionMessage += UI("; self-parenting and hierarchy cycles are blocked");
+                }
+                else
+                    s_HierarchyActionMessage = UI("Nothing moved. Choose a different valid parent; self-parenting and cycles are blocked.");
                 s_DraggedEntityIDs.clear();
             }
         }
@@ -2164,6 +2209,18 @@ void HierarchyPanel::Draw(
     }
     ImGui::TextDisabled(UI("%d objeto(s)  ·  %d componente(s)%s"), visibleEntities,
         attachedComponents, filtering ? "  ·  filtro ativo" : "");
+    if (!s_HierarchyActionMessage.empty())
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, s_HierarchyActionIsError
+            ? ImVec4(1.0f, 0.42f, 0.36f, 1.0f)
+            : ImVec4(0.45f, 0.84f, 0.57f, 1.0f));
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextUnformatted(s_HierarchyActionMessage.c_str());
+        ImGui::PopTextWrapPos();
+        ImGui::PopStyleColor();
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", s_HierarchyActionMessage.c_str());
+    }
     if (selectedIndex >= 0 && selectedIndex < static_cast<int>(entities.size()))
     {
         ImGui::SameLine();
@@ -2176,20 +2233,25 @@ void HierarchyPanel::Draw(
     {
         // Resultados planos preservam o ID real e mostram o pai para manter
         // o contexto da árvore durante a busca.
+        static std::vector<int> matchingEntityIndices;
+        matchingEntityIndices.clear();
+        matchingEntityIndices.reserve(std::min(entities.size(), size_t{4096}));
         for (size_t i = 0; i < entities.size(); ++i)
         {
             Entity& entity = entities[i];
             if (!IsHierarchyEntityVisible(app, entity)) continue;
-
-            std::string nameLower = entity.GetName();
-            std::transform(nameLower.begin(), nameLower.end(), nameLower.begin(),
-                           [](unsigned char c){ return (char)std::tolower(c); });
-
-            std::string tagLower = entity.Tag;
-            std::transform(tagLower.begin(), tagLower.end(), tagLower.begin(),
-                           [](unsigned char c){ return (char)std::tolower(c); });
-            if (nameLower.find(filterLower) == std::string::npos &&
-                tagLower.find(filterLower) == std::string::npos) continue;
+            if (ContainsInsensitive(entity.GetName(), filterLower) ||
+                ContainsInsensitive(entity.Tag, filterLower))
+                matchingEntityIndices.push_back(static_cast<int>(i));
+        }
+        ImGuiListClipper searchClipper;
+        searchClipper.Begin(static_cast<int>(matchingEntityIndices.size()));
+        while (searchClipper.Step())
+        for (int resultRow = searchClipper.DisplayStart;
+             resultRow < searchClipper.DisplayEnd; ++resultRow)
+        {
+            const size_t i = static_cast<size_t>(matchingEntityIndices[static_cast<size_t>(resultRow)]);
+            Entity& entity = entities[i];
 
             ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
             const bool selected = app.GetSelectedID() == entity.GetID() || app.IsMultiSelectedEntity(static_cast<int>(i));
@@ -2280,12 +2342,27 @@ void HierarchyPanel::Draw(
         // árvore hierárquica com recuperação de órfãos/ciclos, para que uma
         // referência de pai inválida nunca faça um objeto sumir do painel.
         s_HierarchyVisitedEntities.clear();
-        s_HierarchyChildrenByParent.clear();
+        // Retain per-parent vector capacity between frames. Expanding a large
+        // hierarchy should not allocate/free one children vector every frame.
+        for (auto& [parentID, children] : s_HierarchyChildrenByParent)
+        {
+            (void)parentID;
+            children.clear();
+        }
+        s_HierarchyChildrenByParent.reserve(std::max(
+            s_HierarchyChildrenByParent.bucket_count(), entities.size() / 4));
         for (const Entity& entity : entities)
         {
             const uint64_t parentID = entity.GetParentID();
             if (parentID != 0 && IsHierarchyEntityVisible(app, entity))
                 s_HierarchyChildrenByParent[parentID].push_back(entity.GetID());
+        }
+        for (auto it = s_HierarchyChildrenByParent.begin(); it != s_HierarchyChildrenByParent.end();)
+        {
+            if (app.GetScene().FindEntityIndexByID(it->first) < 0)
+                it = s_HierarchyChildrenByParent.erase(it);
+            else
+                ++it;
         }
         if (s_HierarchyChildrenByParent.empty() &&
             s_InlineRenameEntityID == 0 &&
@@ -2409,12 +2486,29 @@ void HierarchyPanel::Draw(
                 script.Enabled = true;
                 script.Dirty = true;
                 app.MarkDirty();
+                s_HierarchyActionMessage = UI("Script attached to the selected object.");
+                s_HierarchyActionIsError = false;
+            }
+            else
+            {
+                s_HierarchyActionMessage = parent
+                    ? UI("This object already has a script. Remove it in the Inspector before attaching another.")
+                    : UI("Drop target no longer exists. Select a valid object and try again.");
+                s_HierarchyActionIsError = true;
             }
             continue;
         }
 
         Entity* imported = CreateEntityFromAsset(app, assetPath);
-        if (!imported) continue;
+        if (!imported)
+        {
+            const std::string extension = std::filesystem::path(assetPath).extension().string();
+            s_HierarchyActionMessage = (extension == ".mat" || extension == ".material")
+                ? UI("A material does not create an object. Select an object and assign it in the Inspector.")
+                : UI("This file cannot create a scene object. Drag a 3D model or image; scripts attach to an object.");
+            s_HierarchyActionIsError = true;
+            continue;
+        }
         const uint64_t importedID = imported->GetID();
         if (app.GetScene().FindEntityByID(parentID))
             app.GetScene().SetParent(importedID, parentID);
@@ -2428,6 +2522,8 @@ void HierarchyPanel::Draw(
             }
         }
         app.MarkDirty();
+        s_HierarchyActionMessage = UI("Asset added to the scene.");
+        s_HierarchyActionIsError = false;
     }
     s_PendingHierarchyAssetDrops.clear();
 
@@ -2514,6 +2610,16 @@ void HierarchyPanel::Draw(
                         }
                     }
                     app.MarkDirty();
+                    s_HierarchyActionMessage = UI("Asset added to the scene root.");
+                    s_HierarchyActionIsError = false;
+                }
+                else
+                {
+                    const std::string extension = std::filesystem::path(path).extension().string();
+                    s_HierarchyActionMessage = (extension == ".mat" || extension == ".material")
+                        ? UI("A material does not create an object. Select an object and assign it in the Inspector.")
+                        : UI("This file cannot create a scene object. Drag a 3D model or image; scripts attach to an object.");
+                    s_HierarchyActionIsError = true;
                 }
             }
         }

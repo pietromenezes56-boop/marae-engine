@@ -23,6 +23,29 @@ namespace
         std::vector<uint8_t> visit;
     };
 
+    float ApplyEasing(float t, AnimationComponent::EasingType type)
+    {
+        t = std::clamp(t, 0.0f, 1.0f);
+        switch (type)
+        {
+        case AnimationComponent::EasingType::SmoothStep:
+            return t * t * (3.0f - 2.0f * t);
+        case AnimationComponent::EasingType::EaseIn:
+            return t * t;
+        case AnimationComponent::EasingType::EaseOut:
+            return 1.0f - (1.0f - t) * (1.0f - t);
+        case AnimationComponent::EasingType::EaseInOut:
+            return t < 0.5f ? 2.0f * t * t : 1.0f - 2.0f * (1.0f - t) * (1.0f - t);
+        case AnimationComponent::EasingType::Brake:
+            // "Frear": começa rápido e desacelera forte perto do alvo, para o
+            // movimento/escala assentar suave ao trocar de estado.
+            return 1.0f - std::pow(1.0f - t, 3.0f);
+        case AnimationComponent::EasingType::Linear:
+        default:
+            return t;
+        }
+    }
+
     void UpdateImportedSkin(AnimationComponent& animation, float time)
     {
         const auto& asset = animation.ImportedAsset;
@@ -93,7 +116,7 @@ namespace
         {
             const float rawAlpha = std::clamp(
                 animation.TransitionBlendElapsed / animation.TransitionBlendDuration, 0.0f, 1.0f);
-            const float blendAlpha = rawAlpha * rawAlpha * (3.0f - 2.0f * rawAlpha);
+            const float blendAlpha = ApplyEasing(rawAlpha, animation.TransitionEasing);
             for (size_t i = 0; i < nodes.size(); ++i)
             {
                 translations[i] = glm::mix(animation.TransitionSourceNodeTranslations[i], translations[i], blendAlpha);
@@ -187,7 +210,8 @@ namespace
         }
     }
 
-    bool EnterState(Entity& entity, const std::string& stateName, float blendDuration = 0.0f)
+    bool EnterState(Entity& entity, const std::string& stateName, float blendDuration = 0.0f,
+        AnimationComponent::EasingType blendEasing = AnimationComponent::EasingType::SmoothStep)
     {
         AnimationComponent& animation = entity.GetAnimationComponent();
         const auto state = std::find_if(animation.States.begin(), animation.States.end(),
@@ -202,6 +226,7 @@ namespace
         animation.TransitionBlendElapsed = 0.0f;
         animation.TransitionBlendDuration = std::max(0.0f, blendDuration);
         animation.TransitionBlending = animation.TransitionBlendDuration > 0.0f;
+        animation.TransitionEasing = blendEasing;
         animation.CurrentState = state->Name;
         animation.SetClip(state->Clip);
         animation.RuntimeBlend = 0.0f;
@@ -230,24 +255,6 @@ static void DecomposeTransform(const glm::mat4& m, glm::vec3& outPos, glm::quat&
     if (outScale.z != 0.0f) { rotMat[2] /= outScale.z; }
 
     outRot = glm::quat_cast(rotMat);
-}
-
-static float ApplyEasing(float t, AnimationComponent::EasingType type)
-{
-    switch (type)
-    {
-    case AnimationComponent::EasingType::SmoothStep:
-        return t * t * (3.0f - 2.0f * t);
-    case AnimationComponent::EasingType::EaseIn:
-        return t * t;
-    case AnimationComponent::EasingType::EaseOut:
-        return 1.0f - (1.0f - t) * (1.0f - t);
-    case AnimationComponent::EasingType::EaseInOut:
-        return t < 0.5f ? 2.0f * t * t : 1.0f - 2.0f * (1.0f - t) * (1.0f - t);
-    case AnimationComponent::EasingType::Linear:
-    default:
-        return t;
-    }
 }
 
 void AnimationSystem::BeginPlay(Scene& scene)
@@ -395,7 +402,7 @@ void AnimationSystem::Update(Scene& scene, float deltaTime)
                 const float normalizedTime = ac.Clip->Duration > 0.0f
                     ? ac.Time / ac.Clip->Duration : 0.0f;
                 if (normalizedTime + 1e-5f < transition.ExitTimeNormalized) continue;
-                if (EnterState(ent, transition.To, transition.BlendDuration)) break;
+                if (EnterState(ent, transition.To, transition.BlendDuration, transition.BlendEasing)) break;
             }
         }
 
@@ -441,17 +448,20 @@ void AnimationSystem::Update(Scene& scene, float deltaTime)
                 const float alpha = ac.TransitionBlendDuration > 0.0f
                     ? std::clamp(ac.TransitionBlendElapsed / ac.TransitionBlendDuration, 0.0f, 1.0f)
                     : 1.0f;
+                // Curva do cruzamento (ex.: "Frear") aplicada à posição, rotação
+                // e escala para o estado novo chegar com suavidade.
+                const float blendAlpha = ApplyEasing(alpha, ac.TransitionEasing);
                 if (ac.Clip->NodeTracks.empty())
                 {
                     Transform& transform = ent.GetTransform();
                     const glm::vec3 targetPosition(transform.Position.X, transform.Position.Y, transform.Position.Z);
                     const glm::vec3 targetScale(transform.Scale.X, transform.Scale.Y, transform.Scale.Z);
-                    const glm::vec3 blendedPosition = glm::mix(ac.TransitionSourcePosition, targetPosition, alpha);
+                    const glm::vec3 blendedPosition = glm::mix(ac.TransitionSourcePosition, targetPosition, blendAlpha);
                     glm::quat targetRot = transform.Rotation;
                     if (glm::dot(ac.TransitionSourceRotation, targetRot) < 0.0f)
                         targetRot = -targetRot;
-                    const glm::quat blendedRotation = glm::slerp(ac.TransitionSourceRotation, targetRot, alpha);
-                    const glm::vec3 blendedScale = glm::mix(ac.TransitionSourceScale, targetScale, alpha);
+                    const glm::quat blendedRotation = glm::slerp(ac.TransitionSourceRotation, targetRot, blendAlpha);
+                    const glm::vec3 blendedScale = glm::mix(ac.TransitionSourceScale, targetScale, blendAlpha);
                     transform.Position = Vector3(blendedPosition.x, blendedPosition.y, blendedPosition.z);
                     transform.Rotation = blendedRotation;
                     transform.Scale = Vector3(blendedScale.x, blendedScale.y, blendedScale.z);

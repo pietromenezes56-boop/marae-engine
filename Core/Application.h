@@ -196,7 +196,9 @@ public:
     float& GetAmbientLight();
     GraphicsQuality GetGraphicsQuality() const { return m_GraphicsQuality; }
     bool IsGraphicsSafetyFallbackActive() const { return m_GraphicsSafetyFallbackActive; }
-    void SetGraphicsQuality(GraphicsQuality quality);
+    // userInitiated: escolha explicita do usuario na UI. Nesse caso o preset
+    // pedido e aplicado de verdade, liberando o fallback de seguranca da GPU.
+    void SetGraphicsQuality(GraphicsQuality quality, bool userInitiated = false);
     void ToggleSettings();
     void SetShowTimeline(bool show);
     void SetShowPixelArtEditor(bool show) { m_ShowPixelArtEditor = show; }
@@ -306,6 +308,13 @@ public:
     bool m_WasUsingGizmo = false;
     bool m_ShowTermsModal = false;
     void RenderTermsModal();
+    bool m_ShowBugReportModal = false;
+    bool m_BugReportPrepared = false;
+    char m_BugReportSummary[256] = {};
+    char m_BugReportSteps[2048] = {};
+    char m_BugReportExpected[1024] = {};
+    char m_BugReportActual[1024] = {};
+    void RenderBugReportModal();
 
     void SetSelectedAsset(const AssetInfo* asset);
     const AssetInfo* GetSelectedAsset() const;

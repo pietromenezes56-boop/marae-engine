@@ -369,7 +369,7 @@ void TimelinePanel::Draw(Application& app)
                     app.MarkDirty();
                 ImGui::SameLine();
                 const char* easingNames[] = {
-                    "Linear", "SmoothStep", "Ease In", "Ease Out", "Ease In Out"
+                    "Linear", "SmoothStep", "Ease In", "Ease Out", "Ease In Out", "Frear"
                 };
                 int easing = static_cast<int>(anim.Easing);
                 ImGui::SetNextItemWidth(120.0f);

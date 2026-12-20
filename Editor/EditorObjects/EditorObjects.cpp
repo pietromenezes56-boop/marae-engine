@@ -144,6 +144,12 @@ void EditorObjects::CreateDefaultObjects(
             global.Exposure = 0.0f;
             global.Gamma = 1.0f;
             global.ShadowStrength = 1.0f;
+            // Sem vinheta nem tint de temperatura por padrao: a cena deve abrir
+            // neutra, sem o circulo escuro da vinheta nem o tom amarelado.
+            global.VignetteStrength = 0.0f;
+            global.VignetteRadius = 0.72f;
+            global.Temperature = 0.0f;
+            global.Tint = 0.0f;
             // Projeto novo abre com ajuste neutro: sem tone mapping aplicado.
             global.ToneMapping = GlobalLightComponent::ToneMappingOperator::None;
             global.Lighting.CloudsEnabled = true;

@@ -512,13 +512,19 @@ namespace
 {
     void DrawHelpMarker(const char* id, const char* explanation);
 
+    // Cabecalho recolhivel padrao com icone (M-055). Declarado aqui para poder ser
+    // usado por todos os sub-paineis do Inspector definidos neste namespace.
+    bool SectionCatalog(MaraeUI::EditorIcon icon, const char* label,
+                        const char* tooltip = nullptr, bool defaultOpen = true);
+
     void DrawAudioMixerPanel(Application& app)
     {
         AudioMixer& mixer = AudioMixer::Get();
         static bool savePending = false;
         static double lastChange = 0.0;
         bool changed = false;
-        if (ImGui::CollapsingHeader(UI("Mixer de áudio##AudioMixer")))
+        if (SectionCatalog(MaraeUI::EditorIcon::Audio, UI("Mixer de áudio##AudioMixer"),
+                UI("Controle volumes por bus e snapshots de mixagem."), false))
         {
             ImGui::TextDisabled(UI("Buses, volumes efetivos e snapshots deste projeto."));
             for (const auto& group : mixer.GetAllGroups())
@@ -614,11 +620,9 @@ namespace
             return;
 
         ImGui::Separator();
-        ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.30f, 0.52f, 0.78f, 0.85f));
-        const bool open = ImGui::CollapsingHeader(
-            UI("[Acústica] Geometria de áudio##AcousticGeometry"),
-            ImGuiTreeNodeFlags_DefaultOpen);
-        ImGui::PopStyleColor();
+        const bool open = SectionCatalog(MaraeUI::EditorIcon::Audio,
+            UI("Geometria de áudio##AcousticGeometry"),
+            UI("Como este objeto interfere entre uma fonte de som e o ouvinte."));
         if (!open) return;
 
         ImGui::TextDisabled(UI("Define como este objeto interfere entre uma fonte e o listener."));
@@ -733,7 +737,8 @@ namespace
             if (ImGui::DragFloat2(UI("Tamanho##UI"), &ui.Width, 1.0f, 1.0f, 4096.0f)) app.MarkDirty();
             if (ImGui::DragFloat2(UI("âncora##UI"), &ui.AnchorX, 0.01f, 0.0f, 1.0f)) app.MarkDirty();
         }
-        if (ImGui::CollapsingHeader(UI("Layout rápido##UI")))
+        if (SectionCatalog(MaraeUI::EditorIcon::Frame, UI("Layout rápido##UI"),
+                UI("âncora e alinhamento rápido no pai."), false))
         {
             ImGui::TextDisabled(UI("âncora e alinhamento no pai ou canvas"));
             const char* anchors[3][3] = { { "Sup. esq.", "Sup. centro", "Sup. dir." },
@@ -794,7 +799,8 @@ namespace
         if (ImGui::Checkbox(UI("Recortar conteúdo##UI"), &ui.ClipsContent)) app.MarkDirty();
         if (ImGui::Checkbox(UI("Scroll view##UI"), &ui.ScrollViewEnabled)) app.MarkDirty();
 
-        if (ImGui::CollapsingHeader(UI("Layout automático##UI")))
+        if (SectionCatalog(MaraeUI::EditorIcon::Frame, UI("Layout automático##UI"),
+                UI("Dimensionamento automático em relação ao conteúdo."), false))
         {
             const char* layoutModes[] = { "Manual", "Horizontal", "Vertical", "Grade" };
             int layoutMode = static_cast<int>(ui.LayoutMode);
@@ -817,7 +823,8 @@ namespace
         const char* uiThemes[] = { "Personalizado", "Marae", "Claro", "Retro" };
         if (ImGui::Combo(UI("Tema##UI"), &ui.Theme, uiThemes, IM_ARRAYSIZE(uiThemes))) app.MarkDirty();
 
-        if (ImGui::CollapsingHeader(UI("Aparência##UI"), ImGuiTreeNodeFlags_DefaultOpen))
+        if (SectionCatalog(MaraeUI::EditorIcon::Image, UI("Aparência##UI"),
+                UI("Cores, fundo e estilo visual do elemento de interface.")))
         {
             if (ImGui::ColorEdit4(UI("Cor de fundo##UI"), ui.BackgroundColor,
                                   ImGuiColorEditFlags_AlphaBar))
@@ -860,7 +867,8 @@ namespace
 
         if (isSlider || isProgressBar || isCheckbox || isDropdown)
         {
-            if (ImGui::CollapsingHeader(UI("Controle##UIWidget"), ImGuiTreeNodeFlags_DefaultOpen))
+            if (SectionCatalog(MaraeUI::EditorIcon::Button, UI("Controle##UIWidget"),
+                    UI("Tipo de controle e propriedades de interação do widget.")))
             {
                 if (isSlider || isProgressBar)
                 {
@@ -946,7 +954,8 @@ namespace
 
         if (UIElementIsButton(ui.Type))
         {
-            if (ImGui::CollapsingHeader(UI("Estados do botão##UIStates")))
+            if (SectionCatalog(MaraeUI::EditorIcon::Button, UI("Estados do botão##UIStates"),
+                    UI("Cores dos estados normal, pressionado e desabilitado."), false))
             {
                 if (ImGui::ColorEdit4(UI("Cor ao passar##UIStates"), ui.HoverColor,
                                       ImGuiColorEditFlags_AlphaBar)) app.MarkDirty();
@@ -957,7 +966,8 @@ namespace
 
         if (UIElementHasImage(ui.Type))
         {
-            if (ImGui::CollapsingHeader(UI("Imagem##UIImage"), ImGuiTreeNodeFlags_DefaultOpen))
+            if (SectionCatalog(MaraeUI::EditorIcon::Image, UI("Imagem##UIImage"),
+                    UI("Textura, recorte e proporção da imagem exibida.")))
             {
                 char image[512] = {};
                 strncpy_s(image, ui.ImagePath.c_str(), _TRUNCATE);
@@ -1044,7 +1054,8 @@ namespace
         if (!entity.HasAI()) return;
         AIComponent& ai = entity.GetAIComponent();
         ImGui::Separator();
-        if (!ImGui::CollapsingHeader(UI("IA de jogo / Behavior##GameAI"), ImGuiTreeNodeFlags_DefaultOpen))
+        if (!SectionCatalog(MaraeUI::EditorIcon::Animation, UI("IA de jogo / Behavior##GameAI"),
+                UI("Comportamento de IA desta entidade.")))
             return;
         bool changed = ImGui::Checkbox(UI("Ativa##GameAI"), &ai.Enabled);
         int mode = static_cast<int>(ai.CurrentMode);
@@ -1248,6 +1259,47 @@ namespace
         }
     }
 
+    // Catalogo do Inspector (M-055): cabecalho recolhivel padrao com icone e
+    // rotulo claro, para que cada grupo de propriedades seja localizavel por
+    // tipo. O icone e desenhado logo apos a seta de recolhimento, sem alterar a
+    // area clicavel do cabecalho.
+    bool SectionCatalog(MaraeUI::EditorIcon icon, const char* label,
+                        const char* tooltip, bool defaultOpen)
+    {
+        ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_SpanAvailWidth;
+        if (defaultOpen)
+            flags |= ImGuiTreeNodeFlags_DefaultOpen;
+
+        const ImGuiStyle& style = ImGui::GetStyle();
+        const float fontSize = ImGui::GetFontSize();
+        const float padX = style.FramePadding.x;
+        const float outerExtend = std::trunc(style.WindowPadding.x * 0.5f);
+
+        // Reserva o espaco entre a seta e o texto para desenhar o icone.
+        std::string leading;
+        while (ImGui::CalcTextSize((leading + " ").c_str()).x < fontSize + 6.0f)
+            leading += " ";
+        const std::string fullLabel = leading + (label ? label : "");
+        if (tooltip && *tooltip)
+            ImGui::SetNextItemOpen(defaultOpen, ImGuiCond_None);
+
+        ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.20f, 0.45f, 0.78f, 0.88f));
+        const bool open = ImGui::CollapsingHeader(fullLabel.c_str(), flags);
+        ImGui::PopStyleColor();
+
+        if (tooltip && *tooltip && ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", tooltip);
+
+        const ImVec2 rowMin = ImGui::GetItemRectMin();
+        const ImVec2 rowMax = ImGui::GetItemRectMax();
+        const float iconSize = std::max(12.0f, std::min(15.0f, rowMax.y - rowMin.y - 2.0f));
+        const float arrowEnd = rowMin.x + outerExtend + padX + fontSize;
+        MaraeUI::DrawEditorIcon(ImGui::GetWindowDrawList(), icon,
+            ImVec2(arrowEnd + 3.0f, rowMin.y + (rowMax.y - rowMin.y - iconSize) * 0.5f),
+            iconSize);
+        return open;
+    }
+
     uint64_t s_ModelingEntityID = 0;
     uint64_t s_ModelingLocalMeshEntityID = 0;
     uint64_t s_ModelingStatsEntityID = 0;
@@ -1444,10 +1496,9 @@ namespace
         static bool pixelSnap = true;
         static float palette[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 
-        ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.20f, 0.55f, 0.82f, 0.90f));
-        const bool open = ImGui::CollapsingHeader(UI("[2D] Ferramentas de desenho e animação##2DTools"),
-                                                   ImGuiTreeNodeFlags_DefaultOpen);
-        ImGui::PopStyleColor();
+        const bool open = SectionCatalog(MaraeUI::EditorIcon::Animation,
+            UI("Ferramentas de desenho e animação 2D##2DTools"),
+            UI("Desenho de sprites e formas no plano 2D."));
         if (!open)
             return;
 
@@ -2902,7 +2953,7 @@ void InspectorPanel::DrawAnimationInspector(
     changed |= ImGui::Checkbox(UI("Ativar suavização##AnimationSmoothing"), &anim.UseSmoothing);
     changed |= ImGui::DragFloat(UI("Intensidade##AnimationSmoothness"), &anim.Smoothness,
         0.25f, 0.0f, 50.0f, "%.2f");
-    const char* easingNames[] = { "Linear", "SmoothStep", "Ease In", "Ease Out", "Ease In Out" };
+    const char* easingNames[] = { "Linear", "SmoothStep", "Ease In", "Ease Out", "Ease In Out", "Frear" };
     int easing = static_cast<int>(anim.Easing);
     if (ImGui::Combo(UI("Easing##AnimationEasing"), &easing, easingNames, IM_ARRAYSIZE(easingNames)))
     {
@@ -3085,6 +3136,16 @@ void InspectorPanel::DrawAnimationInspector(
 				transition.BlendDuration = std::clamp(transition.BlendDuration, 0.0f, 30.0f);
 				changed = true;
 			}
+			ImGui::SameLine();
+			ImGui::SetNextItemWidth(120.0f);
+			int blendEasing = static_cast<int>(transition.BlendEasing);
+			if (ImGui::Combo(UI("Curva##AnimFSMBlendCurve"), &blendEasing, easingNames, IM_ARRAYSIZE(easingNames)))
+			{
+				transition.BlendEasing = static_cast<AnimationComponent::EasingType>(blendEasing);
+				changed = true;
+			}
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip(UI("Curva do cruzamento ao mudar de estado. \"Frear\" desacelera o movimento/escala antes de assentar no novo estado."));
 			ImGui::SameLine();
 			if (ImGui::SmallButton(UI("Excluir##AnimFSMTransition")))
 			{
@@ -3543,10 +3604,44 @@ void InspectorPanel::Draw(Application& app)
             ImGui::DragFloat(UI("Altura##Terrain"), &terrain.HeightScale, 0.05f, 0.1f, 100.0f, "%.2f m");
             ImGui::DragFloat(UI("Raio do pincel##Terrain"), &terrain.BrushRadius, 0.1f, 0.25f, 100.0f, "%.2f m");
             ImGui::DragFloat(UI("Força##Terrain"), &terrain.BrushStrength, 0.01f, 0.01f, 2.0f, "%.2f");
-            const char* terrainModes[] = { "Elevar", "Abaixar", "Suavizar", "Nivelar" };
+            const char* terrainModes[] = { "Elevar", "Abaixar", "Suavizar", "Nivelar", "Ruído" };
             int mode = static_cast<int>(terrain.Mode);
-            if (ImGui::Combo(UI("Modo##Terrain"), &mode, terrainModes, 4))
+            if (ImGui::Combo(UI("Modo##Terrain"), &mode, terrainModes, 5))
                 terrain.Mode = static_cast<TerrainComponent::SculptMode>(mode);
+
+            // Cor por altura: pinta a malha pela altitude usando um gradiente de
+            // tres cores amostrado pela coordenada V (sem mudar o formato Vertex).
+            bool heightColorChanged = false;
+            if (ImGui::Checkbox(UI("Cor por altura##Terrain"), &terrain.HeightColorEnabled))
+                heightColorChanged = true;
+            if (terrain.HeightColorEnabled)
+            {
+                if (ImGui::ColorEdit3(UI("Cor baixa##Terrain"), &terrain.ColorLow.x)) heightColorChanged = true;
+                if (ImGui::ColorEdit3(UI("Cor média##Terrain"), &terrain.ColorMid.x)) heightColorChanged = true;
+                if (ImGui::ColorEdit3(UI("Cor alta##Terrain"), &terrain.ColorHigh.x)) heightColorChanged = true;
+                if (ImGui::SliderFloat(UI("Altitude mínima##Terrain"), &terrain.HeightColorLow, 0.0f, 1.0f, "%.2f"))
+                    heightColorChanged = true;
+                if (ImGui::SliderFloat(UI("Altitude máxima##Terrain"), &terrain.HeightColorHigh, 0.0f, 1.0f, "%.2f"))
+                    heightColorChanged = true;
+                if (terrain.HeightColorHigh <= terrain.HeightColorLow + 0.01f)
+                    terrain.HeightColorHigh = std::min(1.0f, terrain.HeightColorLow + 0.01f);
+            }
+            if (heightColorChanged)
+            {
+                terrain.EnsureHeightColorTexture();
+                if (!entity.GetMeshComponent().MeshData)
+                    entity.GetMeshComponent().MeshData = std::make_shared<Mesh>();
+                entity.GetMaterialComponent().MaterialData.DiffuseTexture = terrain.HeightColorTexture;
+                // Com cor por altura a textura carrega as cores reais, entao o
+                // tint da entidade fica branco; desligado, volta ao tom de vale.
+                entity.GetColorComponent().Color = terrain.HeightColorEnabled
+                    ? Vector3(1.0f, 1.0f, 1.0f)
+                    : Vector3(terrain.ColorLow.r, terrain.ColorLow.g, terrain.ColorLow.b);
+                MeshCache::EnsureUniqueMesh(entity.GetMeshComponent().MeshData);
+                entity.GetMeshComponent().MeshData->UpdateVertices(
+                    terrain.BuildVertices(), "Terrain::HeightColor");
+                app.MarkDirty();
+            }
             if (ImGui::Button(UI("Reconstruir mesh##Terrain"), ImVec2(-1.0f, 0.0f)))
             {
                 if (!entity.GetMeshComponent().MeshData)
@@ -3708,6 +3803,9 @@ void InspectorPanel::Draw(Application& app)
 
         // ── TRANSFORM ─────────────────────────────────────────
         // Unity: Transform é sempre o 1º componente, logo após Nome/Active
+        if (SectionCatalog(MaraeUI::EditorIcon::Move, UI("Transformação"),
+                UI("Posição, rotação e escala da entidade no mundo.")))
+        {
         if (app.Is2DWorldMode())
         {
             ImGui::TextUnformatted(UI("Transformação 2D"));
@@ -4042,6 +4140,7 @@ void InspectorPanel::Draw(Application& app)
             if (ImGui::IsItemHovered()) ImGui::SetTooltip(UI("Reduz a 1/10 da escala atual."));
         }
         }
+        }
 
         ImGui::Separator();
 
@@ -4049,6 +4148,9 @@ void InspectorPanel::Draw(Application& app)
         // These flags are intentionally independent: Active controls gameplay,
         // Opacity controls drawing and shadow strength; Raycast target controls
         // editor picking independently.
+        if (SectionCatalog(MaraeUI::EditorIcon::Inspector, UI("Estado da Entidade"),
+                UI("Ativa/desativa a entidade e controla visibilidade, seleção, camada e tag.")))
+        {
         if (ImGui::Checkbox(UI("Ativo##EntityState"), &entity.Active))
         {
             app.MarkDirty();
@@ -4101,22 +4203,25 @@ void InspectorPanel::Draw(Application& app)
             entity.Tag = tagBuffer;
             app.MarkDirty();
         }
+        }
 
         ImGui::Separator();
 
         if (!app.Is2DWorldMode() && entity.HasCamera())
         {
-            ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.20f, 0.45f, 0.78f, 0.88f));
-            const bool cameraOpen = ImGui::CollapsingHeader(UI("Câmera de Cena"), ImGuiTreeNodeFlags_DefaultOpen);
-            ImGui::PopStyleColor();
+            const bool cameraOpen = SectionCatalog(MaraeUI::EditorIcon::Camera,
+                UI("Câmera de Cena"),
+                UI("Configura a lente, o campo de visão e o enquadramento da câmera."));
             if (cameraOpen)
                 DrawCameraInspector(app, entity);
             ImGui::Separator();
         }
 
         // ── MESH ───────────────────────────────────────────────
-        ImGui::Text(UI("%s"), L("inspector.mesh"));
         MeshComponent& meshComponent = entity.GetMeshComponent();
+        if (SectionCatalog(MaraeUI::EditorIcon::Model, L("inspector.mesh"),
+                UI("Malha (modelo 3D) usada para desenhar esta entidade. Arraste um arquivo para trocar.")))
+        {
         const std::string meshLabel = meshComponent.MeshPath.empty() ? "Cube (built-in)" : meshComponent.MeshPath;
         ImGui::Button(meshLabel.c_str(), ImVec2(220, 36));
 
@@ -4178,6 +4283,7 @@ void InspectorPanel::Draw(Application& app)
             }
             ImGui::EndDragDropTarget();
         }
+        }
 
         ImGui::Separator();
 
@@ -4187,12 +4293,9 @@ void InspectorPanel::Draw(Application& app)
         if (!material)
             material = &materialComponent.MaterialData;
 
-        ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.20f, 0.45f, 0.78f, 0.88f));
-        const bool materialOpen = ImGui::CollapsingHeader(
-            (std::string("[M] ") + L("material.section")).c_str(),
-            ImGuiTreeNodeFlags_DefaultOpen
-        );
-        ImGui::PopStyleColor();
+        const bool materialOpen = SectionCatalog(MaraeUI::EditorIcon::Diamond,
+            L("material.section"),
+            UI("Superfície, cor e texturas aplicadas à malha desta entidade."));
 
         if (materialOpen)
         {
@@ -4531,27 +4634,20 @@ void InspectorPanel::Draw(Application& app)
         if (entityAnimation.Clip && !entityAnimation.Clip->Name.empty())
         {
             ImGui::Separator();
-            ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.20f, 0.45f, 0.78f, 0.88f));
-            if (ImGui::CollapsingHeader(UI("Animação##EntityAnimation"),
-                                        ImGuiTreeNodeFlags_DefaultOpen))
+            if (SectionCatalog(MaraeUI::EditorIcon::Animation,
+                    UI("Animação##EntityAnimation"),
+                    UI("Clipes, reprodução e quadros-chave de animação.")))
             {
-                ImGui::PopStyleColor();
                 DrawAnimationInspector(app, entity);
-            }
-            else
-            {
-                ImGui::PopStyleColor();
             }
         }
 
         // ── PHYSICS ────────────────────────────────────────────
         if (app.Is2DWorldMode())
         {
-            ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.20f, 0.45f, 0.78f, 0.88f));
-            const bool physics2DOpen = ImGui::CollapsingHeader(
+            const bool physics2DOpen = SectionCatalog(MaraeUI::EditorIcon::Physics,
                 UI("Física 2D · Colisor e gravidade##Physics2D"),
-                ImGuiTreeNodeFlags_DefaultOpen);
-            ImGui::PopStyleColor();
+                UI("Corpo físico, colisor e gravidade no plano 2D."));
             if (physics2DOpen)
             {
                 DrawPhysicsInspector(app, entity);
@@ -4560,17 +4656,12 @@ void InspectorPanel::Draw(Application& app)
         }
         else
         {
-        ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.20f, 0.45f, 0.78f, 0.88f));
-        bool physicsOpen = ImGui::CollapsingHeader(
-            (std::string("[Physics] ") + L("inspector.physics")).c_str(),
-            ImGuiTreeNodeFlags_DefaultOpen
-        );
-        ImGui::PopStyleColor();
-
-        if (physicsOpen)
-        {
-            DrawPhysicsInspector(app, entity);
-        }
+            if (SectionCatalog(MaraeUI::EditorIcon::Physics,
+                    L("inspector.physics"),
+                    UI("Corpo rígido, colisores e propriedades físicas 3D.")))
+            {
+                DrawPhysicsInspector(app, entity);
+            }
         }
 
         if (!app.Is2DWorldMode())
@@ -4580,15 +4671,11 @@ void InspectorPanel::Draw(Application& app)
         if (!app.Is2DWorldMode() && entity.HasLight())
         {
             ImGui::Separator();
-            ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.20f, 0.45f, 0.78f, 0.88f));
-            if (ImGui::CollapsingHeader(L("inspector.light"), ImGuiTreeNodeFlags_DefaultOpen))
+            if (SectionCatalog(MaraeUI::EditorIcon::Light,
+                    L("inspector.light"),
+                    UI("Tipo, cor, intensidade e alcance da luz.")))
             {
-                ImGui::PopStyleColor();
                 DrawLightInspector(app, entity);
-            }
-            else
-            {
-                ImGui::PopStyleColor();
             }
         }
 
@@ -4596,15 +4683,11 @@ void InspectorPanel::Draw(Application& app)
         if (entity.HasAudio())
         {
             ImGui::Separator();
-            ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.20f, 0.45f, 0.78f, 0.88f));
-            if (ImGui::CollapsingHeader(L("inspector.audio"), ImGuiTreeNodeFlags_DefaultOpen))
+            if (SectionCatalog(MaraeUI::EditorIcon::Audio,
+                    L("inspector.audio"),
+                    UI("Fonte de som, volume, alcance e reprodução.")))
             {
-                ImGui::PopStyleColor();
                 DrawAudioInspector(app, entity);
-            }
-            else
-            {
-                ImGui::PopStyleColor();
             }
         }
 
@@ -4612,15 +4695,11 @@ void InspectorPanel::Draw(Application& app)
         if (!app.Is2DWorldMode() && entity.HasLocalLight())
         {
             ImGui::Separator();
-            ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.20f, 0.45f, 0.78f, 0.88f));
-            if (ImGui::CollapsingHeader(L("inspector.local_light"), ImGuiTreeNodeFlags_DefaultOpen))
+            if (SectionCatalog(MaraeUI::EditorIcon::Light,
+                    L("inspector.local_light"),
+                    UI("Luz pontual ou de área adicionada localmente à entidade.")))
             {
-                ImGui::PopStyleColor();
                 DrawLocalLightInspector(app, entity);
-            }
-            else
-            {
-                ImGui::PopStyleColor();
             }
         }
 
@@ -4628,11 +4707,10 @@ void InspectorPanel::Draw(Application& app)
         if (!app.Is2DWorldMode() && entity.HasParticleSystem())
         {
             ImGui::Separator();
-            ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.20f, 0.45f, 0.78f, 0.88f));
-            if (ImGui::CollapsingHeader(UI("Partículas 2D##ParticleSystem"),
-                                        ImGuiTreeNodeFlags_DefaultOpen))
+            if (SectionCatalog(MaraeUI::EditorIcon::Star,
+                    UI("Partículas 2D##ParticleSystem"),
+                    UI("Emissor de partículas 2D: forma, cores, forças e ciclo de vida.")))
             {
-                ImGui::PopStyleColor();
                 ParticleSystemComponent& particles = entity.GetParticleSystem();
                 bool changed = ImGui::Checkbox(UI("Ativo##ParticleSystem"), &particles.Enabled);
                 changed |= ImGui::SliderInt(UI("Partículas máximas##ParticleSystem"),
@@ -4786,24 +4864,16 @@ void InspectorPanel::Draw(Application& app)
                 particles.Clamp();
                 if (changed) app.MarkDirty();
             }
-            else
-            {
-                ImGui::PopStyleColor();
-            }
         }
 
         // ── SCRIPT (always visible so a .cs asset can be attached by drag/drop) ──
         {
             ImGui::Separator();
-            ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.20f, 0.45f, 0.78f, 0.88f));
-            if (ImGui::CollapsingHeader(L(UI("inspector.script")), ImGuiTreeNodeFlags_DefaultOpen))
+            if (SectionCatalog(MaraeUI::EditorIcon::Script,
+                    L("inspector.script"),
+                    UI("Script C# vinculado a esta entidade.")))
             {
-                ImGui::PopStyleColor();
                 DrawScriptInspector(app, entity);
-            }
-            else
-            {
-                ImGui::PopStyleColor();
             }
         }
 
@@ -4858,8 +4928,19 @@ void InspectorPanel::Draw(Application& app)
                 createSceneObject(UI("Wedge"), MaraeUI::EditorIcon::Wedge, [&]() { app.CreateWedgeEntity(); });
             }
 
-            createSceneObject(UI("Triângulo 2D"), MaraeUI::EditorIcon::Triangle, [&]() { app.CreateTriangleEntity(); });
+            // Catalogo de objetos 2D: formas primitivas prontas para usar.
+            MaraeUI::DrawIconLabel(MaraeUI::EditorIcon::Image,
+                UI("Objetos 2D"), ImVec4(0.72f, 0.88f, 1.0f, 1.0f));
+            ImGui::Separator();
             createSceneObject(UI("Quad / Plano 2D"), MaraeUI::EditorIcon::Image, [&]() { app.CreateQuadEntity(); });
+            createSceneObject(UI("Triângulo 2D"), MaraeUI::EditorIcon::Triangle, [&]() { app.CreateTriangleEntity(); });
+            createSceneObject(UI("Círculo 2D"), MaraeUI::EditorIcon::Circle, [&]() { app.Create2DShapeEntity("Circle2D"); });
+            createSceneObject(UI("Pentágono 2D"), MaraeUI::EditorIcon::Pentagon, [&]() { app.Create2DShapeEntity("Pentagon2D"); });
+            createSceneObject(UI("Hexágono 2D"), MaraeUI::EditorIcon::Hexagon, [&]() { app.Create2DShapeEntity("Hexagon2D"); });
+            createSceneObject(UI("Octógono 2D"), MaraeUI::EditorIcon::Octagon, [&]() { app.Create2DShapeEntity("Octagon2D"); });
+            createSceneObject(UI("Losango 2D"), MaraeUI::EditorIcon::Diamond, [&]() { app.Create2DShapeEntity("Diamond2D"); });
+            createSceneObject(UI("Estrela 2D"), MaraeUI::EditorIcon::Star, [&]() { app.Create2DShapeEntity("Star2D"); });
+            ImGui::Dummy({0.f, 4.f});
             if (!app.Is2DWorldMode())
             {
                 createSceneObject(UI("Plano 3D"), MaraeUI::EditorIcon::Plane, [&]() { app.CreatePlaneEntity(); });
@@ -5127,8 +5208,9 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
         modelingMaterialComponent.MaterialGUID);
     if (!modelingMaterial)
         modelingMaterial = &modelingMaterialComponent.MaterialData;
-    if (ImGui::CollapsingHeader(UI("Material em tempo real##ModelingMaterial"),
-                               ImGuiTreeNodeFlags_DefaultOpen))
+    if (SectionCatalog(MaraeUI::EditorIcon::Diamond,
+            UI("Material em tempo real##ModelingMaterial"),
+            UI("Cor e parâmetros PBR aplicados à malha em edição.")))
     {
         ImGui::TextDisabled(UI("O material é o mesmo asset usado pela cena e pelo jogo."));
         ColorComponent& modelingColor = entity.GetColorComponent();
@@ -5224,7 +5306,9 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
     }
 
     // ?? DIVISÃO DE MINI-FACES (GRADE E FORMAS) ??????????????????????????
-    if (ImGui::CollapsingHeader(UI("Divisão de Mini-Faces (Grade e Formas)##MiniFacesHeader"), ImGuiTreeNodeFlags_DefaultOpen))
+    if (SectionCatalog(MaraeUI::EditorIcon::Hexagon,
+            UI("Divisão de Mini-Faces (Grade e Formas)##MiniFacesHeader"),
+            UI("Desenha grades e formas sobre as faces da malha.")))
     {
         ImGui::TextDisabled(UI("Configure as formas e o número de linhas verticais/horizontais desenhadas nas faces."));
 
@@ -5280,8 +5364,9 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
     }
 
     // ── PINTURA E CORES DE FACES / PINCEL 3D ────────────────
-    if (ImGui::CollapsingHeader(UI("Pintura e Cores (Faces & Pincel 3D)##PaintingSection"),
-                               ImGuiTreeNodeFlags_DefaultOpen))
+    if (SectionCatalog(MaraeUI::EditorIcon::Image,
+            UI("Pintura e Cores (Faces & Pincel 3D)##PaintingSection"),
+            UI("Pinta faces selecionadas ou desenha livremente com o pincel 3D.")))
     {
         ImGui::TextDisabled(UI("Pinte faces selecionadas ou ative o pincel para desenhar livremente na malha."));
         DrawHelpMarker("PaintingSection",
@@ -5445,8 +5530,9 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
         applyMesh(mesh.ToVertices(smoothOutput), tag);
     };
 
-    if (ImGui::CollapsingHeader(UI("Ferramentas de topologia##ModelingTopology"),
-                               ImGuiTreeNodeFlags_DefaultOpen))
+    if (SectionCatalog(MaraeUI::EditorIcon::Triangle,
+            UI("Ferramentas de topologia##ModelingTopology"),
+            UI("Extrusão, subdivisão, suavização e edição proporcional da malha.")))
     {
         ImGui::TextDisabled(
             "Edição integrada: o resultado continua sendo uma Mesh da cena e pode ser usado imediatamente em materiais, física e gameplay.");
@@ -5763,11 +5849,9 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
             "Modeling::BevelFaces");
     }
     ImGui::Spacing();
-    ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.18f, 0.40f, 0.65f, 0.85f));
-    const bool polygonDetailsOpen = ImGui::CollapsingHeader(
+    const bool polygonDetailsOpen = SectionCatalog(MaraeUI::EditorIcon::Inspector,
         UI("Quantidade de Polígonos e Resolução##ModelPolyDetail"),
-        ImGuiTreeNodeFlags_DefaultOpen);
-    ImGui::PopStyleColor();
+        UI("Densidade de polígonos, resolução e estatísticas da malha."));
     if (polygonDetailsOpen)
     {
         const size_t renderVertexCount = component.MeshData->GetVertexCount();
@@ -5965,7 +6049,8 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
     ImGui::TextDisabled(UI("Afeta o céu, a iluminação renderizada e as sombras."));
 
     auto& lighting = app.GetScene().GetLightingManager();
-    if (ImGui::CollapsingHeader(UI("Céu e nuvens"), ImGuiTreeNodeFlags_DefaultOpen))
+    if (SectionCatalog(MaraeUI::EditorIcon::Sphere, UI("Céu e nuvens"),
+            UI("Cor do céu, nuvens e horizonte do ambiente global.")))
     {
         auto editSkyColor = [&](const char* label, Vector3& color)
         {
@@ -6011,7 +6096,8 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
         }
     }
 
-    if (ImGui::CollapsingHeader(UI("Efeitos de renderização avançada")))
+    if (SectionCatalog(MaraeUI::EditorIcon::Star, UI("Efeitos de renderização avançada"),
+            UI("Bloom, exposição e efeitos pós-processados."), false))
     {
         ImGui::TextWrapped(UI("Efeitos opcionais de alto custo. Recomendados no perfil Ultra; podem ser desligados individualmente."));
         if (ImGui::Checkbox(UI("Oclusão de ambiente em espaço de tela (SSAO)"), &global.Lighting.ScreenSpaceAOEnabled)) touch();
@@ -6037,7 +6123,8 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
         }
     }
 
-    if (ImGui::CollapsingHeader(UI("Luz principal e iluminação"), ImGuiTreeNodeFlags_DefaultOpen))
+    if (SectionCatalog(MaraeUI::EditorIcon::DirectionalLight, UI("Luz principal e iluminação"),
+            UI("Direção, cor e intensidade da luz solar principal.")))
     {
         float sunDir[3] = {
             lighting.Sun.Direction.X,
@@ -6073,14 +6160,15 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
         if (ImGui::SliderFloat(UI("Intensidade ambiente"), &app.GetAmbientLight(), 0.0f, 2.0f, "%.2f")) touch();
     }
 
-    if (ImGui::CollapsingHeader(UI("Iluminação avançada"), ImGuiTreeNodeFlags_DefaultOpen))
+    if (SectionCatalog(MaraeUI::EditorIcon::Light, UI("Iluminação avançada"),
+            UI("Luzes de preenchimento, ambiente e contribuições indiretas.")))
     {
         ImGui::TextWrapped(UI("Opções avançadas de luz e sombra pertencem à cena e são controladas pelo Global Lighting."));
         ImGui::TextDisabled(UI("Qualidade da iluminação e perfil gráfico do projeto são controles diferentes. O perfil gráfico pode limitar o número de cascatas efetivas. Ray tracing real e reflexos por hardware ainda não são suportados."));
         if (ImGui::Checkbox(UI("Ativar sistema de iluminação avançado"), &lighting.Settings.Enabled)) touch();
         if (lighting.Settings.Enabled)
         {
-            const char* qualityNames[] = { "Performance", "Balanced", "High", "Ultra" };
+            const char* qualityNames[] = { UI("Baixo"), UI("Médio"), UI("Alto"), UI("Super alto") };
             int quality = static_cast<int>(lighting.Settings.Quality);
             if (ImGui::Combo(UI("Qualidade da iluminação"), &quality, qualityNames, 4))
             {
@@ -6111,7 +6199,7 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
                     densityLimitedShadowDistance, requestedCascadeCount)
                 : 0;
             const char* graphicsProfileNames[] = {
-                "Performance", "Balanced", "High fidelity", "Ultra performance", "Ultra" };
+                "Baixo", "Médio", "Alto", "Muito baixo", "Super alto" };
             const int graphicsProfileIndex = std::clamp(
                 static_cast<int>(app.GetGraphicsQuality()), 0, 4);
             const char* effectiveProfileName = app.IsGraphicsSafetyFallbackActive()
@@ -6209,7 +6297,8 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
         }
     }
 
-    if (ImGui::CollapsingHeader(UI("Sombras"), ImGuiTreeNodeFlags_DefaultOpen))
+    if (SectionCatalog(MaraeUI::EditorIcon::Circle, UI("Sombras"),
+            UI("Resolução, alcance e qualidade das sombras projetadas.")))
     {
         if (ImGui::SliderFloat(UI("Força das sombras"), &global.ShadowStrength, 0.0f, 1.0f, "%.2f")) touch();
         if (ImGui::SliderFloat(UI("Intensidade das sombras diretas"), &app.GetShadowIntensity(), 0.0f, 1.0f, "%.2f")) touch();
@@ -6222,7 +6311,8 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
         }
     }
 
-    if (ImGui::CollapsingHeader(UI("Raios Solares e Brilho (God Rays & Glare)"), ImGuiTreeNodeFlags_DefaultOpen))
+    if (SectionCatalog(MaraeUI::EditorIcon::Star, UI("Raios Solares e Brilho (God Rays & Glare)"),
+            UI("Volumetria de luz solar, brilho e dispersão da lente.")))
     {
         ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "Raios Solares (Crepuscular / God Rays)");
         if (ImGui::Checkbox(UI("Ativar Raios Solares"), &global.Lighting.GodRaysEnabled)) touch();
@@ -6276,7 +6366,8 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
         }
     }
 
-    if (ImGui::CollapsingHeader(UI("Correção de cor da tela"), ImGuiTreeNodeFlags_DefaultOpen))
+    if (SectionCatalog(MaraeUI::EditorIcon::Image, UI("Correção de cor da tela"),
+            UI("Exposição, contraste, saturação e curva de cor final.")))
     {
         ImGui::TextDisabled(UI("Aplicada uma vez ao quadro inteiro, incluindo meshes e céu."));
         if (ImGui::SliderFloat(UI("Brilho"), &global.Brightness, 0.0f, 3.0f, "%.2f")) touch();
@@ -6308,7 +6399,8 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
             ImGui::SetTooltip(UI("Mapeia brilho HDR para a faixa da tela. Reinhard é suave; ACES/Filmic preservam realces."));
     }
 
-    if (ImGui::CollapsingHeader(UI("Atmosfera"), ImGuiTreeNodeFlags_DefaultOpen))
+    if (SectionCatalog(MaraeUI::EditorIcon::Sphere, UI("Atmosfera"),
+            UI("Névoa, altura e densidade da atmosfera da cena.")))
     {
         if (ImGui::Checkbox(UI("Névoa"), &global.FogEnabled))
         {
@@ -6349,7 +6441,8 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
         }
     }
 
-    if (ImGui::CollapsingHeader(UI("Lente e textura de filme")))
+    if (SectionCatalog(MaraeUI::EditorIcon::Camera, UI("Lente e textura de filme"),
+            UI("Efeitos de lente da câmera, como aberração e grão de filme."), false))
     {
         if (ImGui::SliderFloat(UI("Força da vinheta"), &global.VignetteStrength, 0.0f, 1.0f, "%.2f")) touch();
         if (ImGui::SliderFloat(UI("Raio da vinheta"), &global.VignetteRadius, 0.1f, 1.0f, "%.2f")) touch();
@@ -6475,7 +6568,8 @@ void InspectorPanel::DrawGlobalScriptInspector(Application& app, Entity& entity)
         app.MarkDirty();
 
     ImGui::Spacing();
-    if (ImGui::CollapsingHeader(UI("Script C# Vinculado"), ImGuiTreeNodeFlags_DefaultOpen))
+    if (SectionCatalog(MaraeUI::EditorIcon::Script, UI("Script C# Vinculado"),
+            UI("Arquivo C# que controla a lógica global da cena.")))
     {
         if (script.ScriptPath.empty())
         {
@@ -6594,7 +6688,8 @@ void InspectorPanel::DrawGlobalScriptInspector(Application& app, Entity& entity)
     }
 
     ImGui::Spacing();
-    if (ImGui::CollapsingHeader(UI("Controle do Ambiente e Clima"), ImGuiTreeNodeFlags_DefaultOpen))
+    if (SectionCatalog(MaraeUI::EditorIcon::Sphere, UI("Controle do Ambiente e Clima"),
+            UI("Horário do dia, clima e condições do mundo em tempo real.")))
     {
         auto& lighting = app.GetScene().GetLightingManager();
         static float s_TimeOfDay = 12.0f;
@@ -6632,7 +6727,8 @@ void InspectorPanel::DrawGlobalScriptInspector(Application& app, Entity& entity)
     }
 
     ImGui::Spacing();
-    if (ImGui::CollapsingHeader(UI("Ações Globais na Cena")))
+    if (SectionCatalog(MaraeUI::EditorIcon::Apply, UI("Ações Globais na Cena"),
+            UI("Comandos globais disponíveis para scripts e o mundo."), false))
     {
         ImGui::TextDisabled(UI("Runs direct commands on every object in the scene:"));
 
@@ -6668,7 +6764,8 @@ void InspectorPanel::DrawGlobalScriptInspector(Application& app, Entity& entity)
     }
 
     ImGui::Spacing();
-    if (ImGui::CollapsingHeader(UI("Guia C# / Como Programar Comandos Globais")))
+    if (SectionCatalog(MaraeUI::EditorIcon::Script, UI("Guia C# / Como Programar Comandos Globais"),
+            UI("Exemplos de código C# para controlar o mundo."), false))
     {
         ImGui::TextWrapped(UI(
             "Em C#, você pode encontrar e comandar qualquer objeto ou o clima:\n\n"

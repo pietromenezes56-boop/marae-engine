@@ -455,15 +455,22 @@ bool Shader::Create()
         // interpolação do SubTexelFilter tira o serrilhado da borda. Nas
         // cascatas esparsas o piso fica menor para não repetir o borrão escuro
         // de vários metros que um piso alto criava no contato.
-        "    float minRadiusTexels = (cascade <= 1) ? 1.0 : 0.6;\n"
+        "    float minRadiusTexels = 0.35;\n"
         "    radiusUV = max(radiusUV, texelSize * minRadiusTexels);\n"
         "    radiusUV = min(radiusUV, texelSize * float(textureSize(u_ShadowCascadeMaps[0], 0).x) * 0.05);\n"
         "    float penumbraTexels = max(radiusUV.x / texelSize.x, radiusUV.y / texelSize.y);\n"
-        // Amostragem grossa (metade da resolução) no interior da sombra: se os 4
-        // cantos concordam (tudo iluminado ou tudo sombreado), evita o loop caro.
-        // Apenas nas bordas da sombra roda o filtro completo na resolução máxima.
-        "    vec2 coarseRadiusUV = max(radiusUV, texelSize * 2.0);\n"
-        "    float coarseSum = 0.0;\n"
+        // Amostragem grossa (metade da resolução) no interior da sombra: se todas
+        // as amostras concordam (tudo iluminado ou tudo sombreado), evita o loop
+        // caro. Apenas nas bordas da sombra roda o filtro completo.
+        // A pegada do teste precisa caber dentro do kernel fino e precisa incluir
+        // a amostra central. Com a pegada antiga (minimo de 2 texels, sem o
+        // centro) o teste declarava "sem sombra" onde o nucleo do filtro ainda
+        // via o oclusor: a espinha de sombras estreitas era apagada (faixa clara
+        // dentro da sombra) e o miolo ficava erodido em relacao a penumbra.
+        "    vec2 coarseRadiusUV = radiusUV * 0.70710678;\n"
+        "    float coarseSum = SampleCascadeVisibility(\n"
+        "        cascade, projCoords.xy, currentDepth - totalBias) *\n"
+        "        clamp(SampleCascadeOpacity(cascade, projCoords.xy), 0.0, 1.0);\n"
         "    vec2 coarseOffsets[4] = vec2[4](\n"
         "        vec2(-coarseRadiusUV.x, -coarseRadiusUV.y),\n"
         "        vec2( coarseRadiusUV.x, -coarseRadiusUV.y),\n"
@@ -478,7 +485,7 @@ bool Shader::Create()
         "        coarseSum += SampleCascadeVisibility(cascade, sampleUV, expectedDepth - totalBias) * sampleOpacity;\n"
         "    }\n"
         "    if (coarseSum <= 0.001) return 0.0;\n"
-        "    if (coarseSum >= 3.999) return 1.0;\n"
+        "    if (coarseSum >= 4.999) return 1.0;\n"
         "\n"
         // Use up to 32 sample counts only on shadow edges for smooth anti-aliasing.
         "    int sampleCount = penumbraTexels < 3.0 ? 8 : (penumbraTexels < 7.0 ? 16 : 32);\n"

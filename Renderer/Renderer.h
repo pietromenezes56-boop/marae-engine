@@ -55,7 +55,10 @@ public:
         bool editor2DMode = false,
         // Desenha a UI 2D (ScreenGui) por cima da cena. Desligado em renders
         // auxiliares (ex.: pré-visualização de câmera) que não devem mostrar UI.
-        bool renderUI = true
+        bool renderUI = true,
+        // Modo Modelador isolado (M-054): fundo cinza, sem céu nem grade do
+        // editor, e somente a entidade em edição é desenhada.
+        bool modelingIsolation = false
     );
 
     CameraRenderer& GetCameraRenderer();

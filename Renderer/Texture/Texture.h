@@ -27,6 +27,12 @@ public:
 	bool LoadCompressed(const std::string& path, bool srgb = true,
 	                   TextureCompression::Format format = TextureCompression::Format::Automatic);
 
+	// Cria uma textura RGBA 8-bit a partir de pixels crus gerados em CPU
+	// (ex.: gradientes procedurais usados pelo terreno para cor por altura).
+	// 'rgba' deve conter width*height*4 bytes em ordem row-major.
+	bool CreateFromPixels(int width, int height, const unsigned char* rgba,
+	                     bool srgb = true);
+
 	// Libera dados da CPU após upload para GPU (economiza RAM)
 	void ReleaseCPUData();
 

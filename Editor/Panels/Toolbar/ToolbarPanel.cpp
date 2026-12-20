@@ -26,7 +26,7 @@ void ToolbarPanel::DrawContents(Application& app)
     const auto tooltip = [](const char* text)
     {
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
-            ImGui::SetTooltip(UI("%s"), text);
+            ImGui::SetTooltip("%s", text);
     };
 
     // ?? GRUPO 1: Ferramentas de Transformação (ESQUERDA) ?????????????????
@@ -42,7 +42,7 @@ void ToolbarPanel::DrawContents(Application& app)
     pushGizmoActive(Application::GizmoMode::Translate);
     if (ImGui::Button(UI("##move"), btnSize)) app.SetGizmoMode(Application::GizmoMode::Translate);
     if (moveActive) ImGui::PopStyleColor();
-    tooltip("Mover (W)");
+    tooltip(L("toolbar.move"));
     {
         const ImVec2 rmin = ImGui::GetItemRectMin(), rmax = ImGui::GetItemRectMax();
         const float size = std::min(rmax.x - rmin.x, rmax.y - rmin.y) * 0.72f;
@@ -58,7 +58,7 @@ void ToolbarPanel::DrawContents(Application& app)
     pushGizmoActive(Application::GizmoMode::Rotate);
     if (ImGui::Button(UI("##rotate"), btnSize)) app.SetGizmoMode(Application::GizmoMode::Rotate);
     if (rotateActive) ImGui::PopStyleColor();
-    tooltip("Rotacionar (E)");
+    tooltip(L("toolbar.rotate"));
     {
         const ImVec2 rmin = ImGui::GetItemRectMin(), rmax = ImGui::GetItemRectMax();
         const float size = std::min(rmax.x - rmin.x, rmax.y - rmin.y) * 0.72f;
@@ -74,7 +74,7 @@ void ToolbarPanel::DrawContents(Application& app)
     pushGizmoActive(Application::GizmoMode::Scale);
     if (ImGui::Button(UI("##scale"), btnSize)) app.SetGizmoMode(Application::GizmoMode::Scale);
     if (scaleActive) ImGui::PopStyleColor();
-    tooltip("Escalar (R)");
+    tooltip(L("toolbar.scale"));
     {
         const ImVec2 rmin = ImGui::GetItemRectMin(), rmax = ImGui::GetItemRectMax();
         const float size = std::min(rmax.x - rmin.x, rmax.y - rmin.y) * 0.72f;
@@ -92,7 +92,7 @@ void ToolbarPanel::DrawContents(Application& app)
 
     // Play
     if (ImGui::Button(UI("##play"), btnSize)) app.SetEditorState(Application::EditorState::Play);
-    tooltip("Executar (Ctrl+P)");
+    tooltip(L("toolbar.play"));
     {
         ImVec2 rmin = ImGui::GetItemRectMin(), rmax = ImGui::GetItemRectMax();
         ImVec2 c = ImVec2((rmin.x+rmax.x)*0.5f,(rmin.y+rmax.y)*0.5f);
@@ -109,7 +109,7 @@ void ToolbarPanel::DrawContents(Application& app)
 
     // Pause
     if (ImGui::Button(UI("##pause"), btnSize)) app.SetEditorState(Application::EditorState::Pause);
-    tooltip("Pausar (Ctrl+Shift+P)");
+    tooltip(L("toolbar.pause"));
     {
         ImVec2 rmin = ImGui::GetItemRectMin(), rmax = ImGui::GetItemRectMax();
         ImVec2 c = ImVec2((rmin.x+rmax.x)*0.5f,(rmin.y+rmax.y)*0.5f);
@@ -125,7 +125,7 @@ void ToolbarPanel::DrawContents(Application& app)
 
     // Stop
     if (ImGui::Button(UI("##stop"), btnSize)) app.SetEditorState(Application::EditorState::Edit);
-    tooltip("Parar");
+    tooltip(L("toolbar.stop"));
     {
         ImVec2 rmin = ImGui::GetItemRectMin(), rmax = ImGui::GetItemRectMax();
         draw->AddRectFilled({rmin.x+6,rmin.y+4},{rmax.x-6,rmax.y-4},IM_COL32(255,255,255,255));

@@ -65,6 +65,11 @@ jobs:
           # Recursos carregados em runtime a partir do diretorio de trabalho.
           mkdir -p "$PKG/Engine/Localization"
           cp -r Engine/Localization/langs "$PKG/Engine/Localization/langs"
+          # Logo e icones do editor (sem isto a engine inicia sem a logo).
+          mkdir -p "$PKG/Editor/Branding"
+          cp -r Editor/Branding/. "$PKG/Editor/Branding/"
+          mkdir -p "$PKG/Editor/Thumbnails/Icons"
+          cp -r Editor/Thumbnails/Icons/. "$PKG/Editor/Thumbnails/Icons/"
           mkdir -p "$PKG/Assets"
           cp -r Assets/. "$PKG/Assets/"
           [ -d Docs ] && cp -r Docs "$PKG/Docs" || true

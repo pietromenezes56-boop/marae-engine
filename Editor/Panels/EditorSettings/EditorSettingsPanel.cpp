@@ -56,7 +56,7 @@ void EditorSettingsPanel::Draw(Application& app)
         for (int i = 0; i < 5; ++i)
             if (qualityValues[i] == app.GetGraphicsQuality()) qualityIndex = i;
         if (ImGui::Combo(L("settings.graphics"), &qualityIndex, qualityNames, 5))
-            app.SetGraphicsQuality(qualityValues[std::clamp(qualityIndex, 0, 4)]);
+            app.SetGraphicsQuality(qualityValues[std::clamp(qualityIndex, 0, 4)], true);
         ImGui::TextWrapped(UI("%s"), L("settings.quality_hint"));
         if (app.IsGraphicsSafetyFallbackActive())
         {

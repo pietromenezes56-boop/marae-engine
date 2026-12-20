@@ -107,7 +107,7 @@ void CodeEditor::RenderWindow(const char* aTitle, bool* pOpen)
     // mesmo quando sua aba não está selecionada. A documentação é uma janela
     // irmã do editor; renderize-a antes do Begin do editor para que o retorno
     // antecipado de uma aba inativa não a remova do DockSpace.
-    ScriptGuide::Render(&m_ShowScriptGuide);
+    ScriptGuide::Render(&m_ShowScriptGuide, IsLiodasFile());
 
     ImGui::SetNextWindowSize(ImVec2(900.0f, 650.0f), ImGuiCond_Appearing);
 
@@ -200,68 +200,12 @@ void CodeEditor::RenderToolbar()
     }
     else
     {
-        // Para Liodas: mostra botão de documentação
-        if (ImGui::Button(UI("Documentação Liodas")))
-        {
-            namespace fs = std::filesystem;
-            std::error_code ec;
-            fs::path docPath;
-            const fs::path rel("Docs/Scripting/LIODAS.md");
-            if (fs::exists(rel, ec) && !ec)
-            {
-                docPath = fs::absolute(rel, ec);
-            }
-            else
-            {
-#ifdef _WIN32
-                char exeBuf[MAX_PATH]{};
-                if (GetModuleFileNameA(NULL, exeBuf, MAX_PATH) > 0)
-                {
-                    fs::path dir = fs::path(exeBuf).parent_path();
-                    for (int up = 0; up < 4 && !dir.empty(); ++up)
-                    {
-                        const fs::path candidate = dir / rel;
-                        if (fs::exists(candidate, ec) && !ec)
-                        {
-                            docPath = candidate;
-                            break;
-                        }
-                        dir = dir.parent_path();
-                    }
-                }
-#else
-                // No Linux procuramos a documentacao subindo a partir do
-                // diretorio de trabalho (a engine roda da raiz do repo).
-                fs::path dir = fs::current_path(ec);
-                for (int up = 0; up < 5 && !dir.empty(); ++up)
-                {
-                    const fs::path candidate = dir / rel;
-                    if (fs::exists(candidate, ec) && !ec)
-                    {
-                        docPath = candidate;
-                        break;
-                    }
-                    dir = dir.parent_path();
-                }
-#endif
-            }
-            const std::string target = docPath.empty() ? rel.string() : docPath.make_preferred().string();
-#ifdef _WIN32
-            const INT_PTR res = reinterpret_cast<INT_PTR>(
-                ShellExecuteA(NULL, "open", target.c_str(), NULL, NULL, SW_SHOWNORMAL));
-            if (res <= 32)
-            {
-                ShellExecuteA(NULL, "open", "notepad.exe",
-                    ("\"" + target + "\"").c_str(), NULL, SW_SHOWNORMAL);
-            }
-#else
-            // No Linux abre com o aplicativo padrao do desktop.
-            const std::string cmd = "xdg-open '" + target + "' >/dev/null 2>&1 &";
-            std::system(cmd.c_str());
-#endif
-        }
+        // Keep the Liodas reference inside Marae; do not depend on an external
+        // Markdown viewer or on the documentation being installed next to the executable.
+        if (ImGui::Button(UI("Liodas Guide")))
+            m_ShowScriptGuide = true;
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip(UI("Documentação completa da linguagem Liodas."));
+            ImGui::SetTooltip(UI("Open the Liodas language and Marae API guide inside the editor."));
         ImGui::SameLine();
     }
     // Botão Salvar

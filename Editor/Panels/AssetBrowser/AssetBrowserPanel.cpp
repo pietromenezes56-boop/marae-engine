@@ -14,12 +14,19 @@
 #include "../../../Core/Diagnostics/DiagnosticLog.h"
 #include <imgui.h>
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <map>
+#include <mutex>
 #include <string>
 #include <string_view>
+#include <stdexcept>
+#include <system_error>
+#include <thread>
+#include <vector>
 #ifndef _WIN32
 #include "../../../Platform/Linux/FileDialogs.h"
 #endif
@@ -34,6 +41,32 @@
 #endif
 
 namespace fs = std::filesystem;
+
+struct AssetRefreshTask
+{
+    std::atomic<bool> CancelRequested{ false };
+    std::atomic<bool> IndexReady{ false };
+    std::atomic<bool> AudioReady{ false };
+    std::atomic<bool> Failed{ false };
+    std::atomic<bool> ImportReady{ false };
+    std::atomic<bool> ImportSucceeded{ false };
+    std::atomic<uintmax_t> ImportBytes{ 0 };
+    uintmax_t ImportTotalBytes = 0;
+    std::atomic<int> Stage{ 0 }; // 0 walking, 1 indexing, 2 audio, 3 complete
+    std::atomic<size_t> Visited{ 0 };
+    std::atomic<size_t> Processed{ 0 };
+    std::atomic<float> Progress{ 0.0f };
+    std::string Root;
+    std::string Error;
+    fs::path ImportSource;
+    fs::path ImportDestination;
+    fs::path ImportTemporary;
+    std::thread Worker;
+    AssetScanSnapshot Assets;
+    std::vector<Material> Materials;
+    std::vector<fs::path> Folders;
+    std::vector<std::shared_ptr<AudioClip>> Audio;
+};
 
 namespace
 {
@@ -157,7 +190,14 @@ namespace
         return projectRoot / "Assets" / folder;
     }
 
-    bool ImportAssetForFilter(AssetFilter filter, const std::string& projectRoot)
+    struct AssetImportRequest
+    {
+        fs::path Source;
+        fs::path Destination;
+    };
+
+    bool ChooseAssetImport(AssetFilter filter, const std::string& projectRoot,
+                           AssetImportRequest& request, std::string* errorMessage = nullptr)
     {
         const fs::path root = projectRoot.empty() ? fs::current_path() : fs::path(projectRoot);
         std::string filename;
@@ -210,13 +250,18 @@ namespace
         const fs::path destinationFolder = ImportFolder(filter, root, source);
         std::error_code error;
         fs::create_directories(destinationFolder, error);
-        if (error) return false;
+        if (error)
+        {
+            if (errorMessage) *errorMessage = error.message();
+            return false;
+        }
         fs::path destination = destinationFolder / source.filename();
         int suffix = 1;
         while (fs::exists(destination))
             destination = destinationFolder / (source.stem().string() + "_" + std::to_string(suffix++) + source.extension().string());
-        fs::copy_file(source, destination, fs::copy_options::none, error);
-        return !error;
+        request.Source = source;
+        request.Destination = destination;
+        return true;
     }
 
     bool ContainsInsensitive(std::string_view value, std::string_view lowerQuery)
@@ -308,6 +353,18 @@ namespace
     }
 }
 
+AssetBrowserPanel::AssetBrowserPanel() = default;
+
+AssetBrowserPanel::~AssetBrowserPanel()
+{
+    if (m_RefreshTask)
+    {
+        m_RefreshTask->CancelRequested.store(true, std::memory_order_relaxed);
+        if (m_RefreshTask->Worker.joinable())
+            m_RefreshTask->Worker.join();
+    }
+}
+
 void AssetBrowserPanel::Draw(Application& app)
 {
     std::string title = std::string(L("panel.assets")) + "###Assets";
@@ -319,28 +376,144 @@ void AssetBrowserPanel::Draw(Application& app)
     static bool refreshRequested = false;
     static bool validateRequested = false;
     static bool includeSubfolders = false;
+    static std::vector<fs::path> folderCache;
+    static std::map<fs::path, std::vector<fs::path>> folderChildren;
+    static std::string actionMessage;
+    static bool actionMessageIsError = false;
 
     const std::string projectRoot = app.GetProjectConfig().ProjectPath;
     if (m_ProjectRoot != projectRoot)
     {
+        if (m_RefreshTask)
+        {
+            m_RefreshTask->CancelRequested.store(true, std::memory_order_relaxed);
+            if (m_RefreshTask->Worker.joinable())
+                m_RefreshTask->Worker.join();
+            m_RefreshTask.reset();
+        }
         m_ProjectRoot = projectRoot;
         m_CurrentPath.clear();
         m_SelectedAsset = nullptr;
         app.SetSelectedAsset(nullptr);
+        actionMessage.clear();
+        actionMessageIsError = false;
     }
-    if (ImGui::Button(UI("Atualizar biblioteca##AssetRefresh")))
-        refreshRequested = true;
-    ImGui::SameLine();
-    if (ImGui::Button(UI("Validar##AssetValidate")))
-        validateRequested = true;
-    ImGui::SameLine();
-    if (ImGui::Button(UI("Importar asset##AssetImport")))
+    bool createCSharpScript = false;
+    bool createLiodasScript = false;
+    bool createMaterial = false;
+
+    if (m_RefreshTask) ImGui::BeginDisabled();
+    const bool importClicked = ImGui::Button(UI("Import##AssetImport"));
+    if (m_RefreshTask) ImGui::EndDisabled();
+    if (importClicked)
     {
-        if (ImportAssetForFilter(filter, projectRoot))
-            refreshRequested = true;
+        std::string importError;
+        AssetImportRequest request;
+        if (ChooseAssetImport(filter, projectRoot, request, &importError))
+        {
+            auto task = std::make_unique<AssetRefreshTask>();
+            task->Root = projectRoot;
+            task->Stage.store(4, std::memory_order_relaxed);
+            task->ImportSource = request.Source;
+            task->ImportDestination = request.Destination;
+            task->ImportTemporary = request.Destination.string() +
+                ".marae-importing-" + GUID::Generate();
+            std::error_code sizeError;
+            task->ImportTotalBytes = fs::file_size(request.Source, sizeError);
+            AssetRefreshTask* rawTask = task.get();
+            task->Worker = std::thread([rawTask]()
+            {
+                const fs::path temporaryPath = rawTask->ImportTemporary;
+                try
+                {
+                    std::ifstream input(rawTask->ImportSource, std::ios::binary);
+                    std::ofstream output(temporaryPath, std::ios::binary | std::ios::trunc);
+                    if (!input || !output)
+                        throw std::runtime_error("Could not open the source or temporary destination.");
+
+                    std::vector<char> buffer(1024 * 1024);
+                    while (input && !rawTask->CancelRequested.load(std::memory_order_relaxed))
+                    {
+                        input.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
+                        const std::streamsize count = input.gcount();
+                        if (count > 0)
+                        {
+                            output.write(buffer.data(), count);
+                            if (!output) throw std::runtime_error("Could not write the imported file.");
+                            const uintmax_t copied = rawTask->ImportBytes.fetch_add(
+                                static_cast<uintmax_t>(count), std::memory_order_relaxed) +
+                                static_cast<uintmax_t>(count);
+                            rawTask->Progress.store(rawTask->ImportTotalBytes == 0 ? 0.0f
+                                : std::min(1.0f, static_cast<float>(copied) /
+                                    static_cast<float>(rawTask->ImportTotalBytes)),
+                                std::memory_order_relaxed);
+                        }
+                    }
+                    output.flush();
+                    if (!output) throw std::runtime_error("Could not finish writing the imported file.");
+                    output.close();
+                    if (rawTask->CancelRequested.load(std::memory_order_relaxed))
+                    {
+                        std::error_code removeError;
+                        fs::remove(temporaryPath, removeError);
+                    }
+                    else
+                    {
+                        std::error_code moveError;
+                        fs::rename(temporaryPath, rawTask->ImportDestination, moveError);
+                        if (moveError) throw std::system_error(moveError, "Could not publish imported file");
+                        rawTask->ImportSucceeded.store(true, std::memory_order_relaxed);
+                    }
+                }
+                catch (const std::exception& error)
+                {
+                    rawTask->Error = error.what();
+                    rawTask->Failed.store(true, std::memory_order_relaxed);
+                    std::error_code removeError;
+                    fs::remove(temporaryPath, removeError);
+                }
+                rawTask->ImportReady.store(true, std::memory_order_release);
+            });
+            m_RefreshTask = std::move(task);
+            actionMessage = UI("Import started. You can cancel it while it is copying.");
+            actionMessageIsError = false;
+        }
+        else if (!importError.empty())
+        {
+            actionMessage = UI("Could not import this asset.");
+            actionMessage += " ";
+            actionMessage += importError;
+            actionMessageIsError = true;
+        }
     }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip(UI("Import a file into Assets/%s, based on the selected category."), FilterName(filter));
     ImGui::SameLine();
-    if (ImGui::Button(UI("Novo script C###AssetNewScript")))
+    if (ImGui::BeginMenu("+ Add##AssetActions"))
+    {
+        createCSharpScript = ImGui::MenuItem(UI("C# Script"));
+        createLiodasScript = ImGui::MenuItem(UI("Liodas Script"));
+        createMaterial = ImGui::MenuItem(UI("Material"));
+        ImGui::Separator();
+        if (ImGui::MenuItem(UI("Refresh library"))) refreshRequested = true;
+        if (ImGui::MenuItem(UI("Validate assets"))) validateRequested = true;
+        ImGui::Separator();
+        ImGui::MenuItem(UI("Include subfolders"), nullptr, &includeSubfolders);
+        ImGui::EndMenu();
+    }
+
+    ImGui::SameLine();
+    if (m_RefreshTask)
+    {
+        if (ImGui::SmallButton(UI("Cancel##AssetRefresh")))
+            m_RefreshTask->CancelRequested.store(true, std::memory_order_relaxed);
+    }
+    else if (ImGui::SmallButton(UI("Refresh##AssetRefresh")))
+        refreshRequested = true;
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip(UI("Rescan project assets and rebuild the folder tree."));
+
+    if (createCSharpScript)
     {
         const fs::path scriptFolder = projectRoot.empty()
             ? fs::path("Assets") / "Scripts"
@@ -358,7 +531,9 @@ void AssetBrowserPanel::Draw(Application& app)
             }
 
             std::ofstream scriptFile(scriptPath, std::ios::binary);
-            if (scriptFile)
+            if (!scriptFile)
+                createError = std::make_error_code(std::errc::io_error);
+            else
             {
                 scriptFile << "using MaraeEngine;\n\n"
                     << "// Anexe este script ao chassi. W/S aceleram e freiam; A/D viram.\n"
@@ -381,19 +556,34 @@ void AssetBrowserPanel::Draw(Application& app)
                     << "            transform.Rotate(0f, steering * TurnSpeed * deltaTime, 0f, Space.World);\n"
                     << "    }\n"
                     << "}\n";
-                if (scriptFile)
+                scriptFile.flush();
+                if (!scriptFile)
+                    createError = std::make_error_code(std::errc::io_error);
+                scriptFile.close();
+                if (scriptFile.fail() && !createError)
+                    createError = std::make_error_code(std::errc::io_error);
+                if (!createError)
                 {
                     refreshRequested = true;
-                    const fs::path relativePath = fs::relative(scriptPath, fs::path(projectRoot), createError);
-                    app.OpenScriptInInternalEditor(createError ? scriptPath.string() : relativePath.generic_string());
+                    const fs::path projectPath = projectRoot.empty()
+                        ? fs::current_path() : fs::path(projectRoot);
+                    const fs::path relativePath = scriptPath.lexically_relative(projectPath);
+                    app.OpenScriptInInternalEditor(relativePath.empty()
+                        ? fs::absolute(scriptPath).string() : relativePath.generic_string());
+                    actionMessage = UI("C# script saved and opened in the internal editor.");
+                    actionMessageIsError = false;
                 }
             }
         }
         if (createError)
-            ImGui::SetTooltip(UI("Não foi possível criar Assets/Scripts: %s"), createError.message().c_str());
+        {
+            actionMessage = UI("Could not create or save the C# script.");
+            actionMessage += " ";
+            actionMessage += createError.message();
+            actionMessageIsError = true;
+        }
     }
-    ImGui::SameLine();
-    if (ImGui::Button(UI("Novo script Liodas##AssetNewLiodasScript")))
+    if (createLiodasScript)
     {
         const fs::path scriptFolder = projectRoot.empty()
             ? fs::path("Assets") / "Scripts"
@@ -411,7 +601,9 @@ void AssetBrowserPanel::Draw(Application& app)
             }
 
             std::ofstream scriptFile(scriptPath, std::ios::binary);
-            if (scriptFile)
+            if (!scriptFile)
+                createError = std::make_error_code(std::errc::io_error);
+            else
             {
                 scriptFile << "import \"marae\" for Engine\n\n"
                     << "// Script Liodas - documentacao completa em Docs/Scripting/LIODAS.md\n\n"
@@ -423,64 +615,287 @@ void AssetBrowserPanel::Draw(Application& app)
                     << "  var pos = Engine.getPosition(Engine.entityId)\n"
                     << "  Engine.setPosition(Engine.entityId, pos[0], pos[1] + speed * dt, pos[2])\n"
                     << "}\n";
-                if (scriptFile)
+                scriptFile.flush();
+                if (!scriptFile)
+                    createError = std::make_error_code(std::errc::io_error);
+                scriptFile.close();
+                if (scriptFile.fail() && !createError)
+                    createError = std::make_error_code(std::errc::io_error);
+                if (!createError)
                 {
                     refreshRequested = true;
-                    const fs::path relativePath = fs::relative(scriptPath, fs::path(projectRoot), createError);
-                    app.OpenScriptInInternalEditor(createError ? scriptPath.string() : relativePath.generic_string());
+                    const fs::path projectPath = projectRoot.empty()
+                        ? fs::current_path() : fs::path(projectRoot);
+                    const fs::path relativePath = scriptPath.lexically_relative(projectPath);
+                    app.OpenScriptInInternalEditor(relativePath.empty()
+                        ? fs::absolute(scriptPath).string() : relativePath.generic_string());
+                    actionMessage = UI("Liodas script saved and opened in the internal editor.");
+                    actionMessageIsError = false;
                 }
             }
         }
         if (createError)
-            ImGui::SetTooltip(UI("Não foi possível criar Assets/Scripts: %s"), createError.message().c_str());
+        {
+            actionMessage = UI("Could not create or save the Liodas script.");
+            actionMessage += " ";
+            actionMessage += createError.message();
+            actionMessageIsError = true;
+        }
     }
-    if (filter != AssetFilter::All)
-    {
-        ImGui::SameLine();
-        ImGui::TextDisabled("Import: %s", FilterName(filter));
-    }
-    ImGui::SameLine();
-    if (ImGui::Button(UI("Novo material##AssetNewMaterial")))
+    if (createMaterial)
     {
         const fs::path materialFolder = projectRoot.empty()
             ? fs::path("Assets") / "Materials"
             : fs::path(projectRoot) / "Assets" / "Materials";
-        fs::create_directories(materialFolder);
+        std::error_code materialError;
+        fs::create_directories(materialFolder, materialError);
+        if (!materialError)
+        {
+            fs::path materialPath = materialFolder / "NewMaterial.mat";
+            int suffix = 1;
+            while (fs::exists(materialPath))
+                materialPath = materialFolder / ("NewMaterial_" + std::to_string(suffix++) + ".mat");
 
-        fs::path materialPath = materialFolder / "NewMaterial.mat";
-        int suffix = 1;
-        while (fs::exists(materialPath))
-            materialPath = materialFolder / ("NewMaterial_" + std::to_string(suffix++) + ".mat");
-
-        Material material;
-        material.Name = materialPath.stem().string();
-        material.GUID = GUID::Generate();
-        material.Color[0] = 1.0f;
-        material.Color[1] = 1.0f;
-        material.Color[2] = 1.0f;
-        material.Color[3] = 1.0f;
-        MaterialDatabase::RegisterMaterial(material);
-        MaterialSerializer::Save(material, materialPath.string());
-        refreshRequested = true;
+            Material material;
+            material.Name = materialPath.stem().string();
+            material.GUID = GUID::Generate();
+            material.Color[0] = material.Color[1] = material.Color[2] = material.Color[3] = 1.0f;
+            MaterialSerializer::Save(material, materialPath.string());
+            if (fs::is_regular_file(materialPath, materialError) && !materialError &&
+                fs::file_size(materialPath, materialError) > 0 && !materialError)
+            {
+                MaterialDatabase::RegisterMaterial(material);
+                refreshRequested = true;
+                actionMessage = UI("Material created in Assets/Materials.");
+                actionMessageIsError = false;
+            }
+            else if (!materialError)
+                materialError = std::make_error_code(std::errc::io_error);
+        }
+        if (materialError)
+        {
+            actionMessage = UI("Could not create the material.");
+            actionMessage += " ";
+            actionMessage += materialError.message();
+            actionMessageIsError = true;
+        }
     }
 
-    if (scannedProjectRoot != projectRoot || refreshRequested)
+    if (!actionMessage.empty())
     {
-        m_SelectedAsset = nullptr;
-        app.SetSelectedAsset(nullptr);
-        AssetDatabase::ScanAssets(projectRoot);
-        MaterialDatabase::ScanMaterials();
-        const fs::path audioFolder = projectRoot.empty()
-            ? fs::path("Assets") : fs::path(projectRoot) / "Assets";
-        AudioAssetLibrary::Get().Clear();
-        if (!projectRoot.empty())
-            AudioAssetLibrary::Get().Load(projectRoot);
-        AudioAssetLibrary::Get().ScanDirectory(audioFolder.string(), projectRoot);
-        if (!projectRoot.empty())
-            AudioAssetLibrary::Get().Save(projectRoot);
-        scannedProjectRoot = projectRoot;
+        if (actionMessageIsError)
+            ImGui::TextColored(ImVec4(1.0f, 0.40f, 0.35f, 1.0f), "%s", actionMessage.c_str());
+        else
+            ImGui::TextColored(ImVec4(0.45f, 0.85f, 0.55f, 1.0f), "%s", actionMessage.c_str());
+    }
+
+    if (m_RefreshTask && m_RefreshTask->ImportReady.load(std::memory_order_acquire))
+    {
+        AssetRefreshTask& task = *m_RefreshTask;
+        if (task.Worker.joinable()) task.Worker.join();
+        if (task.CancelRequested.load(std::memory_order_relaxed))
+        {
+            actionMessage = UI("Asset import cancelled. The incomplete copy was removed.");
+            actionMessageIsError = false;
+        }
+        else if (task.ImportSucceeded.load(std::memory_order_relaxed) && task.Root == projectRoot)
+        {
+            actionMessage = UI("Asset imported. Refreshing project index...");
+            actionMessageIsError = false;
+            refreshRequested = true;
+        }
+        else
+        {
+            actionMessage = UI("Asset import failed.");
+            if (!task.Error.empty()) actionMessage += " " + task.Error;
+            actionMessageIsError = true;
+        }
+        m_RefreshTask.reset();
+    }
+
+    const bool scanRequired = scannedProjectRoot != projectRoot || refreshRequested;
+    if (scanRequired && !m_RefreshTask)
+    {
+        auto task = std::make_unique<AssetRefreshTask>();
+        task->Root = projectRoot;
+        const std::vector<AssetInfo> previousAssets = AssetDatabase::GetAssets();
+        AssetRefreshTask* rawTask = task.get();
+        task->Worker = std::thread([rawTask, previousAssets]()
+        {
+            try
+            {
+                const fs::path root = rawTask->Root.empty()
+                    ? fs::current_path() : fs::path(rawTask->Root);
+                const fs::path assetsRoot = root / "Assets";
+                std::vector<fs::path> files;
+                std::error_code walkError;
+                fs::recursive_directory_iterator it(
+                    assetsRoot, fs::directory_options::skip_permission_denied, walkError), end;
+                for (; !walkError && it != end; it.increment(walkError))
+                {
+                    if (rawTask->CancelRequested.load(std::memory_order_relaxed)) break;
+                    std::error_code entryError;
+                    if (it->is_directory(entryError) && !entryError)
+                    {
+                        fs::path relative = it->path().lexically_relative(assetsRoot).lexically_normal();
+                        if (!relative.empty() && !relative.is_absolute() &&
+                            (relative.begin() == relative.end() || relative.begin()->string() != ".."))
+                            rawTask->Folders.push_back(std::move(relative));
+                    }
+                    else if (!entryError && it->is_regular_file(entryError) && !entryError)
+                    {
+                        files.push_back(it->path());
+                    }
+                    const size_t visited = rawTask->Visited.fetch_add(1, std::memory_order_relaxed) + 1;
+                    rawTask->Progress.store(std::min(0.45f,
+                        static_cast<float>(visited) / static_cast<float>(visited + 256)),
+                        std::memory_order_relaxed);
+                }
+                if (rawTask->CancelRequested.load(std::memory_order_relaxed))
+                {
+                    rawTask->Assets.Cancelled = true;
+                    rawTask->IndexReady.store(true, std::memory_order_release);
+                    return;
+                }
+
+                rawTask->Stage.store(1, std::memory_order_relaxed);
+                rawTask->Assets = AssetDatabase::BuildScanSnapshot(rawTask->Root, files,
+                    previousAssets, [rawTask](size_t current, size_t total)
+                    {
+                        rawTask->Processed.store(current + 1, std::memory_order_relaxed);
+                        const float ratio = total == 0 ? 1.0f
+                            : static_cast<float>(current + 1) / static_cast<float>(total);
+                        rawTask->Progress.store(0.45f + ratio * 0.40f, std::memory_order_relaxed);
+                        return !rawTask->CancelRequested.load(std::memory_order_relaxed);
+                    });
+                if (rawTask->Assets.Cancelled || rawTask->CancelRequested.load(std::memory_order_relaxed))
+                {
+                    rawTask->IndexReady.store(true, std::memory_order_release);
+                    return;
+                }
+
+                rawTask->Stage.store(2, std::memory_order_relaxed);
+                rawTask->Materials = MaterialDatabase::BuildScanSnapshot(root,
+                    [rawTask]() { return !rawTask->CancelRequested.load(std::memory_order_relaxed); });
+                if (rawTask->CancelRequested.load(std::memory_order_relaxed))
+                {
+                    rawTask->IndexReady.store(true, std::memory_order_release);
+                    return;
+                }
+                std::sort(rawTask->Folders.begin(), rawTask->Folders.end());
+                rawTask->Progress.store(0.88f, std::memory_order_relaxed);
+                rawTask->IndexReady.store(true, std::memory_order_release);
+            }
+            catch (const std::exception& error)
+            {
+                rawTask->Error = error.what();
+                rawTask->Failed.store(true, std::memory_order_relaxed);
+                rawTask->IndexReady.store(true, std::memory_order_release);
+            }
+        });
+        m_RefreshTask = std::move(task);
         refreshRequested = false;
-        validateRequested = false;
+    }
+
+    if (m_RefreshTask && m_RefreshTask->IndexReady.load(std::memory_order_acquire))
+    {
+        AssetRefreshTask& task = *m_RefreshTask;
+        if (task.Worker.joinable()) task.Worker.join();
+        if (task.Root != projectRoot || task.CancelRequested.load(std::memory_order_relaxed))
+        {
+            actionMessage = UI("Asset refresh cancelled. Existing library data was kept.");
+            actionMessageIsError = false;
+            m_RefreshTask.reset();
+        }
+        else if (task.Failed.load(std::memory_order_relaxed))
+        {
+            actionMessage = UI("Asset refresh failed.");
+            if (!task.Error.empty()) actionMessage += " " + task.Error;
+            actionMessageIsError = true;
+            m_RefreshTask.reset();
+        }
+        else
+        {
+            m_SelectedAsset = nullptr;
+            app.SetSelectedAsset(nullptr);
+            AssetDatabase::ApplyScanSnapshot(std::move(task.Assets));
+            MaterialDatabase::ApplyScanSnapshot(std::move(task.Materials));
+            folderCache = std::move(task.Folders);
+            folderChildren.clear();
+            for (const fs::path& folder : folderCache)
+                folderChildren[folder.parent_path()].push_back(folder);
+            scannedProjectRoot = projectRoot;
+            validateRequested = false;
+
+            task.Stage.store(3, std::memory_order_relaxed);
+            task.Progress.store(0.90f, std::memory_order_relaxed);
+            AssetRefreshTask* rawTask = &task;
+            const fs::path audioFolder = projectRoot.empty()
+                ? fs::path("Assets") : fs::path(projectRoot) / "Assets";
+            rawTask->Worker = std::thread([rawTask, audioFolder, projectRoot]()
+            {
+                try
+                {
+                    rawTask->Audio = AudioAssetLibrary::BuildScanSnapshot(
+                        audioFolder.string(), projectRoot,
+                        [rawTask]() { return !rawTask->CancelRequested.load(std::memory_order_relaxed); });
+                }
+                catch (const std::exception& error)
+                {
+                    rawTask->Error = error.what();
+                    rawTask->Failed.store(true, std::memory_order_relaxed);
+                }
+                rawTask->Progress.store(0.99f, std::memory_order_relaxed);
+                rawTask->AudioReady.store(true, std::memory_order_release);
+            });
+        }
+    }
+
+    if (m_RefreshTask && m_RefreshTask->AudioReady.load(std::memory_order_acquire))
+    {
+        AssetRefreshTask& task = *m_RefreshTask;
+        if (task.Worker.joinable()) task.Worker.join();
+        if (!task.CancelRequested.load(std::memory_order_relaxed) &&
+            !task.Failed.load(std::memory_order_relaxed) && task.Root == projectRoot)
+        {
+            AudioAssetLibrary::Get().ApplyScanSnapshot(std::move(task.Audio));
+            if (!projectRoot.empty()) AudioAssetLibrary::Get().Save(projectRoot);
+            actionMessage = UI("Asset library refreshed.");
+            actionMessageIsError = false;
+        }
+        else if (task.CancelRequested.load(std::memory_order_relaxed))
+        {
+            actionMessage = UI("Audio scan cancelled; asset and material index was refreshed.");
+            actionMessageIsError = false;
+        }
+        else
+        {
+            actionMessage = UI("Audio asset scan failed.");
+            if (!task.Error.empty()) actionMessage += " " + task.Error;
+            actionMessageIsError = true;
+        }
+        m_RefreshTask.reset();
+    }
+
+    if (m_RefreshTask)
+    {
+        const AssetRefreshTask& task = *m_RefreshTask;
+        const int stage = task.Stage.load(std::memory_order_relaxed);
+        const char* stageText = stage == 4 ? UI("Copying imported file")
+            : stage == 0 ? UI("Scanning folders")
+            : stage == 1 ? UI("Indexing assets")
+            : stage == 2 ? UI("Reading materials")
+            : UI("Inspecting audio files");
+        if (stage == 4)
+        {
+            ImGui::TextDisabled("%s (%.1f / %.1f MB)", stageText,
+                task.ImportBytes.load(std::memory_order_relaxed) / (1024.0 * 1024.0),
+                task.ImportTotalBytes / (1024.0 * 1024.0));
+        }
+        else
+            ImGui::TextDisabled("%s (%zu files)", stageText,
+                task.Visited.load(std::memory_order_relaxed));
+        ImGui::ProgressBar(task.Progress.load(std::memory_order_relaxed), ImVec2(-1.0f, 12.0f));
     }
     if (validateRequested)
     {
@@ -494,41 +909,8 @@ void AssetBrowserPanel::Draw(Application& app)
         validateRequested = false;
     }
 
-    ImGui::TextColored(ImVec4(0.45f, 0.80f, 1.0f, 1.0f), UI("Recursos do projeto"));
-    ImGui::TextDisabled(UI("Assets do jogo: arquivos, materiais, cenas, scripts e dependências."));
     const AssetScanStats& stats = AssetDatabase::GetLastScanStats();
-    ImGui::TextDisabled(UI("%zu assets | Texturas %zu | Meshes %zu | Cenas %zu | Scripts %zu"),
-                        stats.Total, stats.Textures, stats.Meshes, stats.Scenes, stats.Scripts);
-
     const auto& validationIssues = AssetDatabase::GetValidationIssues();
-    if (validationIssues.empty())
-    {
-        ImGui::TextColored(ImVec4(0.35f, 0.85f, 0.45f, 1.0f),
-                           UI("Banco validado: nenhuma referência quebrada."));
-    }
-    else if (ImGui::TreeNode(UI("Problemas encontrados##AssetIssues")))
-    {
-        for (const auto& issue : validationIssues)
-        {
-            ImGui::PushStyleColor(ImGuiCol_Text,
-                issue.Error ? ImVec4(1.0f, 0.4f, 0.4f, 1.0f)
-                            : ImVec4(1.0f, 0.8f, 0.3f, 1.0f));
-            ImGui::TextWrapped("%s: %s", issue.AssetPath.c_str(), issue.Message.c_str());
-            ImGui::PopStyleColor();
-        }
-        ImGui::TreePop();
-    }
-    const auto& unusedAssets = AssetDatabase::GetUnusedAssets();
-    if (!unusedAssets.empty() && ImGui::TreeNode(UI("Assets não usados##AssetUnused")))
-    {
-        ImGui::TextDisabled(UI("Isto é apenas uma sugestão; nada será removido automaticamente."));
-        for (const auto& path : unusedAssets)
-            ImGui::BulletText("%s", path.c_str());
-        ImGui::TreePop();
-    }
-
-    // A navegação é apenas visual: os arquivos continuam no caminho Assets/ e
-    // mantêm os mesmos GUIDs usados por cenas, prefabs e scripts.
     const fs::path assetsRoot = projectRoot.empty() ? fs::path{} : fs::path(projectRoot) / "Assets";
     fs::path currentFolder = assetsRoot / m_CurrentPath;
     std::error_code folderError;
@@ -538,67 +920,111 @@ void AssetBrowserPanel::Draw(Application& app)
         currentFolder = assetsRoot;
     }
 
-    ImGui::TextDisabled(UI("Localização"));
-    if (ImGui::SmallButton(UI("Assets##AssetRoot")))
+    ImGui::BeginChild("##AssetWorkspace", ImVec2(0.0f, 0.0f), false);
+    const float sidebarWidth = std::clamp(ImGui::GetContentRegionAvail().x * 0.23f, 145.0f, 205.0f);
+    ImGui::BeginChild("##AssetTree", ImVec2(sidebarWidth, 0.0f), true);
+    ImGui::TextDisabled(UI("Project"));
+    if (ImGui::Selectable(UI("Assets##AssetRoot"), filter == AssetFilter::All && m_CurrentPath.empty()))
+    {
+        filter = AssetFilter::All;
         m_CurrentPath.clear();
-    fs::path breadcrumb;
-    fs::path selectedBreadcrumb = m_CurrentPath;
-    bool breadcrumbSelected = false;
-    for (const auto& part : m_CurrentPath)
-    {
-        if (part.empty() || part == ".")
-            continue;
-        ImGui::SameLine();
-        ImGui::TextDisabled("/");
-        breadcrumb /= part;
-        ImGui::SameLine();
-        const std::string label = part.string() + "##AssetCrumb_" + breadcrumb.generic_string();
-        if (ImGui::SmallButton(label.c_str()))
-        {
-            selectedBreadcrumb = breadcrumb;
-            breadcrumbSelected = true;
-        }
     }
-    if (breadcrumbSelected)
-        m_CurrentPath = selectedBreadcrumb;
 
-    ImGui::BeginChild("##AssetFolderStrip", ImVec2(0.0f, 58.0f), true);
-    if (!m_CurrentPath.empty())
+    struct AssetCategory { const char* Name; const char* Folder; AssetFilter Filter; };
+    static constexpr AssetCategory categories[] = {
+        { "Textures", "Textures", AssetFilter::Texture },
+        { "Models", "Models", AssetFilter::Mesh3D },
+        { "2D Meshes", "Meshes2D", AssetFilter::Mesh2D },
+        { "Materials", "Materials", AssetFilter::Material },
+        { "Audio", "Audio", AssetFilter::Audio },
+        { "Scenes", "Scenes", AssetFilter::Scene },
+        { "Prefabs", "Prefabs", AssetFilter::Prefab },
+        { "Scripts", "Scripts", AssetFilter::Script },
+        { "Other", "Imported", AssetFilter::All }
+    };
+    const auto drawFolderChildren = [&](auto&& self, const fs::path& parent, int depth) -> void
     {
-        if (ImGui::SmallButton(UI("..##AssetParentFolder")))
-            m_CurrentPath = m_CurrentPath.parent_path();
-        ImGui::SameLine();
-    }
-    size_t folderCount = 0;
-    folderError.clear();
-    if (!projectRoot.empty() && fs::is_directory(currentFolder, folderError))
-    {
-        for (fs::directory_iterator it(currentFolder, folderError), end; !folderError && it != end; it.increment(folderError))
+        if (depth >= 12)
+            return;
+        const auto children = folderChildren.find(parent);
+        if (children == folderChildren.end())
+            return;
+        for (const fs::path& folder : children->second)
         {
-            std::error_code entryError;
-            if (!it->is_directory(entryError) || entryError)
-                continue;
-            const std::string folderName = it->path().filename().string();
-            const std::string folderButton = "[+] " + folderName + "##AssetFolder_" + folderName;
-            if (ImGui::SmallButton(folderButton.c_str()))
-                m_CurrentPath /= it->path().filename();
-            ImGui::SameLine();
-            ++folderCount;
+            const std::string rel = folder.generic_string();
+            const bool selectedFolder = m_CurrentPath.lexically_normal() == folder.lexically_normal();
+            const std::string label = folder.filename().string() + "##Folder_" + rel;
+            const bool hasChildren = folderChildren.find(folder) != folderChildren.end();
+            if (hasChildren)
+            {
+                const bool open = ImGui::TreeNodeEx(label.c_str(),
+                    ImGuiTreeNodeFlags_SpanAvailWidth | (selectedFolder ? ImGuiTreeNodeFlags_Selected : 0));
+                if (ImGui::IsItemClicked())
+                    m_CurrentPath = folder;
+                if (open)
+                {
+                    self(self, folder, depth + 1);
+                    ImGui::TreePop();
+                }
+            }
+            else if (ImGui::Selectable(label.c_str(), selectedFolder))
+                m_CurrentPath = folder;
+        }
+    };
+    for (const AssetCategory& category : categories)
+    {
+        const fs::path categoryPath(category.Folder);
+        const bool selectedCategory = filter == category.Filter &&
+            m_CurrentPath.lexically_normal() == categoryPath.lexically_normal();
+        const bool hasChildren = folderChildren.find(categoryPath) != folderChildren.end();
+        const std::string categoryLabel = std::string(category.Name) + "##Category_" + category.Folder;
+        if (hasChildren)
+        {
+            const bool open = ImGui::TreeNodeEx(categoryLabel.c_str(),
+                ImGuiTreeNodeFlags_SpanAvailWidth | (selectedCategory ? ImGuiTreeNodeFlags_Selected : 0));
+            if (ImGui::IsItemClicked())
+            {
+                filter = category.Filter;
+                m_CurrentPath = categoryPath;
+            }
+            if (open)
+            {
+                drawFolderChildren(drawFolderChildren, categoryPath, 1);
+                ImGui::TreePop();
+            }
+        }
+        else if (ImGui::Selectable(categoryLabel.c_str(), selectedCategory))
+        {
+            filter = category.Filter;
+            m_CurrentPath = categoryPath;
         }
     }
-    if (folderCount == 0)
-        ImGui::TextDisabled(UI("Nenhuma subpasta neste local."));
     ImGui::EndChild();
-
-    ImGui::Checkbox(UI("Incluir subpastas##AssetRecursiveView"), &includeSubfolders);
     ImGui::SameLine();
-
-    const char* filters[] = { "Todos", "Texturas", "Modelos 3D", "Meshes 2D", "Materiais", "Sons", "Cenas", "Prefabs", "Scripts" };
-    int filterIndex = static_cast<int>(filter);
-    ImGui::SetNextItemWidth(150.0f);
-    if (ImGui::Combo(UI("Categoria##AssetFilter"), &filterIndex, filters, IM_ARRAYSIZE(filters)))
-        filter = static_cast<AssetFilter>(std::clamp(filterIndex, 0, 8));
-    ImGui::SameLine();
+    ImGui::BeginChild("##AssetContents", ImVec2(0.0f, 0.0f), false);
+    ImGui::TextDisabled(UI("%zu assets | Textures %zu | Meshes %zu | Scenes %zu | Scripts %zu"),
+                        stats.Total, stats.Textures, stats.Meshes, stats.Scenes, stats.Scripts);
+    if (ImGui::TreeNode(UI("Validation and unused assets##AssetDiagnostics")))
+    {
+        if (validationIssues.empty())
+            ImGui::TextColored(ImVec4(0.35f, 0.85f, 0.45f, 1.0f), UI("No broken asset references."));
+        else
+            for (const auto& issue : validationIssues)
+            {
+                ImGui::PushStyleColor(ImGuiCol_Text,
+                    issue.Error ? ImVec4(1.0f, 0.4f, 0.4f, 1.0f)
+                                : ImVec4(1.0f, 0.8f, 0.3f, 1.0f));
+                ImGui::TextWrapped("%s: %s", issue.AssetPath.c_str(), issue.Message.c_str());
+                ImGui::PopStyleColor();
+            }
+        const auto& unusedAssets = AssetDatabase::GetUnusedAssets();
+        if (!unusedAssets.empty())
+        {
+            ImGui::SeparatorText(UI("Unused assets (suggestions only)"));
+            for (const auto& path : unusedAssets) ImGui::BulletText("%s", path.c_str());
+        }
+        ImGui::TreePop();
+    }
     ImGui::SetNextItemWidth(-1.0f);
     ImGui::InputTextWithHint("##AssetSearch", "Search by name or path...",
                              searchBuffer, sizeof(searchBuffer));
@@ -735,6 +1161,8 @@ void AssetBrowserPanel::Draw(Application& app)
         ImGui::TextDisabled(UI("Releia o asset e valide as dependências."));
     }
     DrawAssetDetails(app, app.GetSelectedAsset());
+    ImGui::EndChild(); // AssetContents
+    ImGui::EndChild(); // AssetWorkspace
     ImGui::End();
 }
 

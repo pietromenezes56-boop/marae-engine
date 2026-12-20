@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 #include <unordered_map>
+#include <functional>
 
 class AudioAssetLibrary
 {
@@ -26,7 +27,12 @@ public:
 
     // Reimporta todos os arquivos de áudio encontrados em `directory`.
     void ScanDirectory(const std::string& directory,
-                       const std::string& projectRoot = "");
+                       const std::string& projectRoot = "",
+                       const std::function<bool()>& keepGoing = {});
+    static std::vector<std::shared_ptr<AudioClip>> BuildScanSnapshot(
+        const std::string& directory, const std::string& projectRoot,
+        const std::function<bool()>& keepGoing = {});
+    void ApplyScanSnapshot(std::vector<std::shared_ptr<AudioClip>>&& clips);
 
     // --- Lookup -----------------------------------------------------------
 
@@ -45,7 +51,8 @@ public:
     void Save(const std::string& projectRoot) const;
 
     // Carrega o manifesto e reconstrói a library
-    void Load(const std::string& projectRoot);
+    void Load(const std::string& projectRoot,
+              const std::function<bool()>& keepGoing = {});
 
     // Remove clip pelo ID
     void Remove(const std::string& id);

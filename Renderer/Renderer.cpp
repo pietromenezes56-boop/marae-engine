@@ -420,7 +420,8 @@ void Renderer::Render(
     bool cameraOrthographic,
     float cameraOrthoSize,
     bool editor2DMode,
-    bool renderUI)
+    bool renderUI,
+    bool modelingIsolation)
 {
     if (viewportWidth <= 0) viewportWidth = 1;
     if (viewportHeight <= 0) viewportHeight = 1;
@@ -573,11 +574,14 @@ void Renderer::Render(
     // Um fundo neutro mantém sprites e formas legíveis no editor.
     if (editor2DMode)
         glClearColor(0.16f, 0.17f, 0.19f, 1.0f);
+    else if (modelingIsolation)
+        // Fundo neutro do modo Modelador isolado (M-054), sem o ceu do editor.
+        glClearColor(0.22f, 0.22f, 0.24f, 1.0f);
     else
         glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-    if (!editor2DMode)
+    if (!editor2DMode && !modelingIsolation)
     {
         const auto skyStart = std::chrono::steady_clock::now();
         m_SkyRenderer.Render(
@@ -812,7 +816,8 @@ void Renderer::Render(
         showAxis,
         showGrid,
         gridRenderDistance,
-        editor2DMode
+        editor2DMode,
+        modelingIsolation
     );
 
     BlendedSettings settings = BuildFallbackFromGlobalLight(globalLight, ambientLight, shadowIntensity);

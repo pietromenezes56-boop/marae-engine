@@ -102,45 +102,41 @@ namespace
              "Audio: Audio.Play/PlayById; AudioComponent Play/Stop/isPlaying/volume/loop/pitch. Animação: enabled/isPlaying/playOnStart/time/speed/weight/clipName/clipId/currentState/Play/Pause/Stop/SetBool. Camera: enabled/previewEnabled/orthographic/fieldOfView/nearClip/farClip/orthographicSize. Mesh: meshName/visible/color. Material: albedo/metallic/smoothness.\n\n"
              "Light: enabled/castShadows/useTemperature/distanceSoftening/indirectContribution/type/intensity/color/range/spotAngle/sourceRadius/shadowSoftness/shadowStrength/contactShadowStrength/temperatureKelvin. GlobalLight: enabled/ambientIntensity/ambientColor/exposure/shadowStrength/fogEnabled/fogColor/fogDensity/fogStart/fogEnd/cloudsEnabled/cloudMovementEnabled/cloudAmount/cloudSpeed. UIElement: veja a seção UI 2D. ScriptBehaviour: callbacks, Invoke/InvokeRepeating/CancelInvoke/IsInvoking/Call. EventSystem: Subscribe/Unsubscribe/Trigger; eventos padrão SceneLoadedEvent, PlayStateChangedEvent, EntityCreatedEvent, EntityDestroyedEvent. Veja os arquivos públicos do SDK para assinaturas completas; a referência acompanha MaraeApi.Version.",
              "Entity? alvo = Entity.FindWithTag(\"Player\");\nif (alvo != null)\n{\n    alvo.transform.localScale = Vector3.one * 1.25f;\n    Rigidbody? corpo = alvo.GetComponent<Rigidbody>();\n    if (corpo != null)\n    {\n        corpo.useGravity = true;\n        corpo.continuousCollision = true;\n    }\n}\n\nColor ciano = Color.Cyan;\nColor personalizado = Color.FromByte(20, 120, 255);"},
-            {"Liodas — segunda linguagem", "A Marae também suporta scripts em Liodas (.liodas), linguagem interpretada tipo Wren — sem compilação, iteração instantânea.",
-             "Use Liodas para protótipos, lógica simples, UI e gameplay casual. Use C# para jogos completos, performance e API tipada completa. Os dois podem coexistir na mesma cena (um por entidade).\n\n"
-             "Como usar: no Inspector da entidade, Script → 'Criar script' → escolha Liodas; ou 'Novo script Liodas' no menu Adicionar Componente; ou botão 'Novo script Liodas' no Asset Browser. O arquivo vai para Assets/Scripts/<Nome>.liodas e pode ser aberto no Editor Interno ou VS Code.\n\n"
-             "Um script Liodas é um módulo com variáveis de nível superior. Callbacks: onStart, onUpdate(dt), onFixedUpdate(dt), onCollisionEnter/Stay/Exit(otherId), onDestroy. A API da engine fica no módulo nativo importado como 'marae'. Documentação completa: Docs/Scripting/LIODAS.md.\n\n"
-             "Vantagens: não precisa compilar — edita e dá Play. Desvantagens: interpretado (mais lento em lógica pesada por frame) e API menos rica que a C#.",
-             "import \"marae\" for Engine\n\nvar speed = 4.0\n\nvar onStart = fn() {\n  Engine.log(\"Player pronto!\")\n}\n\nvar onUpdate = fn(dt) {\n  var h = Engine.inputAxis(\"Horizontal\")\n  var v = Engine.inputAxis(\"Vertical\")\n  var vel = Engine.getVelocity(Engine.entityId)\n  Engine.setVelocity(Engine.entityId, h * speed, vel[1], -v * speed)\n}\n\nvar onCollisionEnter = fn(otherId) {\n  Engine.log(\"Colidiu com: %(Engine.getName(otherId))\")\n}"},
-            {"Liodas — sintaxe essencial", "A linguagem Liodas (fork de Wren) em poucos minutos: variáveis, funções, listas, mapas, condicionais e loops.",
-             "Liodas é interpretada: não precisa compilar — edite o .liodas, salve e dê Play. Sintaxe parecida com JavaScript/GDScript.\n\n"
-             "• Variáveis: 'var nome = valor' declara (em módulo, script ou dentro de blocos). 'let' e 'const' também existem ('const' cria valor imutável).\n"
-             "• Funções são lambdas: 'var f = fn(a, b) { return a + b }'. Chame com f(1, 2). Use 'func' como sinônimo de 'fn'.\n"
-             "• Interpolação de string: %(expressão) dentro de aspas — ex.: \"Olá %(nome)!\". Não use ${}.\n"
-             "• Operadores: + - * / % ; comparação == != < > <= >= ; lógicos com '&&' '||' '!' (aliases: and, or, not).\n"
-             "• Atribuição composta: '+= -= *= /= %=' (ex.: 'x += 1' equivale a 'x = x + 1'). Funciona em variáveis, fields ('_hp += 10') e propriedades ('enemy.hp -= 5').\n"
-             "• Listas (0-indexadas): var p = [1, 2, 3]; p[0]; p.count; p.add(x); p.removeAt(i).\n"
-             "• Mapas: var m = {\"hp\": 100, \"mp\": 50}; acesso m[\"hp\"].\n"
-             "• Condicionais: if (...) { } else { } (também 'elif'). Loops: for (i in 1..10) { } (range inclusivo) e while (...) { }.\n"
-             "• Comentários: '//' de linha e '/* */' de bloco (podem aninhar).\n"
-             "• Módulos: import \"nome\" for Alias — 'marae' é o módulo nativo da engine; outros .liodas do projeto também podem ser importados.",
-             "import \"marae\" for Engine\n\n// Variáveis e funções\nvar speed = 4.0\nvar dobro = fn(x) { return x * 2 }\n\n// Interpolação de string\nvar greet = fn(n) { Engine.log(\"Olá %(n)!\") }\n\n// Listas (0-indexadas) e mapas\nvar pos = [1.0, 2.0, 3.0]\nEngine.log(pos[1])              // 2.0\nvar stats = {\"hp\": 100, \"mp\": 50}\nstats[\"hp\"] = 80\n\n// Condicionais e loops\nif (speed > 5) {\n  Engine.log(\"rápido\")\n} else {\n  Engine.log(\"devagar\")\n}\nfor (i in 1..10) { Engine.log(i) }   // range inclusivo\nwhile (speed > 0) { speed = speed - 1 }\n\n// Atribuição composta: += -= *= /= %=\nspeed += 2          // speed = speed + 2\nspeed *= 0.5        // desacelera pela metade\n\n// Métodos numéricos: .floor .ceil .sqrt .sin .cos .abs .round\nvar r = (9 / 2).floor"},
-            {"Liodas — módulo Engine (API)", "Todas as funções nativas ficam na classe foreign Engine, importada de 'marae'. Use Engine.entityId para agir sobre a própria entidade.",
-             "Importe com: import \"marae\" for Engine. Os ids são números; use Engine.entityId para a entidade dona do script.\n\n"
-             "• Log / tempo / cena: Engine.log(msg), Engine.time, Engine.deltaTime, Engine.entityId, Engine.entityCount().\n"
-             "• Transform: getPosition/setPosition, getEuler/setEuler (graus), getScale/setScale, getActive/setActive, getName/setName, getTag/setTag.\n"
-             "• Movimento: translate(id,dx,dy,dz) no espaço local; rotate(id,rx,ry,rz) acumula em graus; lookAt(id,x,y,z) aponta o +Z; getForward/getRight/getUp retornam [x,y,z].\n"
-             "• Busca: findByName(nome) e findByTag(tag) retornam id (0 se não achar); findAllByTag(tag) retorna [id, ...].\n"
-             "• Hierarquia: getParent, getChildCount, getChild(id,index), getChildren (filhos diretos) e setParent(child,parent) (rejeita ciclos).\n"
-             "• Física: getVelocity/setVelocity/addVelocity, getMass/setMass, getUseGravity/setUseGravity e raycast(ox,oy,oz,dx,dy,dz,maxDist).\n"
-             "• Recursos: luz (enableLight/…), partículas, UI 2D, input (inputAction/inputAxis), áudio (playSound/…) e animação (animPlay/…).\n"
-             "• Criação / destruição: spawn(tipo,x,y,z), createEntity(), instantiate(id) (clona entidade e componentes), destroy(id), destroyHierarchy(id).\n"
-             "• Propriedades genéricas: getProp/setProp/getProps usam 'grupo.campo' (ex.: \"ui.text\", \"light.intensity\", \"mass\").\n\n"
-             "Referência completa: Docs/Scripting/LIODAS.md.",
-             "import \"marae\" for Engine\n\nvar onUpdate = fn(dt) {\n  // Metadados e rotação em graus\n  Engine.log(\"Nome: %(Engine.getName(Engine.entityId))\")\n  Engine.rotate(Engine.entityId, 0.0, 90.0 * dt, 0.0)\n\n  // Busca por tag + direção para o alvo\n  var boss = Engine.findByTag(\"Boss\")\n  if (boss != 0) {\n    var bp = Engine.getPosition(boss)\n    Engine.lookAt(Engine.entityId, bp[0], bp[1], bp[2])\n  }\n\n  // Propriedade genérica por nome\n  Engine.setProp(Engine.entityId, \"mass\", 2.5)\n}\n\nvar onCollisionEnter = fn(otherId) {\n  var fwd = Engine.getForward(Engine.entityId)\n  Engine.addVelocity(otherId, fwd[0] * 5.0, 0.0, fwd[2] * 5.0)\n}"},
-            {"Liodas — receitas e exemplos", "Padrões prontos para copiar: perseguir alvo, spawnar clones ao colidir e percorrer a hierarquia.",
-             "Perseguir: guarde o id do alvo em onStart (Engine.findByName) e no onUpdate calcule a direção, aplique setVelocity e vire com lookAt.\n\n"
-             "Coletar: em onCollisionEnter compare Engine.getName(otherId); some pontos e use Engine.setActive(Engine.entityId, false) para sumir.\n\n"
-             "Spawnar clones: var c = Engine.instantiate(Engine.entityId) cria uma cópia; reposicione com setPosition e marque com setTag.\n\n"
-             "Percorrer a hierarquia: getChildCount + getChild(id, i) para filhos diretos; getChildren para a lista; getParent para subir.\n\n"
-             "Dica de performance: guarde o id do alvo em vez de buscar pelo nome todo frame; evite loops pesados por frame (nesse caso prefira C#).",
-             "import \"marae\" for Engine\n\nvar player = 0\nvar speed = 3.0\n\nvar onStart = fn() {\n  player = Engine.findByName(\"Player\")   // 0 se não existir\n}\n\n// 1) Perseguir o jogador\nvar onUpdate = fn(dt) {\n  if (player == 0) { return }\n  var me = Engine.getPosition(Engine.entityId)\n  var p  = Engine.getPosition(player)\n  var dx = p[0] - me[0]\n  var dz = p[2] - me[2]\n  var dist = (dx * dx + dz * dz).sqrt\n  if (dist > 0.01) {\n    Engine.setVelocity(Engine.entityId, dx / dist * speed, 0.0, dz / dist * speed)\n    Engine.lookAt(Engine.entityId, p[0], me[1], p[2])\n  }\n}\n\n// 2) Spawnar um clone ao colidir com o jogador\nvar onCollisionEnter = fn(otherId) {\n  if (Engine.getName(otherId) == \"Player\") {\n    var clone = Engine.instantiate(Engine.entityId)\n    if (clone != 0) {\n      Engine.setTag(clone, \"Enemy\")\n      Engine.setPosition(clone, 0.0, 1.0, 0.0)\n    }\n  }\n}\n\n// 3) Percorrer os filhos diretos\nvar listarFilhos = fn() {\n  var n = Engine.getChildCount(Engine.entityId)\n  var i = 0\n  while (i < n) {\n    Engine.log(\"Filho %(i): id %(Engine.getChild(Engine.entityId, i))\")\n    i = i + 1\n  }\n}"}
+            {"Liodas — getting started", "Liodas is Marae's interpreted scripting language, embedded in the editor and game runtime.",
+             "Create a .liodas file from the entity Script section, the Add Component menu, or the Assets panel. Attach it to the entity that should own the behavior, save it, then press Play. No separate compile step is required. The built-in guide button opens this reference without leaving the editor.\n\n"
+             "A Liodas script is a module, not a class. Top-level variables live for that script instance. A scene may use C# and Liodas on different entities. Liodas is convenient for short gameplay logic; use C# for CPU-heavy work or when you need the broader typed SDK.",
+             "import \"marae\" for Engine\n\nvar speed = 4.0\n\nvar onStart = fn() {\n  Engine.log(\"Player ready: %(Engine.getName(Engine.entityId))\")\n}\n\nvar onUpdate = fn(dt) {\n  var axis = Engine.inputAxis(\"Horizontal\")\n  var velocity = Engine.getVelocity(Engine.entityId)\n  Engine.setVelocity(Engine.entityId, axis * speed, velocity[1], velocity[2])\n}"},
+            {"Liodas — syntax", "A practical Wren-derived syntax reference for variables, functions, collections, control flow, and modules.",
+             "Use var for mutable values; const for constants. Functions are fn(...) closures. Lists use zero-based indices; maps use key/value pairs. Strings interpolate expressions with %(expression).\n\n"
+             "Operators: + - * / %, comparisons == != < > <= >=, boolean && || ! (and/or/not aliases are also accepted). Compound assignment supports += -= *= /= %= on variables, fields, and properties; not on list subscripts.\n\n"
+             "Control flow: if/else/elif, for (item in collection), inclusive ranges such as 1..5, and while. Comments use // or /* ... */. Import a project module with import \"path/name\" for Alias; the Marae native module is import \"marae\" for Engine.",
+             "import \"marae\" for Engine\n\nvar speed = 4.0\nconst maximum = 10\nvar double = fn(value) { return value * 2 }\n\nvar position = [1.0, 2.0, 3.0]\nposition.add(4.0)\nvar stats = {\"health\": 100, \"score\": 0}\nstats[\"score\"] += 10\n\nif (stats[\"health\"] > 0) {\n  for (i in 1..3) { Engine.log(\"step %(i)\") }\n} else {\n  Engine.log(\"defeated\")\n}\n\nvar distance = (9.0 * 9.0).sqrt"},
+            {"Liodas — lifecycle and debugging", "Understand when the runtime invokes entity-script callbacks and how to find common setup errors.",
+             "Supported callbacks: onStart(), onUpdate(dt), onFixedUpdate(dt), onCollisionEnter(otherId), onCollisionStay(otherId), onCollisionExit(otherId), and onDestroy(). Missing callbacks are optional. onStart is attempted once per component; onUpdate runs per frame and onFixedUpdate uses the physics step. Collision callbacks arrive only when the physics system reports a contact/trigger event.\n\n"
+             "The engine injects entityId into the module. Serialized Inspector values are injected before the source only for simple numbers, booleans, and strings; arrays/objects and identifiers beginning with underscore are skipped. Avoid declaring a second top-level variable with the same name.\n\n"
+             "When nothing runs: confirm the component is attached to the intended entity, enabled, the file is saved, the project is in Play, and the runtime reports no Liodas load error. Check the Debug panel for runtime messages. Liodas does not use the C# Roslyn compile button.",
+             "import \"marae\" for Engine\n\nvar elapsed = 0.0\n\nvar onStart = fn() {\n  Engine.log(\"Liodas started for entity %(Engine.entityId)\")\n}\n\nvar onUpdate = fn(dt) {\n  elapsed += dt\n}\n\nvar onCollisionEnter = fn(otherId) {\n  Engine.log(\"Contact with entity %(otherId)\")\n}\n\nvar onDestroy = fn() {\n  Engine.log(\"Liodas entity destroyed\")\n}"},
+            {"Liodas — Engine API reference", "The complete native Engine surface registered by LiodasRuntime.cpp.",
+             "Identity/time: log(message), time, deltaTime, entityId, entityCount(). Transform: getPosition/setPosition, getEuler/setEuler (degrees), getScale/setScale, getActive/setActive, getName/setName, getTag/setTag. Movement: translate (local-space delta), rotate (accumulated degrees), lookAt (+Z forward), getForward/getRight/getUp.\n\n"
+             "Search/hierarchy: findByName, findByTag, findAllByTag, getParent, getChildCount, getChild, getChildren, setParent. Missing entity IDs are 0; missing property reads return null; mutators return bool where applicable.\n\n"
+             "Physics: raycast(origin, direction, maxDistance) returns [] or [entityId, hitX, hitY, hitZ, normalX, normalY, normalZ, distance]; get/set/addVelocity, get/setMass, get/setUseGravity. Light: enableLight(id, type), disableLight, setLightColor, setLightIntensity, setLightRange. Particle: enableParticles, disableParticles, setParticleRate, burstParticles.\n\n"
+             "UI: enableUI(id, \"TextButton\") or numeric type 0..11, disableUI, uiSetText, uiSetPosition, uiSetSize, uiSetColor (RGBA 0..1), uiSetValue. InputMap: inputAction/inputActionDown/inputActionUp/inputAxis. Audio: playSound(path, volume, pitch), playSoundAt(entityId, path, volume, pitch), stopSound(voiceId), setMasterVolume, setGroupVolume. Animation: animPlay/Pause/Stop, animSetSpeed, animIsPlaying. Navigation: findPath(startXYZ, destinationXYZ) returns the runtime path string; an empty string means no path was returned.\n\n"
+             "Creation: createEntity, spawn(type,x,y,z), instantiate(id), setParent, destroy, destroyHierarchy. Generic properties: getProp/setProp/getProps; see the full Markdown reference for supported keys and read-only UI state.",
+             "import \"marae\" for Engine\n\nvar onStart = fn() {\n  // Name-based UI types are case-insensitive. Numeric codes are also supported.\n  var ok = Engine.enableUI(Engine.entityId, \"TextButton\")\n  if (ok) {\n    Engine.uiSetText(Engine.entityId, \"Start\")\n    Engine.uiSetPosition(Engine.entityId, 32.0, 32.0)\n    Engine.uiSetSize(Engine.entityId, 180.0, 48.0)\n    Engine.uiSetColor(Engine.entityId, 0.1, 0.35, 0.8, 1.0)\n  } else {\n    Engine.log(\"Could not create UI component\")\n  }\n}\n\nvar onUpdate = fn(dt) {\n  if (Engine.inputActionDown(\"Jump\")) {\n    Engine.log(\"Jump pressed\")\n  }\n}"},
+            {"Liodas — all callable signatures", "Searchable signatures for every static function currently registered on Engine.",
+             "Time/identity: log(message), deltaTime, time, entityId, entityCount(). Transform: getPosition(id), setPosition(id,x,y,z), getEuler(id), setEuler(id,x,y,z), getScale(id), setScale(id,x,y,z), getActive(id), setActive(id,bool), getName(id), setName(id,name), getTag(id), setTag(id,tag). Movement: translate(id,dx,dy,dz), rotate(id,rx,ry,rz), lookAt(id,x,y,z), getForward(id), getRight(id), getUp(id).\n\n"
+             "Search/hierarchy: findByName(name), findByTag(tag), findAllByTag(tag), getParent(id), getChildCount(id), getChild(id,index), getChildren(id), setParent(child,parent). Physics: raycast(ox,oy,oz,dx,dy,dz,maxDistance), getVelocity(id), setVelocity(id,x,y,z), addVelocity(id,x,y,z), getMass(id), setMass(id,mass), getUseGravity(id), setUseGravity(id,bool).\n\n"
+             "Lights: enableLight(id,type), disableLight(id), setLightColor(id,r,g,b), setLightIntensity(id,value), setLightRange(id,value). Particles: enableParticles(id), disableParticles(id), setParticleRate(id,value), burstParticles(id,count). UI: enableUI(id,typeNameOrCode), disableUI(id), uiSetText(id,text), uiSetPosition(id,x,y), uiSetSize(id,w,h), uiSetColor(id,r,g,b,a), uiSetValue(id,value).\n\n"
+             "Create/lifecycle: createEntity(), spawn(type,x,y,z), instantiate(id), setParent(child,parent), destroy(id), destroyHierarchy(id). Properties: getProp(id,key), setProp(id,key,value), getProps(id). Input Map: inputAction(name), inputActionDown(name), inputActionUp(name), inputAxis(name). Audio: playSound(path,volume,pitch), playSoundAt(id,path,volume,pitch), stopSound(voiceId), setMasterVolume(volume), setGroupVolume(group,volume). Animation: animPlay(id), animPause(id), animStop(id), animSetSpeed(id,speed), animIsPlaying(id). Navigation: findPath(sx,sy,sz,dx,dy,dz).",
+             "import \"marae\" for Engine\n\nvar onStart = fn() {\n  var id = Engine.entityId\n  Engine.setName(id, \"MovingPlatform\")\n  Engine.setTag(id, \"Platform\")\n  Engine.setEuler(id, 0.0, 15.0, 0.0)\n  Engine.setScale(id, 2.0, 0.25, 2.0)\n  Engine.setProp(id, \"mass\", 4.0)\n  Engine.setProp(id, \"useGravity\", false)\n  Engine.log(\"Entities: %(Engine.entityCount())\")\n}"},
+            {"Liodas — generic properties and limits", "Use getProp/setProp for exposed component fields, while respecting component and mutability requirements.",
+             "Entity keys: name, active, position, euler, scale, color. Physics keys: velocity, mass, useGravity, isStatic, isTrigger, restitution, friction, physicsEnabled, colliderEnabled, collider, physicsLayer, collisionMask, continuousCollision, freezeRotation. Component-prefixed keys: light.*, ui.*, cam.*, fx.*. A prefixed property only exists when that entity has the corresponding component.\n\n"
+             "UI hovered/pressed/focused are runtime read-only. UI visible is an alias for enabled. UI textColor/bgColor/fillColor and particle startColor/endColor require four-item lists. getProps returns only properties applicable to the entity; unsupported keys return null on read and false on write.\n\n"
+             "These are the functions exposed by Marae, not the entire Wren standard library. Liodas does not expose a general C# reflection system, arbitrary component construction, or full equivalence with the C# SDK. findPath depends on the project's navigation implementation and available data.",
+             "import \"marae\" for Engine\n\nvar onStart = fn() {\n  var id = Engine.entityId\n  var body = Engine.getProp(id, \"mass\")\n  if (body != null) {\n    Engine.setProp(id, \"mass\", body + 0.5)\n  }\n\n  var light = Engine.getProp(id, \"light.intensity\")\n  if (light != null) {\n    Engine.setProp(id, \"light.intensity\", light * 0.8)\n  }\n}"},
+            {"Liodas — recipes", "Copyable patterns for moving an entity, following a target, and cloning an entity after contact.",
+             "Use onStart to cache IDs that do not change; use dt to make per-frame motion independent of frame rate. For physics-driven objects, update velocity in onFixedUpdate rather than repeatedly teleporting position. A clone copies the source entity and its components; verify the returned ID before using it.",
+             "import \"marae\" for Engine\n\nvar target = 0\nvar speed = 3.0\n\nvar onStart = fn() {\n  target = Engine.findByName(\"Player\")\n}\n\nvar onUpdate = fn(dt) {\n  if (target == 0) { return }\n  var me = Engine.getPosition(Engine.entityId)\n  var p = Engine.getPosition(target)\n  var dx = p[0] - me[0]\n  var dz = p[2] - me[2]\n  var distance = (dx * dx + dz * dz).sqrt\n  if (distance > 0.01) {\n    Engine.setVelocity(Engine.entityId, dx / distance * speed, 0.0, dz / distance * speed)\n    Engine.lookAt(Engine.entityId, p[0], me[1], p[2])\n  }\n}\n\nvar onCollisionEnter = fn(otherId) {\n  if (Engine.getName(otherId) == \"Player\") {\n    var copy = Engine.instantiate(Engine.entityId)\n    if (copy != 0) {\n      Engine.setTag(copy, \"Enemy\")\n    }\n  }\n}"}
         };
         return pages;
     }
@@ -153,24 +149,47 @@ namespace
     }
 }
 
-void ScriptGuide::Render(bool* open)
+void ScriptGuide::Render(bool* open, bool preferLiodas)
 {
     if (!open || !*open) return;
 
+    static int selected = 0;
+    static int lastRequestedLanguage = -1;
+    const int requestedLanguage = preferLiodas ? 1 : 0;
+    if (lastRequestedLanguage != requestedLanguage)
+    {
+        const auto& allPages = Pages();
+        const char* requestedPrefix = preferLiodas ? "Liodas —" : "Comece aqui";
+        for (int i = 0; i < static_cast<int>(allPages.size()); ++i)
+        {
+            if (std::string(allPages[static_cast<size_t>(i)].title).rfind(requestedPrefix, 0) == 0)
+            {
+                selected = i;
+                break;
+            }
+        }
+        lastRequestedLanguage = requestedLanguage;
+    }
+
     ImGui::SetNextWindowSize(ImVec2(980.0f, 700.0f), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin(UI("Documentação de scripts Marae##script-guide"), open, ImGuiWindowFlags_NoCollapse))
+    const char* windowTitle = preferLiodas
+        ? "Liodas Guide — Marae Engine##script-guide"
+        : UI("Documentação de scripts Marae##script-guide");
+    if (!ImGui::Begin(windowTitle, open, ImGuiWindowFlags_NoCollapse))
     {
         ImGui::End();
         return;
     }
 
-    ImGui::TextWrapped(UI("Referência integrada das linguagens de scripting. C# usa o SDK público MaraeEngine; Liodas usa o módulo nativo 'marae'. Compile (C#) ou dê Play (Liodas) para validar o estado exato do runtime."));
+    if (preferLiodas)
+        ImGui::TextWrapped("Liodas scripting and Marae's native Engine API. Save the script and press Play; this language does not use the C# compile button.");
+    else
+        ImGui::TextWrapped(UI("Referência integrada das linguagens de scripting. C# usa o SDK público MaraeEngine; Liodas usa o módulo nativo 'marae'. Compile (C#) ou dê Play (Liodas) para validar o estado exato do runtime."));
     ImGui::Separator();
 
-    static int selected = 0;
     static char search[160] = {};
     ImGui::SetNextItemWidth(-1.0f);
-    ImGui::InputTextWithHint(UI("##script-guide-search"), UI("Buscar tópico, API ou erro..."), search, sizeof(search));
+    ImGui::InputTextWithHint(UI("##script-guide-search"), preferLiodas ? "Search topics, API, or errors..." : UI("Buscar tópico, API ou erro..."), search, sizeof(search));
 
     const auto& pages = Pages();
     const std::string query = Lower(search);
@@ -198,7 +217,7 @@ void ScriptGuide::Render(bool* open)
     ImGui::SameLine();
     ImGui::BeginChild(UI("##script-guide-content"), ImVec2(0.0f, 0.0f), true, ImGuiWindowFlags_HorizontalScrollbar);
     if (visiblePages.empty())
-        ImGui::TextWrapped(UI("Nenhum tópico corresponde à busca."));
+        ImGui::TextWrapped(preferLiodas ? "No topic matches this search." : UI("Nenhum tópico corresponde à busca."));
     else
     {
         const GuidePage& page = pages[static_cast<size_t>(selected)];
@@ -207,7 +226,7 @@ void ScriptGuide::Render(bool* open)
         ImGui::Separator();
         ImGui::TextWrapped("%s", UI(page.details));
         ImGui::Spacing();
-        ImGui::TextUnformatted("Example");
+        ImGui::TextUnformatted(preferLiodas ? "Example" : "Exemplo");
         ImGui::SameLine();
         if (ImGui::SmallButton(UI("Copiar código"))) ImGui::SetClipboardText(page.code);
         ImGui::BeginChild(UI("##script-guide-code"), ImVec2(0.0f, 260.0f), true, ImGuiWindowFlags_HorizontalScrollbar);

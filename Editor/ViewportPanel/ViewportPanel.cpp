@@ -2345,7 +2345,10 @@ namespace
         for (size_t i = 0; i < entities.size(); ++i)
         {
             const Entity& entity = entities[i];
-            if (entity.IsEditorOnly() || !entity.Active || !entity.ColliderEnabled)
+            if (entity.IsEditorOnly() || !entity.Active || !entity.PhysicsEnabled ||
+                !entity.ColliderEnabled || entity.IsFolder || entity.HasUI() ||
+                entity.IsGlobalLight() || entity.HasCamera() || entity.HasLight() ||
+                entity.HasLocalLight() || entity.HasAudio())
                 continue;
 
             const bool isSelected = (static_cast<int>(i) == selectedIndex);
@@ -5568,8 +5571,10 @@ void ViewportPanel::Draw(Application& app)
     static bool showWarning = true;
     static bool showError = true;
     static bool showSuccess = true;
+    static bool autoFollowLogs = true;
     static char logFilter[128] = {};
     static uint64_t selectedSequence = 0;
+    static uint64_t lastObservedLogSequence = 0;
 
     ImGui::SameLine();
     if (ImGui::SmallButton(UI("Limpar")))
@@ -5598,45 +5603,55 @@ void ViewportPanel::Draw(Application& app)
     }
 
     ImGui::SameLine();
-    ImGui::Checkbox(UI("Debug"), &showDebug);
+    ImGui::Checkbox(UI("Follow latest"), &autoFollowLogs);
     ImGui::SameLine();
-    ImGui::Checkbox(UI("Info"), &showInfo);
-    ImGui::SameLine();
-    ImGui::Checkbox(UI("Avisos"), &showWarning);
-    ImGui::SameLine();
-    ImGui::Checkbox(UI("Erros"), &showError);
-    ImGui::SameLine();
-    ImGui::Checkbox(UI("OK"), &showSuccess);
+    ImGui::SetNextItemWidth(170.0f);
+    ImGui::InputTextWithHint("##diagnostic_filter", UI("Search console..."),
+                             logFilter, sizeof(logFilter));
 
-    // Debugger C# integrado ao mesmo painel acoplado do console.
-    auto& scriptDebugger = MaraeScripting::ScriptDebugger::Instance();
-    static bool breakOnScriptExceptions = false;
-    breakOnScriptExceptions = scriptDebugger.GetBreakOnExceptions();
-    if (ImGui::Checkbox(UI("Parar em exceções C#"), &breakOnScriptExceptions))
-        scriptDebugger.SetBreakOnExceptions(breakOnScriptExceptions);
-
-    static char breakpointType[160] = {};
-    static char breakpointMethod[80] = "OnUpdate";
-    ImGui::SetNextItemWidth(180.0f);
-    ImGui::InputTextWithHint(UI("##script_breakpoint_type"), UI("Tipo do script"),
-                             breakpointType, sizeof(breakpointType));
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(110.0f);
-    ImGui::InputTextWithHint(UI("##script_breakpoint_method"), UI("Método"),
-                             breakpointMethod, sizeof(breakpointMethod));
-    ImGui::SameLine();
-    if (ImGui::SmallButton(UI("Adicionar breakpoint")) && breakpointType[0] != '\0')
-        scriptDebugger.SetBreakpoint(breakpointType, breakpointMethod);
-    ImGui::SameLine();
-    if (ImGui::SmallButton(UI("Limpar breakpoints")))
-        scriptDebugger.ClearBreakpoints();
-
-    const auto breakpoints = scriptDebugger.GetBreakpoints();
-    if (!breakpoints.empty())
+    if (ImGui::TreeNode(UI("Filters##DiagnosticFilters")))
     {
-        ImGui::TextDisabled(UI("Breakpoints ativos:"));
-        for (const std::string& breakpoint : breakpoints)
-            ImGui::SameLine(), ImGui::TextDisabled("[%s]", breakpoint.c_str());
+        ImGui::Checkbox(UI("Debug"), &showDebug); ImGui::SameLine();
+        ImGui::Checkbox(UI("Info"), &showInfo); ImGui::SameLine();
+        ImGui::Checkbox(UI("Warnings"), &showWarning); ImGui::SameLine();
+        ImGui::Checkbox(UI("Errors"), &showError); ImGui::SameLine();
+        ImGui::Checkbox(UI("Success"), &showSuccess);
+        ImGui::TreePop();
+    }
+
+    // The script debugger stays available, but its setup controls are tucked away.
+    auto& scriptDebugger = MaraeScripting::ScriptDebugger::Instance();
+    if (ImGui::TreeNode(UI("C# script debugger##ScriptDebuggerTools")))
+    {
+        static bool breakOnScriptExceptions = false;
+        breakOnScriptExceptions = scriptDebugger.GetBreakOnExceptions();
+        if (ImGui::Checkbox(UI("Pause on C# exceptions"), &breakOnScriptExceptions))
+            scriptDebugger.SetBreakOnExceptions(breakOnScriptExceptions);
+
+        static char breakpointType[160] = {};
+        static char breakpointMethod[80] = "OnUpdate";
+        ImGui::SetNextItemWidth(180.0f);
+        ImGui::InputTextWithHint(UI("##script_breakpoint_type"), UI("Script type"),
+                                 breakpointType, sizeof(breakpointType));
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(110.0f);
+        ImGui::InputTextWithHint(UI("##script_breakpoint_method"), UI("Method"),
+                                 breakpointMethod, sizeof(breakpointMethod));
+        ImGui::SameLine();
+        if (ImGui::SmallButton(UI("Add breakpoint")) && breakpointType[0] != '\0')
+            scriptDebugger.SetBreakpoint(breakpointType, breakpointMethod);
+        ImGui::SameLine();
+        if (ImGui::SmallButton(UI("Clear breakpoints")))
+            scriptDebugger.ClearBreakpoints();
+
+        const auto breakpoints = scriptDebugger.GetBreakpoints();
+        if (!breakpoints.empty())
+        {
+            ImGui::TextDisabled(UI("Active breakpoints:"));
+            for (const std::string& breakpoint : breakpoints)
+                ImGui::BulletText("%s", breakpoint.c_str());
+        }
+        ImGui::TreePop();
     }
     const MaraeScripting::ScriptDebugSnapshot scriptSnapshot = scriptDebugger.GetSnapshot();
     if (scriptDebugger.IsPaused())
@@ -5705,11 +5720,12 @@ void ViewportPanel::Draw(Application& app)
         ImGui::TreePop();
     }
 
-    ImGui::SetNextItemWidth(180.0f);
-    ImGui::InputTextWithHint("##diagnostic_filter", UI("Filtrar console"),
-                             logFilter, sizeof(logFilter));
-
     const auto entries = MaraeDiagnostics::DiagnosticLog::Get().Snapshot();
+    const uint64_t newestSequence = entries.empty() ? lastObservedLogSequence : entries.back().Sequence;
+    const bool hasNewLogEntry = newestSequence > lastObservedLogSequence;
+    const bool firstLogSnapshot = lastObservedLogSequence == 0 && !entries.empty();
+    if (!entries.empty())
+        lastObservedLogSequence = newestSequence;
     const float detailsHeight = selectedSequence != 0 ? 52.0f : 0.0f;
     const bool listVisible = ImGui::BeginChild(
         "##diagnostic_log_list", ImVec2(0.0f, -detailsHeight), true,
@@ -5717,6 +5733,7 @@ void ViewportPanel::Draw(Application& app)
     const MaraeDiagnostics::LogEntry* selectedEntry = nullptr;
     if (listVisible)
     {
+        const bool wasAtBottom = ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 1.0f;
         for (const auto& entry : entries)
         {
             bool visible = false;
@@ -5767,6 +5784,9 @@ void ViewportPanel::Draw(Application& app)
         }
         if (entries.empty())
             ImGui::TextDisabled(UI("Nenhum diagnóstico registrado."));
+        if (autoFollowLogs && !entries.empty() &&
+            (firstLogSnapshot || (hasNewLogEntry && wasAtBottom)))
+            ImGui::SetScrollHereY(1.0f);
     }
     ImGui::EndChild();
 

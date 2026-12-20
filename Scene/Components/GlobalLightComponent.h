@@ -17,12 +17,12 @@ struct GlobalLightComponent
 
     float Gamma = 1.0f;
 
-    float VignetteStrength = 1.0f;
-    float VignetteRadius = 1.0f;
+    float VignetteStrength = 0.0f;
+    float VignetteRadius = 0.72f;
 
     ToneMappingOperator ToneMapping = ToneMappingOperator::Reinhard;
-    float Temperature = 1.0f;
-    float Tint = 1.0f;
+    float Temperature = 0.0f;
+    float Tint = 0.0f;
 
     bool FilmGrainEnabled = false;
     float FilmGrainStrength = 1.0f;

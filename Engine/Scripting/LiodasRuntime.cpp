@@ -749,21 +749,57 @@ static UIElementType UiTypeFromInt(int v)
   }
 }
 
+static bool UiTypeFromSlot(LiodasVM* vm, int slot, UIElementType& out)
+{
+  if (liodasGetSlotType(vm, slot) == LIODAS_TYPE_NUM)
+  {
+    out = UiTypeFromInt((int)liodasGetSlotDouble(vm, slot));
+    return true;
+  }
+
+  if (liodasGetSlotType(vm, slot) != LIODAS_TYPE_STRING)
+    return false;
+
+  const char* raw = liodasGetSlotString(vm, slot);
+  if (!raw) return false;
+  std::string name(raw);
+  for (char& ch : name)
+    ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+
+  // Accept the component names used by the editor, plus short aliases shown
+  // in scripts. Unknown strings fail instead of silently creating a Frame.
+  if (name == "screengui")       out = UIElementType::ScreenGui;
+  else if (name == "frame")      out = UIElementType::Frame;
+  else if (name == "text" || name == "textlabel") out = UIElementType::TextLabel;
+  else if (name == "button" || name == "textbutton") out = UIElementType::TextButton;
+  else if (name == "imagelabel" || name == "image") out = UIElementType::ImageLabel;
+  else if (name == "imagebutton") out = UIElementType::ImageButton;
+  else if (name == "textbox")    out = UIElementType::TextBox;
+  else if (name == "scrollingframe") out = UIElementType::ScrollingFrame;
+  else if (name == "slider")     out = UIElementType::Slider;
+  else if (name == "checkbox")   out = UIElementType::Checkbox;
+  else if (name == "progressbar") out = UIElementType::ProgressBar;
+  else if (name == "dropdown")   out = UIElementType::Dropdown;
+  else return false;
+  return true;
+}
+
 static void EngineEnableUI(LiodasVM* vm)
 {
-  // enableUI(id, type) — type: 0=ScreenGui,1=Frame,2=TextLabel,3=TextButton,
-  // 4=ImageLabel,5=ImageButton,6=TextBox,7=ScrollingFrame,8=Slider,
-  // 9=Checkbox,10=ProgressBar,11=Dropdown
+  // enableUI(id, type) accepts either a numeric enum value or a component name.
   Entity* e = FindEntityAtSlot(vm, 1);
   bool ok = false;
   if (e)
   {
-    const int type = (int)liodasGetSlotDouble(vm, 2);
-    if (e->HasUI())
-      e->GetUIComponent().Type = UiTypeFromInt(type);
-    else
-      e->AddUI(UiTypeFromInt(type));
-    ok = true;
+    UIElementType type{};
+    if (UiTypeFromSlot(vm, 2, type))
+    {
+      if (e->HasUI())
+        e->GetUIComponent().Type = type;
+      else
+        e->AddUI(type);
+      ok = true;
+    }
   }
   liodasSetSlotBool(vm, 0, ok);
 }

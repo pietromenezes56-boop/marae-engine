@@ -97,6 +97,20 @@ void* g_CurrentApplication = nullptr;
 
 static void ApplyGraphicsPresetToLighting(LightingSettings& settings, GraphicsQuality quality);
 
+static bool OpenBugReportEmailDraft()
+{
+#ifdef _WIN32
+    const HINSTANCE result = ShellExecuteA(nullptr, "open",
+        "mailto:maraeengine@gmail.com?subject=Marae%20Engine%20bug%20report",
+        nullptr, nullptr, SW_SHOWNORMAL);
+    return reinterpret_cast<INT_PTR>(result) > 32;
+#elif defined(__APPLE__)
+    return std::system("open 'mailto:maraeengine@gmail.com?subject=Marae%20Engine%20bug%20report'") == 0;
+#else
+    return std::system("xdg-email --subject='Marae Engine bug report' maraeengine@gmail.com >/dev/null 2>&1 &") == 0;
+#endif
+}
+
 static std::string GetOpenGLRendererName()
 {
     const GLubyte* value = glGetString(GL_RENDERER);
@@ -1844,6 +1858,7 @@ void Application::LoadEditorSettings()
             {
                 const bool boolValue = (value == "1" || value == "true");
                 if      (key == "GraphicsQuality")       { savedQuality = std::stoi(value); qualityWasSaved = true; }
+                else if (key == "HardwareRiskAccepted")  m_ProjectConfig.HardwareRiskAccepted = boolValue;
                 else if (key == "CameraMoveSpeed")       m_Camera.MoveSpeed = std::clamp(std::stof(value), 0.001f, 1.0f);
                 else if (key == "ShowGrid")              m_ShowGrid = boolValue;
                 else if (key == "ShowAxis")              m_ShowAxis = boolValue;
@@ -2111,6 +2126,10 @@ void Application::SaveEditorSettings()
         file << "# Preferências automáticas do editor Marae Engine\n";
         file << std::setprecision(9);
         file << "GraphicsQuality=" << static_cast<int>(m_GraphicsQuality) << "\n";
+        // Registra que o usuário já assumiu o risco de hardware (escolheu um
+        // preset alto explicitamente); sem isso o fallback de segurança da GPU
+        // rebaixava as sombras para Performance a cada abertura do projeto.
+        file << "HardwareRiskAccepted=" << (m_ProjectConfig.HardwareRiskAccepted ? 1 : 0) << "\n";
         file << "CameraMoveSpeed=" << m_Camera.MoveSpeed << "\n";
         file << "ShowGrid=" << m_ShowGrid << "\n";
         file << "ShowAxis=" << m_ShowAxis << "\n";
@@ -2891,17 +2910,10 @@ void Application::Run()
             std::cout << "[Startup] Primeiro quadro do editor apresentado.\n";
             firstFrame = false;
         }
-        // update animation system
-        {
-            double now = glfwGetTime();
-            static double lastAnim = now;
-            float dt = static_cast<float>(now - lastAnim);
-            if (dt > 0.0f)
-            {
-                m_AnimationSystem.Update(m_Scene, dt);
-            }
-            lastAnim = now;
-        }
+        // AnimationSystem::Update roda uma vez por frame de Play dentro de
+        // OnUpdate(). A Timeline aplica a prévia diretamente no Editor; chamar
+        // o sistema aqui também duplicava o avanço no Play e varria a cena
+        // inteira em todos os frames do Editor sem necessidade.
         // update audio system — fontes 3D, mixer, pan e Doppler
         {
             double now = glfwGetTime();
@@ -3697,6 +3709,13 @@ void Application::OnUpdate()
         UpdateUIInteraction();
     }
 
+    // Modo Modelador isolado (M-054): ao entrar na aba Modelador, o viewport
+    // normal dá lugar a uma área de trabalho cinza com apenas o objeto em
+    // edição (estilo Blender), sem céu nem grade do editor. Se ainda não há
+    // objeto de trabalho definido, mantém o viewport normal.
+    const bool modelingIsolation = InspectorPanel::IsModelingMode() &&
+        InspectorPanel::GetModelingEntityID() != 0;
+
     {
         FrameSectionTimer timer(FrameSection::SceneRender);
         m_Renderer.Render(
@@ -3709,8 +3728,8 @@ void Application::OnUpdate()
             viewportFBO,
             m_ShadowIntensity,
             m_AmbientLight,
-            editor2DMode ? false : m_ShowAxis,
-            editor2DMode ? false : m_ShowGrid,
+            editor2DMode ? false : (modelingIsolation ? false : m_ShowAxis),
+            editor2DMode ? false : (modelingIsolation ? false : m_ShowGrid),
             m_GridRenderDistance,
             renderCameraSettings ? renderCameraSettings->FieldOfView : 60.0f,
             renderCameraSettings ? renderCameraSettings->NearClip : 0.1f,
@@ -3718,7 +3737,8 @@ void Application::OnUpdate()
             renderOrthographic,
             renderOrthographicSize,
             editor2DMode,
-            IsRenderUIInEditorActive()
+            IsRenderUIInEditorActive(),
+            modelingIsolation
         );
     }
 
@@ -3979,13 +3999,13 @@ void Application::OnUpdate()
 
             // Build Settings vive aqui — Unity: File > Build Settings
             ImGui::Separator();
-            if (ImGui::MenuItem(UI("Build Settings..."))) m_ShowExportModal = true;
+            if (ImGui::MenuItem(L("menu.file.build_settings"))) m_ShowExportModal = true;
 
             ImGui::Separator();
             if (ImGui::MenuItem(L("menu.file.open_project")))  OpenAnotherProject();
             if (ImGui::MenuItem(L("menu.file.close_project"))) ReturnToProjectHub();
             ImGui::Separator();
-            if (ImGui::MenuItem(UI("Sair"), "Alt+F4")) RequestEditorClose();
+            if (ImGui::MenuItem(L("menu.file.quit"), "Alt+F4")) RequestEditorClose();
 
             ImGui::EndMenu();
         }
@@ -4003,17 +4023,17 @@ void Application::OnUpdate()
             ImGui::EndMenu();
         }
 
-        // ── GameObject ────────────────────────────────────────────────────
-        // Unity: GameObject — cria entidades, primitivos, câmeras, luzes
-        if (ImGui::BeginMenu(UI("GameObject")))
+        // ── Criar ─────────────────────────────────────────────────────────
+        // Cria entidades, primitivos, câmeras, luzes
+        if (ImGui::BeginMenu(L("menu.create")))
         {
             if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Empty,
                     L("menu.create.empty"), "Ctrl+Shift+N")) CreateEmptyEntity();
             if (!Is2DWorldMode())
             {
-                if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Camera, UI("Camera"))) CreateCameraEntity();
                 ImGui::Separator();
-                ImGui::TextDisabled(UI("Objetos 3D"));
+                ImGui::TextDisabled(L("menu.create.group_3d"));
+                if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Camera, L("menu.create.camera"))) CreateCameraEntity();
                 if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Cube, L("menu.create.cube"))) CreateCubeEntity();
                 if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Sphere, L("menu.create.sphere"))) CreateSphereEntity();
                 if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Cylinder, L("menu.create.cylinder"))) CreateCylinderEntity();
@@ -4025,24 +4045,24 @@ void Application::OnUpdate()
             }
 
             ImGui::Separator();
-            ImGui::TextDisabled(UI("Objetos 2D"));
-            if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Image, UI("Sprite / Quad 2D"))) CreateQuadEntity();
+            ImGui::TextDisabled(L("menu.create.group_2d"));
+            if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Image, L("menu.create.sprite2d"))) CreateQuadEntity();
             if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Triangle, L("menu.create.triangle"))) CreateTriangleEntity();
             if (Is2DWorldMode())
             {
                 ImGui::Separator();
-                if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Circle, UI("Circle"))) Create2DShapeEntity("Circle2D");
-                if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Pentagon, UI("Pentagon"))) Create2DShapeEntity("Pentagon2D");
-                if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Hexagon, UI("Hexagon"))) Create2DShapeEntity("Hexagon2D");
-                if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Octagon, UI("Octagon"))) Create2DShapeEntity("Octagon2D");
-                if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Star, UI("Star"))) Create2DShapeEntity("Star2D");
+                if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Circle, L("menu.create.circle"))) Create2DShapeEntity("Circle2D");
+                if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Pentagon, L("menu.create.pentagon"))) Create2DShapeEntity("Pentagon2D");
+                if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Hexagon, L("menu.create.hexagon"))) Create2DShapeEntity("Hexagon2D");
+                if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Octagon, L("menu.create.octagon"))) Create2DShapeEntity("Octagon2D");
+                if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Star, L("menu.create.star"))) Create2DShapeEntity("Star2D");
             }
-            if (!Is2DWorldMode() && MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Plane, UI("Terrain 3D"))) CreateTerrainEntity();
+            if (!Is2DWorldMode() && MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Plane, L("menu.create.terrain3d"))) CreateTerrainEntity();
 
             if (Is2DWorldMode())
             {
                 ImGui::Separator();
-                ImGui::TextDisabled("UI 2D");
+                ImGui::TextDisabled(L("menu.create.group_ui2d"));
                 const struct { const char* label; UIElementType type; MaraeUI::EditorIcon icon; } uiTypes[] = {
                     { "ScreenGui", UIElementType::ScreenGui, MaraeUI::EditorIcon::ScreenGui },
                     { "Frame", UIElementType::Frame, MaraeUI::EditorIcon::Frame },
@@ -4114,23 +4134,23 @@ void Application::OnUpdate()
             if (!Is2DWorldMode())
             {
             ImGui::Separator();
-            ImGui::TextDisabled(UI("Luz"));
-            if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Light, UI("Point Light")))
+            ImGui::TextDisabled(L("menu.create.group_light"));
+            if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Light, L("menu.create.point_light")))
             {
                 auto& e = m_Scene.CreateEntity(); e.SetName("Point Light");
                 e.AddLight(LightType::Point); SetSelectedEntity((int)m_Scene.GetEntities().size()-1); MarkDirty();
             }
-            if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::SpotLight, UI("Spot Light")))
+            if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::SpotLight, L("menu.create.spot_light")))
             {
                 auto& e = m_Scene.CreateEntity(); e.SetName("Spot Light");
                 e.AddLight(LightType::Spot); SetSelectedEntity((int)m_Scene.GetEntities().size()-1); MarkDirty();
             }
-            if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::DirectionalLight, UI("Directional Light")))
+            if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::DirectionalLight, L("menu.create.directional_light")))
             {
                 auto& e = m_Scene.CreateEntity(); e.SetName("Directional Light");
                 e.AddLight(LightType::Directional); SetSelectedEntity((int)m_Scene.GetEntities().size()-1); MarkDirty();
             }
-            if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::AreaLight, UI("Area Light")))
+            if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::AreaLight, L("menu.create.area_light")))
             {
                 auto& e = m_Scene.CreateEntity(); e.SetName("Area Light");
                 e.AddLight(LightType::Area); SetSelectedEntity((int)m_Scene.GetEntities().size()-1); MarkDirty();
@@ -4140,25 +4160,25 @@ void Application::OnUpdate()
             ImGui::EndMenu();
         }
 
-        // ── Window ────────────────────────────────────────────────────────
-        // Unity: Window — painéis e layouts
-        if (ImGui::BeginMenu(UI("Window")))
+        // ── Exibir ────────────────────────────────────────────────────────
+        // Painéis e opções do viewport
+        if (ImGui::BeginMenu(L("menu.view")))
         {
-            ImGui::TextDisabled(UI("Painéis"));
+            ImGui::TextDisabled(L("menu.view.panels"));
             ImGui::MenuItem(L("menu.view.hierarchy"), nullptr, &m_ShowHierarchy);
             ImGui::MenuItem(L("menu.view.inspector"), nullptr, &m_ShowInspector);
             ImGui::MenuItem(L("menu.view.ai"),        nullptr, &m_ShowAIPanel);
             ImGui::MenuItem(L("menu.view.assets"),    nullptr, &m_ShowAssetBrowser);
             ImGui::MenuItem(L("menu.tools.timeline"), nullptr, &m_ShowTimeline);
-            ImGui::MenuItem(UI("Pixel Art / Texturas 2D"), nullptr, &m_ShowPixelArtEditor);
+            ImGui::MenuItem(L("menu.view.pixel_art"), nullptr, &m_ShowPixelArtEditor);
             if (Is2DWorldMode())
-                ImGui::MenuItem(UI("Laboratório de Lógica 2D"), nullptr, &m_ShowLogicCircuit);
-            ImGui::MenuItem(UI("Visualizar em celular (9:16)"), nullptr, &m_ShowMobilePreview);
+                ImGui::MenuItem(L("menu.view.logic_lab"), nullptr, &m_ShowLogicCircuit);
+            ImGui::MenuItem(L("menu.view.mobile_preview"), nullptr, &m_ShowMobilePreview);
 
             ImGui::Separator();
-            ImGui::TextDisabled("Viewport");
-            ImGui::MenuItem(UI("Grid"),           nullptr, &m_ShowGrid);
-            ImGui::MenuItem(UI("Eixos (Gizmos)"), nullptr, &m_ShowAxis);
+            ImGui::TextDisabled(L("panel.viewport"));
+            ImGui::MenuItem(L("menu.view.grid"), nullptr, &m_ShowGrid);
+            ImGui::MenuItem(L("menu.view.axis"), nullptr, &m_ShowAxis);
 
             ImGui::Separator();
             if (ImGui::MenuItem(L("menu.view.restore")))
@@ -4168,7 +4188,7 @@ void Application::OnUpdate()
             ImGui::EndMenu();
         }
 
-        if (ImGui::BeginMenu(UI("Configurações")))
+        if (ImGui::BeginMenu(L("menu.settings")))
         {
             ImGui::MenuItem(L("settings.preferences"), nullptr, &m_ShowGlobalEditorSettings);
             ImGui::MenuItem(L("settings.scene_settings"), nullptr, &m_ShowSceneSettings);
@@ -4182,6 +4202,15 @@ void Application::OnUpdate()
             ImGui::TextDisabled("0%% Royalties  •  100%% Creator Ownership");
             ImGui::Separator();
             if (ImGui::MenuItem(L("menu.help.terms_dialog")))    m_ShowTermsModal = true;
+            if (ImGui::MenuItem("Report a bug..."))
+            {
+                m_BugReportPrepared = false;
+                m_BugReportSummary[0] = '\0';
+                m_BugReportSteps[0] = '\0';
+                m_BugReportExpected[0] = '\0';
+                m_BugReportActual[0] = '\0';
+                m_ShowBugReportModal = true;
+            }
             ImGui::Separator();
             if (ImGui::MenuItem(L("menu.help.copy_email")))      ImGui::SetClipboardText("maraeengine@gmail.com");
             ImGui::TextDisabled("Contato: maraeengine@gmail.com");
@@ -4338,6 +4367,7 @@ void Application::OnUpdate()
     m_FormulaGame.DrawHUD(demoGameContext);
     m_SceneManager.RenderTransitionOverlay(static_cast<float>(m_Window.GetWidth()), static_cast<float>(m_Window.GetHeight()));
     if (m_ShowTermsModal)  RenderTermsModal();
+    if (m_ShowBugReportModal) RenderBugReportModal();
     if (m_ShowExportModal) RenderExportModal();
 
     // Render internal script editor UI if open
@@ -5466,22 +5496,28 @@ void Application::CreateTerrainEntity()
     terrain.ColliderEnabled = true;
     terrain.Collider = Entity::ColliderShape::Mesh;
     terrain.AddTerrain(33);
-    terrain.GetTerrainComponent().DataPath =
+    TerrainComponent& terrainData = terrain.GetTerrainComponent();
+    terrainData.DataPath =
         "Library/Generated/Terrain_" + std::to_string(terrain.GetID()) + ".height";
+    // Cor por altura ligada por padrao: da identidade visual ao terreno novo.
+    terrainData.HeightColorEnabled = true;
+    terrainData.EnsureHeightColorTexture();
     terrain.GetMeshComponent().MeshData = std::make_shared<Mesh>();
     terrain.GetMeshComponent().PrimitiveType = "Terrain";
     terrain.GetMeshComponent().MeshData->Create(
-        terrain.GetTerrainComponent().BuildVertices(), GL_TRIANGLES,
+        terrainData.BuildVertices(), GL_TRIANGLES,
         "Application::CreateTerrainEntity");
     terrain.GetTransform().Position = SpawnPositionInFrontOfCamera(m_Camera);
     terrain.GetTransform().Position.Y = 0.0f;
     terrain.GetTransform().Scale = Vector3(1.0f, 1.0f, 1.0f);
-    terrain.GetColorComponent().Color = Vector3(0.30f, 0.48f, 0.22f);
-    terrain.GetMaterialComponent().MaterialData.Color[0] = 0.30f;
-    terrain.GetMaterialComponent().MaterialData.Color[1] = 0.48f;
-    terrain.GetMaterialComponent().MaterialData.Color[2] = 0.22f;
+    // A textura de gradiente carrega as cores; o tint da entidade fica branco.
+    terrain.GetColorComponent().Color = Vector3(1.0f, 1.0f, 1.0f);
+    terrain.GetMaterialComponent().MaterialData.Color[0] = 1.0f;
+    terrain.GetMaterialComponent().MaterialData.Color[1] = 1.0f;
+    terrain.GetMaterialComponent().MaterialData.Color[2] = 1.0f;
     terrain.GetMaterialComponent().MaterialData.Color[3] = 1.0f;
-    terrain.PickingRadius = terrain.GetTerrainComponent().Size * 0.5f;
+    terrain.GetMaterialComponent().MaterialData.DiffuseTexture = terrainData.HeightColorTexture;
+    terrain.PickingRadius = terrainData.Size * 0.5f;
     m_SelectedEntity = static_cast<int>(m_Scene.GetEntities().size()) - 1;
     MarkDirty();
 }
@@ -5894,10 +5930,15 @@ bool Application::SaveScene()
                 ? "Library/Generated/Terrain_" + std::to_string(entity.GetID()) + ".height"
                 : terrain.DataPath;
             terrain.Save(terrainRoot / dataPath);
-            file << "@terrain 1 " << terrain.Resolution << " " << terrain.Size << " "
+            file << "@terrain 2 " << terrain.Resolution << " " << terrain.Size << " "
                  << terrain.HeightScale << " " << static_cast<int>(terrain.Mode) << " "
                  << terrain.BrushRadius << " " << terrain.BrushStrength << " "
-                 << std::quoted(dataPath) << "\n";
+                 << std::quoted(dataPath) << " "
+                 << (terrain.HeightColorEnabled ? 1 : 0) << " "
+                 << terrain.ColorLow.r << " " << terrain.ColorLow.g << " " << terrain.ColorLow.b << " "
+                 << terrain.ColorMid.r << " " << terrain.ColorMid.g << " " << terrain.ColorMid.b << " "
+                 << terrain.ColorHigh.r << " " << terrain.ColorHigh.g << " " << terrain.ColorHigh.b << " "
+                 << terrain.HeightColorLow << " " << terrain.HeightColorHigh << "\n";
         }
         file << "@physics "
              << (entity.PhysicsEnabled ? 1 : 0) << " "
@@ -6162,7 +6203,7 @@ bool Application::SaveScene()
                 file << "@anim_transition " << std::quoted(transition.From) << " "
                      << std::quoted(transition.To) << " " << std::quoted(transition.BoolParameter) << " "
                      << (transition.ExpectedValue ? 1 : 0) << " " << transition.ExitTimeNormalized
-                     << " " << transition.BlendDuration << "\n";
+                     << " " << transition.BlendDuration << " " << static_cast<int>(transition.BlendEasing) << "\n";
             for (const auto& [parameter, value] : animation.BoolParameters)
                 file << "@anim_param " << std::quoted(parameter) << " " << (value ? 1 : 0) << "\n";
         }
@@ -7340,6 +7381,10 @@ bool Application::LoadScene(const std::string& path, bool additive)
                 material.DiffuseTexture.reset();
                 material.NormalTexture.reset();
                 material.EmissionTexture.reset();
+                // O terreno com cor por altura usa uma textura procedural propria,
+                // reconstruida no bloco @terrain; reaplica apos o reset acima.
+                if (entity.HasTerrain() && entity.GetTerrainComponent().HeightColorEnabled)
+                    material.DiffuseTexture = entity.GetTerrainComponent().HeightColorTexture;
                 material.Roughness = std::clamp(material.Roughness, 0.02f, 1.0f);
                 material.Metallic = std::clamp(material.Metallic, 0.0f, 1.0f);
                 material.Specular = std::clamp(material.Specular, 0.0f, 1.0f);
@@ -7647,14 +7692,34 @@ bool Application::LoadScene(const std::string& path, bool additive)
             std::string dataPath;
             terrainStream >> version >> resolution >> size >> heightScale >> mode
                           >> brushRadius >> brushStrength >> std::quoted(dataPath);
+            // Cor por altura (opcional; cenas antigas sem esses campos mantem os
+            // valores padrao porque a extracao que falha nao altera a variavel).
+            int heightColorEnabled = 0;
+            float lowR = 0.30f, lowG = 0.48f, lowB = 0.22f;
+            float midR = 0.52f, midG = 0.44f, midB = 0.30f;
+            float highR = 0.94f, highG = 0.95f, highB = 0.97f;
+            float hcLow = 0.0f, hcHigh = 1.0f;
+            terrainStream >> heightColorEnabled
+                          >> lowR >> lowG >> lowB
+                          >> midR >> midG >> midB
+                          >> highR >> highG >> highB
+                          >> hcLow >> hcHigh;
             TerrainComponent& terrain = entity.GetTerrainComponent();
             terrain.Initialize(std::clamp(resolution, 3, 257));
             terrain.Size = std::max(1.0f, size);
             terrain.HeightScale = std::max(0.01f, heightScale);
-            terrain.Mode = static_cast<TerrainComponent::SculptMode>(std::clamp(mode, 0, 3));
+            terrain.Mode = static_cast<TerrainComponent::SculptMode>(std::clamp(mode, 0, 4));
             terrain.BrushRadius = std::clamp(brushRadius, 0.25f, 100.0f);
             terrain.BrushStrength = std::clamp(brushStrength, 0.01f, 2.0f);
             terrain.DataPath = dataPath;
+            terrain.HeightColorEnabled = heightColorEnabled != 0;
+            terrain.ColorLow = glm::vec3(lowR, lowG, lowB);
+            terrain.ColorMid = glm::vec3(midR, midG, midB);
+            terrain.ColorHigh = glm::vec3(highR, highG, highB);
+            terrain.HeightColorLow = std::clamp(hcLow, 0.0f, 1.0f);
+            terrain.HeightColorHigh = std::clamp(hcHigh, 0.0f, 1.0f);
+            if (terrain.HeightColorHigh <= terrain.HeightColorLow)
+                terrain.HeightColorHigh = std::min(1.0f, terrain.HeightColorLow + 0.01f);
             namespace fs = std::filesystem;
             std::vector<fs::path> terrainCandidates = {
                 fs::current_path() / dataPath,
@@ -7667,8 +7732,17 @@ bool Application::LoadScene(const std::string& path, bool additive)
                 if (fs::exists(candidate, terrainError) && !terrainError && terrain.Load(candidate))
                     break;
             }
+            terrain.EnsureHeightColorTexture();
+            entity.GetMaterialComponent().MaterialData.DiffuseTexture =
+                terrain.HeightColorEnabled ? terrain.HeightColorTexture : nullptr;
             if (!entity.GetMeshComponent().MeshData)
                 entity.GetMeshComponent().MeshData = std::make_shared<Mesh>();
+            else
+                // "Terrain" nao tem fabrica propria em MeshFactory, entao a
+                // malha veio do primitivo compartilhado do cubo. Sem copia, os
+                // vertices do terreno sobrescreveriam esse cubo compartilhado e
+                // todos os cubos virariam terreno depois de carregar a cena.
+                MeshCache::EnsureUniqueMesh(entity.GetMeshComponent().MeshData);
             entity.GetMeshComponent().MeshData->UpdateVertices(
                 terrain.BuildVertices(), "Application::LoadTerrain");
             entity.GetMeshComponent().MeshPath.clear();
@@ -7973,7 +8047,7 @@ bool Application::LoadScene(const std::string& path, bool additive)
             animation.Time = std::isfinite(time) ? std::max(0.0f, time) : 0.0f;
             animation.Speed = std::isfinite(speed) ? std::clamp(speed, -100.0f, 100.0f) : 1.0f;
             animation.Weight = std::isfinite(weight) ? std::clamp(weight, 0.0f, 1.0f) : 1.0f;
-            animation.Easing = static_cast<AnimationComponent::EasingType>(std::clamp(easing, 0, 4));
+            animation.Easing = static_cast<AnimationComponent::EasingType>(std::clamp(easing, 0, 5));
             animation.UseSmoothing = smoothing != 0;
             animation.Smoothness = std::isfinite(smoothness) ? std::clamp(smoothness, 0.0f, 100.0f) : 8.0f;
             animation.BlendIn = std::isfinite(blendIn) ? std::clamp(blendIn, 0.0f, 36000.0f) : 0.0f;
@@ -8045,6 +8119,10 @@ bool Application::LoadScene(const std::string& path, bool additive)
                     float savedBlendDuration = transition.BlendDuration;
                     if (transitionStream >> savedBlendDuration && std::isfinite(savedBlendDuration))
                         transition.BlendDuration = std::clamp(savedBlendDuration, 0.0f, 30.0f);
+                    int savedBlendEasing = static_cast<int>(transition.BlendEasing);
+                    if (transitionStream >> savedBlendEasing)
+                        transition.BlendEasing = static_cast<AnimationComponent::EasingType>(
+                            std::clamp(savedBlendEasing, 0, 5));
                     animation.Transitions.push_back(std::move(transition));
                 }
             }
@@ -8628,17 +8706,34 @@ static void ApplyGraphicsPresetToLighting(LightingSettings& settings, GraphicsQu
     settings.Clamp();
 }
 
-void Application::SetGraphicsQuality(GraphicsQuality quality)
+void Application::SetGraphicsQuality(GraphicsQuality quality, bool userInitiated)
 {
     m_GraphicsQuality = quality;
     m_ProjectConfig.Quality = quality;
     // A escolha explícita de um perfil que não exige o fallback libera a
     // qualidade normal para esta sessão. Chamadas internas com um preset alto
     // mantêm a proteção ativa.
+    //
+    // Quando o próprio usuário escolhe o perfil na UI, a escolha é soberana:
+    // antes, selecionar "Alto"/"Super alto" mantinha o fallback de segurança e
+    // o renderer continuava em Performance (1024, 2 cascatas) enquanto a UI
+    // exibia o preset alto. As sombras ficavam borradas e em blocos sem que o
+    // perfil pedido tivesse efeito algum.
     if (m_GraphicsSafetyFallbackActive &&
-        quality != GraphicsQuality::Ultra &&
-        quality != GraphicsQuality::HighFidelity)
+        (userInitiated ||
+         (quality != GraphicsQuality::Ultra &&
+          quality != GraphicsQuality::HighFidelity)))
+    {
+        if (userInitiated)
+        {
+            // Marca como risco aceito para que as próximas aberturas do projeto
+            // não voltem silenciosamente ao perfil de Performance.
+            m_ProjectConfig.HardwareRiskAccepted = true;
+            std::cout << "[GraphicsSafety] Usuario escolheu um perfil de qualidade "
+                         "na UI; fallback de seguranca da GPU liberado.\n";
+        }
         m_GraphicsSafetyFallbackActive = false;
+    }
 
     if (m_GraphicsSafetyFallbackActive)
     {
@@ -9032,6 +9127,89 @@ void Application::RenderMobilePreview()
 void Application::RenderTermsModal()
 {
     LegalNotice::DrawModal(&m_ShowTermsModal);
+}
+
+void Application::RenderBugReportModal()
+{
+    ImGui::SetNextWindowSize(ImVec2(620.0f, 650.0f), ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin("Report a bug##MaraeBugReport", &m_ShowBugReportModal,
+                      ImGuiWindowFlags_NoCollapse))
+    {
+        ImGui::End();
+        return;
+    }
+
+    ImGui::TextWrapped("Describe one reproducible problem. Marae will prepare a report for the developer; it will not send anything automatically.");
+    ImGui::Spacing();
+    ImGui::InputText("Summary", m_BugReportSummary, sizeof(m_BugReportSummary));
+    ImGui::InputTextMultiline("Steps to reproduce", m_BugReportSteps,
+        sizeof(m_BugReportSteps), ImVec2(-1.0f, 115.0f));
+    ImGui::InputTextMultiline("Expected result", m_BugReportExpected,
+        sizeof(m_BugReportExpected), ImVec2(-1.0f, 72.0f));
+    ImGui::InputTextMultiline("Actual result", m_BugReportActual,
+        sizeof(m_BugReportActual), ImVec2(-1.0f, 72.0f));
+
+    ImGui::Separator();
+    ImGui::TextWrapped("The report includes the OS, graphics vendor/renderer, OpenGL version, and project folder name. It does not include the project path, project files, scripts, or API keys.");
+    ImGui::TextWrapped("Review the report before sending. If you attach a screenshot, crop unrelated desktop content and check it for personal information or credentials. Screenshots are never attached automatically.");
+
+    const bool canPrepare = m_BugReportSummary[0] != '\0' &&
+        m_BugReportSteps[0] != '\0' && m_BugReportActual[0] != '\0';
+    if (!canPrepare) ImGui::BeginDisabled();
+    if (ImGui::Button("Prepare report and copy to clipboard", ImVec2(-1.0f, 0.0f)))
+    {
+        std::ostringstream report;
+        report << "Marae Engine bug report\n\n"
+               << "Summary: " << m_BugReportSummary << "\n\n"
+               << "Steps to reproduce:\n" << m_BugReportSteps << "\n\n"
+               << "Expected result:\n" << m_BugReportExpected << "\n\n"
+               << "Actual result:\n" << m_BugReportActual << "\n\n"
+               << "Technical context:\n"
+#ifdef _WIN32
+               << "OS: Windows\n"
+#elif defined(__APPLE__)
+               << "OS: macOS\n"
+#else
+               << "OS: Linux\n"
+#endif
+               << "Graphics vendor: " << m_Renderer.GetOpenGLVendor() << "\n"
+               << "Graphics renderer: " << m_Renderer.GetOpenGLRenderer() << "\n"
+               << "OpenGL: " << m_Renderer.GetOpenGLVersion() << "\n"
+               << "Project folder: "
+               << (m_ProjectConfig.ProjectPath.empty()
+                    ? std::string("Unknown")
+                    : std::filesystem::path(m_ProjectConfig.ProjectPath).filename().string())
+               << "\n\n"
+               << "Screenshot: none attached automatically; reviewed screenshot may be attached manually.\n";
+        ImGui::SetClipboardText(report.str().c_str());
+        m_BugReportPrepared = true;
+        ImGui::OpenPopup("Report copied##MaraeBugReportCopied");
+    }
+    if (!canPrepare) ImGui::EndDisabled();
+
+    if (ImGui::Button("Copy developer email"))
+        ImGui::SetClipboardText("maraeengine@gmail.com");
+    ImGui::SameLine();
+    if (!m_BugReportPrepared) ImGui::BeginDisabled();
+    if (ImGui::Button("Open email draft"))
+    {
+        if (!OpenBugReportEmailDraft())
+            ImGui::OpenPopup("Email app unavailable##MaraeBugReport");
+    }
+    if (!m_BugReportPrepared) ImGui::EndDisabled();
+    ImGui::TextWrapped("Review the copied text in your email, then send it to the developer. Add only a screenshot you have checked and cropped yourself.");
+
+    if (ImGui::BeginPopup("Report copied##MaraeBugReportCopied"))
+    {
+        ImGui::TextUnformatted("Report copied. Review it, then paste it into your email.");
+        ImGui::EndPopup();
+    }
+    if (ImGui::BeginPopup("Email app unavailable##MaraeBugReport"))
+    {
+        ImGui::TextWrapped("No default email app could be opened. The report is still copied; email maraeengine@gmail.com manually.");
+        ImGui::EndPopup();
+    }
+    ImGui::End();
 }
 
 // ---------------------------------------------------------------------------

@@ -3,5 +3,6 @@
 class ScriptGuide
 {
 public:
-    static void Render(bool* open);
+    // Opens the language section matching the currently edited script.
+    static void Render(bool* open, bool preferLiodas = false);
 };

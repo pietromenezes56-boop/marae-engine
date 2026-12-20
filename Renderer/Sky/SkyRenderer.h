@@ -53,6 +53,7 @@ private:
     int m_LocSunDirection = -1;
     int m_LocSunColor = -1;
     int m_LocSunIntensity = -1;
+    int m_LocDirectionalSourceAngularRadius = -1;
     int m_LocMoonDirection = -1;
     int m_LocMoonColor = -1;
     int m_LocMoonIntensity = -1;

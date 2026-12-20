@@ -90,7 +90,10 @@ public:
         bool showAxis = true,
         bool showGrid = true,
         float gridRenderDistance = 500.0f,
-        bool editor2DMode = false
+        bool editor2DMode = false,
+        // Modo Modelador isolado (M-054): somente a entidade em edição é
+        // desenhada; as demais entidades da cena são ignoradas.
+        bool modelingIsolation = false
     );
 
     const RenderStats& GetLastStats() const { return m_LastStats; }

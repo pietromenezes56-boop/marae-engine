@@ -10,6 +10,19 @@
 
 struct AnimationComponent
 {
+	// Curvas de suavização usadas tanto na amostragem do clip quanto no
+	// cruzamento entre estados. Brake ("Frear") desacelera forte no fim, para
+	// o movimento/escala chegar macio ao novo estado.
+	enum class EasingType
+	{
+		Linear = 0,
+		SmoothStep,
+		EaseIn,
+		EaseOut,
+		EaseInOut,
+		Brake
+	};
+
 	struct State
 	{
 		std::string Name;
@@ -23,6 +36,9 @@ struct AnimationComponent
 		bool ExpectedValue = true;
 		float ExitTimeNormalized = 0.0f;
 		float BlendDuration = 0.15f;
+		// Curva aplicada ao cruzamento (posição, rotação e escala) ao entrar no
+		// estado de destino. Padrão SmoothStep mantém o comportamento anterior.
+		EasingType BlendEasing = EasingType::SmoothStep;
 	};
 	bool StateMachineEnabled = false;
 	std::string InitialState;
@@ -49,15 +65,6 @@ struct AnimationComponent
 	bool PlayOnStart = true;
 
 	// New smoothing / easing / blend options
-	enum class EasingType
-	{
-		Linear = 0,
-		SmoothStep,
-		EaseIn,
-		EaseOut,
-		EaseInOut
-	};
-
 	bool UseSmoothing = false;    // enable exponential smoothing toward target pose
 	float Smoothness = 8.0f;     // higher = snappier (used in exp smoothing)
 	EasingType Easing = EasingType::Linear; // easing applied when blending
@@ -68,6 +75,8 @@ struct AnimationComponent
 	bool TransitionBlending = false;
 	float TransitionBlendElapsed = 0.0f;
 	float TransitionBlendDuration = 0.0f;
+	// Curva do cruzamento em andamento, definida ao entrar no estado.
+	EasingType TransitionEasing = EasingType::SmoothStep;
 	glm::vec3 TransitionSourcePosition{ 0.0f };
 	glm::quat TransitionSourceRotation{ 1.0f, 0.0f, 0.0f, 0.0f };
 	glm::vec3 TransitionSourceScale{ 1.0f };
