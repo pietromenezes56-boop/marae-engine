@@ -309,7 +309,6 @@ public:
     bool m_ShowTermsModal = false;
     void RenderTermsModal();
     bool m_ShowBugReportModal = false;
-    bool m_BugReportPrepared = false;
     char m_BugReportSummary[256] = {};
     char m_BugReportSteps[2048] = {};
     char m_BugReportExpected[1024] = {};

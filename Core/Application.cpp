@@ -97,17 +97,17 @@ void* g_CurrentApplication = nullptr;
 
 static void ApplyGraphicsPresetToLighting(LightingSettings& settings, GraphicsQuality quality);
 
-static bool OpenBugReportEmailDraft()
+static bool OpenGmailBugReportDraft()
 {
 #ifdef _WIN32
     const HINSTANCE result = ShellExecuteA(nullptr, "open",
-        "mailto:maraeengine@gmail.com?subject=Marae%20Engine%20bug%20report",
+        "https://mail.google.com/mail/?view=cm&fs=1&to=maraeengine%40gmail.com&su=Marae%20Engine%20bug%20report",
         nullptr, nullptr, SW_SHOWNORMAL);
     return reinterpret_cast<INT_PTR>(result) > 32;
 #elif defined(__APPLE__)
-    return std::system("open 'mailto:maraeengine@gmail.com?subject=Marae%20Engine%20bug%20report'") == 0;
+    return std::system("open 'https://mail.google.com/mail/?view=cm&fs=1&to=maraeengine%40gmail.com&su=Marae%20Engine%20bug%20report'") == 0;
 #else
-    return std::system("xdg-email --subject='Marae Engine bug report' maraeengine@gmail.com >/dev/null 2>&1 &") == 0;
+    return std::system("xdg-open 'https://mail.google.com/mail/?view=cm&fs=1&to=maraeengine%40gmail.com&su=Marae%20Engine%20bug%20report' >/dev/null 2>&1 &") == 0;
 #endif
 }
 
@@ -4204,7 +4204,6 @@ void Application::OnUpdate()
             if (ImGui::MenuItem(L("menu.help.terms_dialog")))    m_ShowTermsModal = true;
             if (ImGui::MenuItem("Report a bug..."))
             {
-                m_BugReportPrepared = false;
                 m_BugReportSummary[0] = '\0';
                 m_BugReportSteps[0] = '\0';
                 m_BugReportExpected[0] = '\0';
@@ -9131,7 +9130,8 @@ void Application::RenderTermsModal()
 
 void Application::RenderBugReportModal()
 {
-    ImGui::SetNextWindowSize(ImVec2(620.0f, 650.0f), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(720.0f, 760.0f), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSizeConstraints(ImVec2(560.0f, 560.0f), ImVec2(1100.0f, 1000.0f));
     if (!ImGui::Begin("Report a bug##MaraeBugReport", &m_ShowBugReportModal,
                       ImGuiWindowFlags_NoCollapse))
     {
@@ -9139,15 +9139,31 @@ void Application::RenderBugReportModal()
         return;
     }
 
-    ImGui::TextWrapped("Describe one reproducible problem. Marae will prepare a report for the developer; it will not send anything automatically.");
+    ImGui::TextWrapped("Describe one reproducible problem. Marae prepares the report and opens Gmail; you review it and press Send yourself.");
     ImGui::Spacing();
-    ImGui::InputText("Summary", m_BugReportSummary, sizeof(m_BugReportSummary));
-    ImGui::InputTextMultiline("Steps to reproduce", m_BugReportSteps,
-        sizeof(m_BugReportSteps), ImVec2(-1.0f, 115.0f));
-    ImGui::InputTextMultiline("Expected result", m_BugReportExpected,
-        sizeof(m_BugReportExpected), ImVec2(-1.0f, 72.0f));
-    ImGui::InputTextMultiline("Actual result", m_BugReportActual,
-        sizeof(m_BugReportActual), ImVec2(-1.0f, 72.0f));
+
+    ImGui::TextUnformatted("Summary");
+    ImGui::TextDisabled("A short title that identifies the problem.");
+    ImGui::SetNextItemWidth(-1.0f);
+    ImGui::InputText("##BugReportSummary", m_BugReportSummary, sizeof(m_BugReportSummary));
+
+    ImGui::Spacing();
+    ImGui::TextUnformatted("Steps to reproduce");
+    ImGui::TextDisabled("List what you clicked or changed, in order, until the problem appears.");
+    ImGui::InputTextMultiline("##BugReportSteps", m_BugReportSteps,
+        sizeof(m_BugReportSteps), ImVec2(-1.0f, 105.0f));
+
+    ImGui::Spacing();
+    ImGui::TextUnformatted("Expected result");
+    ImGui::TextDisabled("What should Marae or the game have done?");
+    ImGui::InputTextMultiline("##BugReportExpected", m_BugReportExpected,
+        sizeof(m_BugReportExpected), ImVec2(-1.0f, 68.0f));
+
+    ImGui::Spacing();
+    ImGui::TextUnformatted("Actual result");
+    ImGui::TextDisabled("What happened instead? Include any visible error or unusual behaviour.");
+    ImGui::InputTextMultiline("##BugReportActual", m_BugReportActual,
+        sizeof(m_BugReportActual), ImVec2(-1.0f, 68.0f));
 
     ImGui::Separator();
     ImGui::TextWrapped("The report includes the OS, graphics vendor/renderer, OpenGL version, and project folder name. It does not include the project path, project files, scripts, or API keys.");
@@ -9156,7 +9172,7 @@ void Application::RenderBugReportModal()
     const bool canPrepare = m_BugReportSummary[0] != '\0' &&
         m_BugReportSteps[0] != '\0' && m_BugReportActual[0] != '\0';
     if (!canPrepare) ImGui::BeginDisabled();
-    if (ImGui::Button("Prepare report and copy to clipboard", ImVec2(-1.0f, 0.0f)))
+    if (ImGui::Button("Copy report and open Gmail", ImVec2(-1.0f, 0.0f)))
     {
         std::ostringstream report;
         report << "Marae Engine bug report\n\n"
@@ -9182,31 +9198,23 @@ void Application::RenderBugReportModal()
                << "\n\n"
                << "Screenshot: none attached automatically; reviewed screenshot may be attached manually.\n";
         ImGui::SetClipboardText(report.str().c_str());
-        m_BugReportPrepared = true;
-        ImGui::OpenPopup("Report copied##MaraeBugReportCopied");
+        if (!OpenGmailBugReportDraft())
+            ImGui::OpenPopup("Gmail unavailable##MaraeBugReport");
+        else
+            ImGui::OpenPopup("Gmail opened##MaraeBugReport");
     }
     if (!canPrepare) ImGui::EndDisabled();
 
-    if (ImGui::Button("Copy developer email"))
-        ImGui::SetClipboardText("maraeengine@gmail.com");
-    ImGui::SameLine();
-    if (!m_BugReportPrepared) ImGui::BeginDisabled();
-    if (ImGui::Button("Open email draft"))
-    {
-        if (!OpenBugReportEmailDraft())
-            ImGui::OpenPopup("Email app unavailable##MaraeBugReport");
-    }
-    if (!m_BugReportPrepared) ImGui::EndDisabled();
-    ImGui::TextWrapped("Review the copied text in your email, then send it to the developer. Add only a screenshot you have checked and cropped yourself.");
+    ImGui::TextWrapped("Gmail opens with maraeengine@gmail.com as the recipient. Paste the copied report into the message, review it, and press Send. Add a screenshot manually only after checking and cropping it.");
 
-    if (ImGui::BeginPopup("Report copied##MaraeBugReportCopied"))
+    if (ImGui::BeginPopup("Gmail opened##MaraeBugReport"))
     {
-        ImGui::TextUnformatted("Report copied. Review it, then paste it into your email.");
+        ImGui::TextWrapped("The report is copied. Paste it into the Gmail draft and review everything before sending.");
         ImGui::EndPopup();
     }
-    if (ImGui::BeginPopup("Email app unavailable##MaraeBugReport"))
+    if (ImGui::BeginPopup("Gmail unavailable##MaraeBugReport"))
     {
-        ImGui::TextWrapped("No default email app could be opened. The report is still copied; email maraeengine@gmail.com manually.");
+        ImGui::TextWrapped("Could not open Gmail in your browser. The report is still copied; open Gmail manually, address it to maraeengine@gmail.com, then paste and review the report.");
         ImGui::EndPopup();
     }
     ImGui::End();
