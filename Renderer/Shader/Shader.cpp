@@ -602,7 +602,13 @@ bool Shader::Create()
         "    vec3 bitangent = cross(centerDir, tangent);\n"
         "\n"
         "    float coarseRadius = max(filterRadius, u_PointShadowAngularTexelSize * 2.0);\n"
-        "    float coarseSum = 0.0;\n"
+        // A fast classification must include the exact center texel. Without
+        // it, four diagonal taps can all land on one side of a thin shadow
+        // while the receiver center is on the other, producing visible bands.
+        "    float centerDepth = SamplePointShadowDepth(index, centerDir) * farPlane;\n"
+        "    float centerOpacity = clamp(SamplePointShadowOpacity(index, centerDir), 0.0, 1.0);\n"
+        "    float coarseSum = (centerDepth < farPlane && currentDepth - bias > centerDepth)\n"
+        "        ? centerOpacity : 0.0;\n"
         "    vec2 coarseDirs[4] = vec2[4](\n"
         "        vec2(-coarseRadius, -coarseRadius),\n"
         "        vec2( coarseRadius, -coarseRadius),\n"
@@ -619,13 +625,13 @@ bool Shader::Create()
         "            ? shadowOpacity : 0.0;\n"
         "    }\n"
         "    if (coarseSum <= 0.001) return 0.0;\n"
-        "    if (coarseSum >= 3.999) return 1.0;\n"
+        "    if (coarseSum >= 4.999) return 1.0;\n"
         "\n"
         "    float shadow = 0.0;\n"
         // Distributed taps remove the cross-shaped/blocky pattern; broader
         // physical penumbrae use more of the 32-point Poisson kernel (edges only).
         "    float penumbraTexels = filterRadius / max(u_PointShadowAngularTexelSize, 0.00001);\n"
-        "    int sampleCount = penumbraTexels < 3.0 ? 8 : (penumbraTexels < 8.0 ? 16 : 32);\n"
+        "    int sampleCount = penumbraTexels < 3.0 ? 16 : (penumbraTexels < 8.0 ? 24 : 32);\n"
         "    for (int i = 0; i < 32; ++i)\n"
         "    {\n"
         "        if (i >= sampleCount) break;\n"
