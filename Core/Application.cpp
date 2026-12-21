@@ -2600,7 +2600,8 @@ void Application::RenderGlobalEditorSettingsModal()
                     SaveGlobalEditorSettings();
                 }
             }
-            ImGui::TextWrapped(UI("Automático verifica compatibilidade; a comparação de desempenho entre APIs será habilitada quando os mesmos passes da cena rodarem em ambos os backends."));
+            ImGui::TextWrapped(UI("Vulkan is checked against the editor's required API, graphics queue, swapchain, and real window presentation. Unknown GPU names are not treated as proof of incompatibility; the installed driver capabilities decide. Legacy Intel UHD/HD devices with a recorded Marae driver risk stay on OpenGL."));
+            ImGui::TextWrapped(UI("Performance comparison between APIs will be available when the same scene passes run on both backends."));
             ImGui::Text("OpenGL: %s | %s | %s",
                 m_Renderer.GetOpenGLVendor().c_str(),
                 m_Renderer.GetOpenGLRenderer().c_str(),

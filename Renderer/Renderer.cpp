@@ -197,16 +197,9 @@ namespace
         return false;
     }
 
-    bool DetectsIntelUHD(const std::string& vulkanOutput)
-    {
-        // Check if the output contains Intel UHD or Intel HD Graphics
-        return (vulkanOutput.find("Intel(R) UHD") != std::string::npos) ||
-               (vulkanOutput.find("Intel HD Graphics") != std::string::npos) ||
-               (vulkanOutput.find("INCOMPATIBLE") != std::string::npos);
-    }
-
     bool IsKnownRiskIntelIntegratedRenderer(const std::string& renderer)
     {
+#ifdef _WIN32
         std::string normalized = renderer;
         std::transform(normalized.begin(), normalized.end(), normalized.begin(),
             [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
@@ -220,6 +213,12 @@ namespace
                normalized.find("intel uhd") != std::string::npos ||
                normalized.find("intel(r) hd graphics") != std::string::npos ||
                normalized.find("intel hd graphics") != std::string::npos;
+#else
+        // The recorded crash came from a Windows Intel driver path. Do not
+        // apply that vendor-name block to the independent Linux Vulkan stack.
+        (void)renderer;
+        return false;
+#endif
     }
 }
 
@@ -347,32 +346,18 @@ void Renderer::Init()
                 std::cout << "[Renderer] Vulkan detected:" << std::endl;
                 std::cout << m_VulkanDiagnostics;
 
-                // Auto-detect Intel UHD Graphics
-                if (DetectsIntelUHD(m_VulkanDiagnostics))
+                std::cout << "[Renderer] Device passes basic Vulkan UI checks; testing loader initialization..." << std::endl;
+                m_VulkanLoader = std::make_unique<VulkanDynamicLoader>();
+                if (m_VulkanLoader->Initialize())
                 {
-                    std::cout << "[Renderer] Intel UHD Graphics detected - Vulkan DISABLED" << std::endl;
-                    std::cout << "[Renderer] Intel UHD driver has critical bug in vkGetInstanceProcAddr" << std::endl;
-                    std::cout << "[Renderer] Validation layers did NOT fix the issue" << std::endl;
-                    std::cout << "[Renderer] Vulkan is NOT compatible with Intel UHD Graphics (pre-Arc)" << std::endl;
-                    std::cout << "[Renderer] OpenGL will be used as the only renderer" << std::endl;
-                    std::cout << "[Renderer] Note: Intel Arc GPUs may work with Vulkan" << std::endl;
-                    m_VulkanAvailable = false;
+                    std::cout << "[Renderer] Vulkan dynamic loader initialized successfully" << std::endl;
+                    std::cout << "[Renderer] Vulkan hybrid system ready (OpenGL remains primary)" << std::endl;
                 }
                 else
                 {
-                    std::cout << "[Renderer] GPU is compatible - attempting Vulkan initialization..." << std::endl;
-                    m_VulkanLoader = std::make_unique<VulkanDynamicLoader>();
-                    if (m_VulkanLoader->Initialize())
-                    {
-                        std::cout << "[Renderer] Vulkan dynamic loader initialized successfully" << std::endl;
-                        std::cout << "[Renderer] Vulkan hybrid system ready (OpenGL remains primary)" << std::endl;
-                    }
-                    else
-                    {
-                        std::cout << "[Renderer] Vulkan loader initialization failed, using OpenGL only" << std::endl;
-                        m_VulkanAvailable = false;
-                        m_VulkanLoader.reset();
-                    }
+                    std::cout << "[Renderer] Vulkan loader initialization failed, using OpenGL only" << std::endl;
+                    m_VulkanAvailable = false;
+                    m_VulkanLoader.reset();
                 }
             }
             else

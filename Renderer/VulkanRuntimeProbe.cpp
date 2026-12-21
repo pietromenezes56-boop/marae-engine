@@ -10,6 +10,8 @@
 
 #include "VulkanRuntimeProbe.h"
 
+#include <algorithm>
+#include <iomanip>
 #include <iterator>
 #include <ostream>
 #include <string>
@@ -178,12 +180,17 @@ bool VulkanRuntimeProbe::RunDiagnostics(std::ostream& output)
         getProcAddr, instance, "vkEnumeratePhysicalDevices");
     const auto getPhysicalDeviceProperties = LoadInstanceFunction<PFN_vkGetPhysicalDeviceProperties>(
         getProcAddr, instance, "vkGetPhysicalDeviceProperties");
+    const auto getQueueFamilyProperties = LoadInstanceFunction<PFN_vkGetPhysicalDeviceQueueFamilyProperties>(
+        getProcAddr, instance, "vkGetPhysicalDeviceQueueFamilyProperties");
+    const auto enumerateDeviceExtensions = LoadInstanceFunction<PFN_vkEnumerateDeviceExtensionProperties>(
+        getProcAddr, instance, "vkEnumerateDeviceExtensionProperties");
 
     bool succeeded = false;
     bool hasIntelUHD = false;
-    if (!destroyInstance || !enumeratePhysicalDevices || !getPhysicalDeviceProperties)
+    if (!destroyInstance || !enumeratePhysicalDevices || !getPhysicalDeviceProperties ||
+        !getQueueFamilyProperties || !enumerateDeviceExtensions)
     {
-        output << "[Vulkan] Required device-enumeration functions are unavailable.\n";
+        output << "[Vulkan] Required capability-query functions are unavailable; device is not approved.\n";
     }
     else
     {
@@ -203,32 +210,79 @@ bool VulkanRuntimeProbe::RunDiagnostics(std::ostream& output)
                     getPhysicalDeviceProperties(devices[i], &properties);
                     std::string deviceName(properties.deviceName);
 
-                    // Detect Intel UHD Graphics (pre-Arc)
+                    bool hasGraphicsQueue = false;
+                    uint32_t familyCount = 0;
+                    getQueueFamilyProperties(devices[i], &familyCount, nullptr);
+                    std::vector<VkQueueFamilyProperties> queueFamilies(familyCount);
+                    if (familyCount > 0)
+                    {
+                        getQueueFamilyProperties(devices[i], &familyCount, queueFamilies.data());
+                        for (const VkQueueFamilyProperties& family : queueFamilies)
+                        {
+                            if (family.queueCount > 0 && (family.queueFlags & VK_QUEUE_GRAPHICS_BIT))
+                            {
+                                hasGraphicsQueue = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    uint32_t extensionCount = 0;
+                    VkResult extensionResult = enumerateDeviceExtensions(
+                        devices[i], nullptr, &extensionCount, nullptr);
+                    std::vector<VkExtensionProperties> extensions;
+                    if (extensionResult == VK_SUCCESS && extensionCount > 0)
+                    {
+                        extensions.resize(extensionCount);
+                        extensionResult = enumerateDeviceExtensions(
+                            devices[i], nullptr, &extensionCount, extensions.data());
+                    }
+                    const bool hasSwapchain = extensionResult == VK_SUCCESS &&
+                        std::any_of(extensions.begin(), extensions.end(), [](const VkExtensionProperties& extension)
+                        {
+                            return std::strcmp(extension.extensionName, VK_KHR_SWAPCHAIN_EXTENSION_NAME) == 0;
+                        });
+
+                    // The installed UI backend requests Vulkan 1.0 and needs a
+                    // graphics queue plus VK_KHR_swapchain. Surface/present
+                    // support is checked again against the real window by the
+                    // backend before the editor switches away from OpenGL.
+                    const bool apiSupported = VK_API_VERSION_MAJOR(properties.apiVersion) >= 1;
+                    const bool baselineSupported = apiSupported && hasGraphicsQueue && hasSwapchain;
+
+                    // Detect legacy Intel integrated adapters with a recorded
+                    // driver crash in this engine. Keep this risk check
+                    // independent of generic Vulkan feature reporting.
                     bool isIntelUHD = (deviceName.find("Intel(R) UHD") != std::string::npos) ||
                                      (deviceName.find("Intel HD Graphics") != std::string::npos);
+                    output << "  - " << deviceName << " [vendor 0x" << std::hex << properties.vendorID
+                        << ", device 0x" << properties.deviceID << std::dec << "] ("
+                        << DeviceTypeName(properties.deviceType) << ", API "
+                        << ApiVersionString(properties.apiVersion) << ", driver "
+                        << properties.driverVersion << "): ";
                     if (isIntelUHD)
                     {
                         hasIntelUHD = true;
-                        output << "  - " << deviceName << " ("
-                            << DeviceTypeName(properties.deviceType) << ", API "
-                            << ApiVersionString(properties.apiVersion) << ") [INCOMPATIBLE - driver bug]\n";
+                        output << "BLOCKED by Marae legacy Intel safety policy";
                     }
+                    else if (!apiSupported)
+                        output << "BLOCKED: Vulkan API 1.0 is required";
+                    else if (!hasGraphicsQueue)
+                        output << "BLOCKED: no graphics queue";
+                    else if (!hasSwapchain)
+                        output << "BLOCKED: VK_KHR_swapchain unavailable";
                     else
-                    {
-                        output << "  - " << deviceName << " ("
-                            << DeviceTypeName(properties.deviceType) << ", API "
-                            << ApiVersionString(properties.apiVersion) << ") [COMPATIBLE]\n";
-                    }
+                        output << "passes Vulkan UI baseline (window presentation still pending)";
+                    output << "\n";
+                    succeeded = succeeded || (baselineSupported && !isIntelUHD);
                 }
 
                 if (hasIntelUHD)
                 {
-                    output << "[Vulkan] WARNING: Intel UHD Graphics detected - driver has critical bug\n";
-                    output << "[Vulkan] Vulkan acceleration is NOT recommended on this GPU\n";
-                    output << "[Vulkan] Consider using a dedicated GPU (NVIDIA/AMD) for Vulkan acceleration\n";
+                    output << "[Vulkan] Legacy Intel UHD/HD adapters are individually blocked by the Marae safety policy.\n";
                 }
-
-                succeeded = true;
+                if (!succeeded)
+                    output << "[Vulkan] No device passes the Marae Vulkan UI baseline.\n";
             }
             else
             {
@@ -298,9 +352,13 @@ bool VulkanRuntimeProbe::RunDiagnostics(std::ostream& output)
         getProcAddr, instance, "vkEnumeratePhysicalDevices");
     const auto getProperties = LoadInstanceFunction<PFN_vkGetPhysicalDeviceProperties>(
         getProcAddr, instance, "vkGetPhysicalDeviceProperties");
+    const auto getQueueFamilyProperties = LoadInstanceFunction<PFN_vkGetPhysicalDeviceQueueFamilyProperties>(
+        getProcAddr, instance, "vkGetPhysicalDeviceQueueFamilyProperties");
+    const auto enumerateDeviceExtensions = LoadInstanceFunction<PFN_vkEnumerateDeviceExtensionProperties>(
+        getProcAddr, instance, "vkEnumerateDeviceExtensionProperties");
     bool succeeded = false;
     uint32_t count = 0;
-    if (enumerateDevices && getProperties &&
+    if (enumerateDevices && getProperties && getQueueFamilyProperties && enumerateDeviceExtensions &&
         enumerateDevices(instance, &count, nullptr) == VK_SUCCESS)
     {
         std::vector<VkPhysicalDevice> devices(count, VK_NULL_HANDLE);
@@ -311,14 +369,46 @@ bool VulkanRuntimeProbe::RunDiagnostics(std::ostream& output)
             {
                 VkPhysicalDeviceProperties properties{};
                 getProperties(device, &properties);
-                output << "  - " << properties.deviceName << " ("
-                       << DeviceTypeName(properties.deviceType) << ", API "
-                       << ApiVersionString(properties.apiVersion) << ")\n";
+                uint32_t familyCount = 0;
+                getQueueFamilyProperties(device, &familyCount, nullptr);
+                std::vector<VkQueueFamilyProperties> families(familyCount);
+                if (familyCount > 0)
+                    getQueueFamilyProperties(device, &familyCount, families.data());
+                const bool hasGraphicsQueue = std::any_of(families.begin(), families.end(),
+                    [](const VkQueueFamilyProperties& family)
+                    {
+                        return family.queueCount > 0 && (family.queueFlags & VK_QUEUE_GRAPHICS_BIT);
+                    });
+
+                uint32_t extensionCount = 0;
+                VkResult extensionResult = enumerateDeviceExtensions(device, nullptr, &extensionCount, nullptr);
+                std::vector<VkExtensionProperties> extensions(extensionCount);
+                if (extensionResult == VK_SUCCESS && extensionCount > 0)
+                    extensionResult = enumerateDeviceExtensions(device, nullptr, &extensionCount, extensions.data());
+                const bool hasSwapchain = extensionResult == VK_SUCCESS &&
+                    std::any_of(extensions.begin(), extensions.end(), [](const VkExtensionProperties& extension)
+                    {
+                        return std::strcmp(extension.extensionName, VK_KHR_SWAPCHAIN_EXTENSION_NAME) == 0;
+                    });
+                const bool baselineSupported = VK_API_VERSION_MAJOR(properties.apiVersion) >= 1 &&
+                    hasGraphicsQueue && hasSwapchain;
+                output << "  - " << properties.deviceName << " [vendor 0x" << std::hex << properties.vendorID
+                    << ", device 0x" << properties.deviceID << std::dec << "] ("
+                    << DeviceTypeName(properties.deviceType) << ", API "
+                    << ApiVersionString(properties.apiVersion) << "): ";
+                if (!hasGraphicsQueue) output << "BLOCKED: no graphics queue";
+                else if (VK_API_VERSION_MAJOR(properties.apiVersion) < 1)
+                    output << "BLOCKED: Vulkan API 1.0 is required";
+                else if (!hasSwapchain) output << "BLOCKED: VK_KHR_swapchain unavailable";
+                else output << "passes Vulkan UI baseline (window presentation still pending)";
+                output << "\n";
+                succeeded = succeeded || baselineSupported;
             }
-            succeeded = count > 0;
         }
     }
     else output << "[Vulkan] Could not enumerate physical devices.\n";
+    if (!succeeded)
+        output << "[Vulkan] No device passes the Marae Vulkan UI baseline.\n";
     if (destroyInstance) destroyInstance(instance, nullptr);
     dlclose(loader);
     return succeeded;
