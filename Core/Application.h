@@ -319,6 +319,16 @@ public:
     char m_CommandPaletteQuery[128] = {};
     void RenderProjectHealthCheck();
     void RenderCommandPalette();
+    bool m_ShowFirstProjectGuide = false;
+    bool m_ShowPortabilityReport = false;
+    std::vector<std::string> m_PortabilityFindings;
+    size_t m_PortabilityScannedFiles = 0;
+    size_t m_PortabilityAbsoluteReferences = 0;
+    size_t m_PortabilityMissingAssets = 0;
+    size_t m_PortabilityCaseMismatches = 0;
+    void RenderFirstProjectGuide();
+    void RenderPortabilityReport();
+    void ScanProjectPortability();
 
     void SetSelectedAsset(const AssetInfo* asset);
     const AssetInfo* GetSelectedAsset() const;
@@ -438,6 +448,7 @@ private:
         bool  AutoSave          = false;
         int   AutoSaveIntervalS = 300;
         float FontScale         = 1.0f;
+        float EditorPreviewScale = 1.0f;
         int   FontIndex          = 0;
         bool  ShowFPS           = true;
         bool  VSync             = true;

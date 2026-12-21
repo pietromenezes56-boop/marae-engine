@@ -2344,6 +2344,7 @@ void Application::LoadGlobalEditorSettings()
         if      (key == "AutoSave")         m_GlobalEditorSettings.AutoSave          = parseBool(val);
         else if (key == "AutoSaveInterval") m_GlobalEditorSettings.AutoSaveIntervalS = std::max(30, std::atoi(val.c_str()));
         else if (key == "FontScale")        m_GlobalEditorSettings.FontScale         = std::clamp(std::stof(val), 0.5f, 3.0f);
+        else if (key == "EditorPreviewScale") m_GlobalEditorSettings.EditorPreviewScale = std::clamp(std::stof(val), 0.5f, 1.0f);
         else if (key == "FontIndex")        m_GlobalEditorSettings.FontIndex         = std::clamp(std::atoi(val.c_str()), 0, 5);
         else if (key == "ShowFPS")          m_GlobalEditorSettings.ShowFPS           = parseBool(val);
         else if (key == "VSync")            m_GlobalEditorSettings.VSync             = parseBool(val);
@@ -2365,6 +2366,7 @@ void Application::SaveGlobalEditorSettings()
     f << "AutoSave="         << (m_GlobalEditorSettings.AutoSave ? 1 : 0)           << "\n";
     f << "AutoSaveInterval=" << m_GlobalEditorSettings.AutoSaveIntervalS             << "\n";
     f << "FontScale="        << std::fixed << m_GlobalEditorSettings.FontScale       << "\n";
+    f << "EditorPreviewScale=" << m_GlobalEditorSettings.EditorPreviewScale << "\n";
     f << "FontIndex="        << m_GlobalEditorSettings.FontIndex                      << "\n";
     f << "ShowFPS="          << (m_GlobalEditorSettings.ShowFPS ? 1 : 0)             << "\n";
     f << "VSync="            << (m_GlobalEditorSettings.VSync ? 1 : 0)               << "\n";
@@ -2376,6 +2378,45 @@ void Application::SaveGlobalEditorSettings()
 void Application::ApplyGlobalEditorSettings(bool rebuildFonts)
 {
     ImGuiIO* io = ImGui::GetCurrentContext() ? &ImGui::GetIO() : nullptr;
+
+    const int themeIndex = std::clamp(m_GlobalEditorSettings.ThemeIndex, 0, 3);
+    ImGuiStyle& style = ImGui::GetStyle();
+    if (themeIndex == 1)
+        ImGui::StyleColorsClassic(&style);
+    else
+        ImGui::StyleColorsDark(&style);
+    if (themeIndex == 0)
+    {
+        style.Colors[ImGuiCol_CheckMark] = ImVec4(0.20f, 0.58f, 0.96f, 1.0f);
+        style.Colors[ImGuiCol_SliderGrab] = ImVec4(0.16f, 0.48f, 0.86f, 1.0f);
+        style.Colors[ImGuiCol_SliderGrabActive] = ImVec4(0.25f, 0.64f, 1.0f, 1.0f);
+        style.Colors[ImGuiCol_Header] = ImVec4(0.10f, 0.30f, 0.52f, 0.75f);
+        style.Colors[ImGuiCol_HeaderHovered] = ImVec4(0.13f, 0.40f, 0.70f, 0.85f);
+        style.Colors[ImGuiCol_HeaderActive] = ImVec4(0.12f, 0.36f, 0.64f, 1.0f);
+    }
+    else if (themeIndex == 2)
+    {
+        style.Colors[ImGuiCol_WindowBg] = ImVec4(0.035f, 0.035f, 0.04f, 1.0f);
+        style.Colors[ImGuiCol_ChildBg] = ImVec4(0.045f, 0.045f, 0.05f, 1.0f);
+        style.Colors[ImGuiCol_PopupBg] = ImVec4(0.055f, 0.055f, 0.06f, 0.98f);
+    }
+    else if (themeIndex == 3)
+    {
+        style.Colors[ImGuiCol_Text] = ImVec4(1.0f, 1.0f, 1.0f, 1.0f);
+        style.Colors[ImGuiCol_TextDisabled] = ImVec4(0.80f, 0.82f, 0.86f, 1.0f);
+        style.Colors[ImGuiCol_WindowBg] = ImVec4(0.015f, 0.02f, 0.035f, 1.0f);
+        style.Colors[ImGuiCol_ChildBg] = ImVec4(0.025f, 0.035f, 0.055f, 1.0f);
+        style.Colors[ImGuiCol_FrameBg] = ImVec4(0.10f, 0.13f, 0.18f, 1.0f);
+        style.Colors[ImGuiCol_FrameBgHovered] = ImVec4(0.16f, 0.25f, 0.36f, 1.0f);
+        style.Colors[ImGuiCol_FrameBgActive] = ImVec4(0.18f, 0.32f, 0.48f, 1.0f);
+        style.Colors[ImGuiCol_Border] = ImVec4(0.55f, 0.68f, 0.82f, 0.9f);
+        style.Colors[ImGuiCol_CheckMark] = ImVec4(0.30f, 0.78f, 1.0f, 1.0f);
+        style.Colors[ImGuiCol_SliderGrab] = ImVec4(0.26f, 0.66f, 0.94f, 1.0f);
+        style.Colors[ImGuiCol_SliderGrabActive] = ImVec4(0.48f, 0.82f, 1.0f, 1.0f);
+        style.Colors[ImGuiCol_Header] = ImVec4(0.12f, 0.32f, 0.50f, 1.0f);
+        style.Colors[ImGuiCol_HeaderHovered] = ImVec4(0.18f, 0.46f, 0.68f, 1.0f);
+        style.Colors[ImGuiCol_HeaderActive] = ImVec4(0.22f, 0.54f, 0.78f, 1.0f);
+    }
 
     glfwSwapInterval(m_GlobalEditorSettings.VSync ? 1 : 0);
 
@@ -2425,11 +2466,13 @@ void Application::RenderGlobalEditorSettingsModal()
         {
             ImGui::Spacing();
             ImGui::Checkbox(L("hub.show_fps"), &m_GlobalEditorSettings.ShowFPS);
-            const char* themes[] = { "Dark Blue", "Cl\u00e1ssico", "Escuro Puro" };
-            int idx = std::clamp(m_GlobalEditorSettings.ThemeIndex, 0, 2);
+            const char* themes[] = { "Dark Blue", "Classic", "Pure Dark", "High Contrast" };
+            int idx = std::clamp(m_GlobalEditorSettings.ThemeIndex, 0, 3);
             if (ImGui::Combo(L("hub.theme"), &idx, themes, IM_ARRAYSIZE(themes)))
             {
                 m_GlobalEditorSettings.ThemeIndex = idx;
+                ApplyGlobalEditorSettings(false);
+                SaveGlobalEditorSettings();
             }
             ImGui::EndTabItem();
         }
@@ -2513,6 +2556,15 @@ void Application::RenderGlobalEditorSettingsModal()
         if (ImGui::BeginTabItem(L("settings.tab_rendering")))
         {
             ImGui::Spacing();
+            float previewScale = m_GlobalEditorSettings.EditorPreviewScale;
+            if (ImGui::SliderFloat("Editor preview resolution", &previewScale,
+                                   0.5f, 1.0f, "%.0f%%"))
+            {
+                m_GlobalEditorSettings.EditorPreviewScale = std::clamp(previewScale, 0.5f, 1.0f);
+                SaveGlobalEditorSettings();
+            }
+            ImGui::TextWrapped("Scales only the editor viewport while editing. Play uses full resolution; project and export quality are unchanged.");
+            ImGui::Separator();
             if (ImGui::Checkbox(L("common.vsync"), &m_GlobalEditorSettings.VSync))
             {
                 ApplyGlobalEditorSettings(false);
@@ -4244,6 +4296,13 @@ void Application::OnUpdate()
                 AssetDatabase::Validate(m_ProjectConfig.ProjectPath);
                 m_ShowProjectHealthCheck = true;
             }
+            if (ImGui::MenuItem("Project Portability Check..."))
+            {
+                ScanProjectPortability();
+                m_ShowPortabilityReport = true;
+            }
+            if (ImGui::MenuItem("First Project Guide..."))
+                m_ShowFirstProjectGuide = true;
             if (ImGui::MenuItem("Report a bug..."))
             {
                 m_BugReportSummary[0] = '\0';
@@ -4411,6 +4470,8 @@ void Application::OnUpdate()
     if (m_ShowBugReportModal) RenderBugReportModal();
     if (m_ShowProjectHealthCheck) RenderProjectHealthCheck();
     if (m_ShowCommandPalette) RenderCommandPalette();
+    if (m_ShowFirstProjectGuide) RenderFirstProjectGuide();
+    if (m_ShowPortabilityReport) RenderPortabilityReport();
     if (m_ShowExportModal) RenderExportModal();
 
     // Render internal script editor UI if open
@@ -8634,6 +8695,15 @@ void Application::SetViewportSize(
         return;
     }
 
+    // The preview budget is editor-only; Play and exported game dimensions
+    // stay at the viewport's full requested size.
+    if (!m_ProjectConfig.RuntimeGame && m_EditorState == EditorState::Edit)
+    {
+        const float scale = std::clamp(m_GlobalEditorSettings.EditorPreviewScale, 0.5f, 1.0f);
+        width = std::max(1, static_cast<int>(std::lround(width * scale)));
+        height = std::max(1, static_cast<int>(std::lround(height * scale)));
+    }
+
     if (width == m_ViewportWidth && height == m_ViewportHeight)
     {
         m_ViewportResizePending = false;
@@ -9418,7 +9488,9 @@ void Application::RenderCommandPalette()
         { "Project Health Check", "Check scene, assets, and diagnostics", 13 },
         { "Report a bug", "Prepare a report for the developer", 14 },
         { "Export Game", "Open export settings", 15 },
-        { "Editor Preferences", "Open editor preferences", 16 }
+        { "Editor Preferences", "Open editor preferences", 16 },
+        { "First Project Guide", "Create a simple playable scene step by step", 17 },
+        { "Project Portability Check", "Find machine-specific paths and missing assets", 18 }
     };
     if (Is2DWorldMode())
     {
@@ -9497,10 +9569,266 @@ void Application::RenderCommandPalette()
         case 14: m_ShowBugReportModal = true; break;
         case 15: m_ShowExportModal = true; break;
         case 16: m_ShowGlobalEditorSettings = true; break;
+        case 17: m_ShowFirstProjectGuide = true; break;
+        case 18:
+            ScanProjectPortability();
+            m_ShowPortabilityReport = true;
+            break;
         default: break;
         }
         m_ShowCommandPalette = false;
     }
+    ImGui::End();
+}
+
+void Application::RenderFirstProjectGuide()
+{
+    ImGui::SetNextWindowSize(ImVec2(620.0f, 620.0f), ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin("First Project Guide##MaraeQuickStart", &m_ShowFirstProjectGuide,
+                      ImGuiWindowFlags_NoCollapse))
+    {
+        ImGui::End();
+        return;
+    }
+
+    ImGui::TextWrapped("Build a small scene in the active project. Each button adds one object to the current scene; it does not replace or delete your work.");
+    ImGui::Separator();
+
+    size_t cameraCount = 0;
+    bool hasMesh = false;
+    bool hasScript = false;
+    for (Entity& entity : m_Scene.GetEntities())
+    {
+        if (entity.HasCamera()) ++cameraCount;
+        if (entity.GetMeshComponent().MeshData) hasMesh = true;
+        const ScriptComponent& script = entity.GetScriptComponent();
+        if (script.Enabled && !script.ScriptPath.empty()) hasScript = true;
+    }
+
+    ImGui::Text("1. Camera — %s", cameraCount > 0 ? "ready" : "needed to view the game");
+    if (cameraCount == 0 && ImGui::Button("Add Camera"))
+        CreateCameraEntity();
+    ImGui::TextWrapped("A Camera component defines the game's view. The editor camera is only a work view and is not automatically a game camera.");
+
+    ImGui::Spacing();
+    ImGui::Text("2. Floor or 2D background — %s", hasMesh ? "scene has geometry" : "not added yet");
+    if (ImGui::Button(Is2DWorldMode() ? "Add 2D Quad" : "Add Plane Floor"))
+    {
+        if (Is2DWorldMode()) CreateQuadEntity();
+        else CreatePlaneEntity();
+    }
+    ImGui::TextWrapped("Use the Inspector to resize and position it. For 3D, place the floor under the player object.");
+
+    ImGui::Spacing();
+    ImGui::Text("3. Player object — add a starter object");
+    if (ImGui::Button(Is2DWorldMode() ? "Add 2D Player Shape" : "Add Dynamic Cube"))
+    {
+        if (Is2DWorldMode()) CreateQuadEntity();
+        else CreateCubeEntity();
+        if (m_SelectedEntity >= 0 && m_SelectedEntity < static_cast<int>(m_Scene.GetEntities().size()))
+        {
+            Entity& player = m_Scene.GetEntities()[static_cast<size_t>(m_SelectedEntity)];
+            player.IsStatic = false;
+            player.PhysicsEnabled = true;
+            player.UseGravity = true;
+            player.ColliderEnabled = true;
+            player.Collider = Entity::ColliderShape::Box;
+            MarkDirty();
+        }
+    }
+    ImGui::TextWrapped("This starter object has a collider and gravity. Use its Script component for movement; the editor does not invent gameplay code for you.");
+
+    ImGui::Spacing();
+    ImGui::Text("4. Script — attach a C# starter to the selected object");
+    if (ImGui::Button("Create C# Script for Selection"))
+        CreateScriptForSelectedEntity(false);
+    ImGui::TextWrapped("The generated file is placed under Assets/Scripts. Replace its template with an example from Docs/Scripting/API.md, save, then compile in Script Editor.");
+    ImGui::Text("Script attached: %s", hasScript ? "yes" : "not detected in current scene");
+
+    ImGui::Spacing();
+    ImGui::Text("5. Test and recover");
+    ImGui::TextWrapped("Save with Ctrl+S, then press Play. If the view is missing, return to step 1. Use Project Health Check for missing assets, script files, and recent diagnostics.");
+    ImGui::BeginDisabled(cameraCount == 0);
+    if (ImGui::Button("Save Scene and Play", ImVec2(-1.0f, 0.0f)))
+    {
+        SaveScene();
+        SetEditorState(EditorState::Play);
+    }
+    ImGui::EndDisabled();
+    ImGui::End();
+}
+
+void Application::ScanProjectPortability()
+{
+    namespace fs = std::filesystem;
+    m_PortabilityFindings.clear();
+    m_PortabilityScannedFiles = 0;
+    m_PortabilityAbsoluteReferences = 0;
+    m_PortabilityMissingAssets = 0;
+    m_PortabilityCaseMismatches = 0;
+
+    const fs::path root = m_ProjectConfig.ProjectPath.empty()
+        ? fs::current_path() : fs::path(m_ProjectConfig.ProjectPath);
+    std::error_code ec;
+    if (!fs::is_directory(root, ec))
+    {
+        m_PortabilityFindings.push_back("Project root is unavailable; portability scan could not run.");
+        return;
+    }
+
+    AssetDatabase::Validate(root.string());
+    for (const AssetValidationIssue& issue : AssetDatabase::GetValidationIssues())
+    {
+        ++m_PortabilityMissingAssets;
+        if (m_PortabilityFindings.size() < 100)
+            m_PortabilityFindings.push_back("Asset reference: " + issue.AssetPath + " — " + issue.Message);
+    }
+
+    auto hasExactPathCase = [&](const fs::path& relativePath)
+    {
+        fs::path current = root;
+        for (const fs::path& part : relativePath)
+        {
+            if (part.empty() || part == ".") continue;
+            std::error_code pathError;
+            if (!fs::is_directory(current, pathError)) return false;
+            bool exactNameFound = false;
+            fs::directory_iterator child(current, fs::directory_options::skip_permission_denied,
+                                         pathError), end;
+            for (; !pathError && child != end; child.increment(pathError))
+            {
+                if (child->path().filename().native() == part.native())
+                {
+                    exactNameFound = true;
+                    break;
+                }
+            }
+            if (!exactNameFound) return false;
+            current /= part;
+        }
+        return true;
+    };
+
+    auto checkCase = [&](const std::string& path, const std::string& owner)
+    {
+        if (path.empty()) return;
+        const fs::path relativePath(path);
+        std::error_code pathError;
+        if (!fs::exists(root / relativePath, pathError) || pathError ||
+            hasExactPathCase(relativePath)) return;
+        ++m_PortabilityCaseMismatches;
+        if (m_PortabilityFindings.size() < 100)
+            m_PortabilityFindings.push_back("Path case may fail on Linux: " + owner + " -> " + path);
+    };
+    for (const AssetInfo& asset : AssetDatabase::GetAssets())
+    {
+        checkCase(asset.Path, asset.Path);
+        for (const std::string& dependency : asset.Dependencies)
+            if (dependency.rfind("Library/", 0) != 0)
+                checkCase(dependency, asset.Path);
+    }
+
+    auto containsAbsolutePath = [](const std::string& line)
+    {
+        for (size_t i = 0; i + 2 < line.size(); ++i)
+        {
+            const unsigned char drive = static_cast<unsigned char>(line[i]);
+            if (std::isalpha(drive) && line[i + 1] == ':' &&
+                (line[i + 2] == '\\' || line[i + 2] == '/')) return true;
+        }
+        if (line.find("\\\\") != std::string::npos) return true;
+        return line.find("/home/") != std::string::npos ||
+               line.find("/Users/") != std::string::npos ||
+               line.find("/mnt/") != std::string::npos ||
+               line.find("/Volumes/") != std::string::npos;
+    };
+
+    constexpr uintmax_t maxFileBytes = 2u * 1024u * 1024u;
+    constexpr uintmax_t maxTotalBytes = 64u * 1024u * 1024u;
+    uintmax_t inspectedBytes = 0;
+    auto scanTextFile = [&](const fs::path& file)
+    {
+        if (m_PortabilityScannedFiles >= 12000 || inspectedBytes >= maxTotalBytes) return;
+        ec.clear();
+        const uintmax_t bytes = fs::file_size(file, ec);
+        if (ec || bytes == 0 || bytes > maxFileBytes || inspectedBytes + bytes > maxTotalBytes) return;
+        inspectedBytes += bytes;
+        ++m_PortabilityScannedFiles;
+        std::ifstream input(file, std::ios::binary);
+        if (!input) return;
+        std::string line;
+        size_t lineNumber = 0;
+        while (std::getline(input, line))
+        {
+            ++lineNumber;
+            if (!containsAbsolutePath(line)) continue;
+            ++m_PortabilityAbsoluteReferences;
+            if (m_PortabilityFindings.size() < 100)
+            {
+                std::error_code relativeError;
+                const fs::path relative = fs::relative(file, root, relativeError);
+                m_PortabilityFindings.push_back("Absolute path at " +
+                    (relativeError ? file.filename().generic_string() : relative.generic_string()) +
+                    ":" + std::to_string(lineNumber));
+            }
+        }
+    };
+
+    const auto scanFile = [&](const fs::path& file)
+    {
+        const std::string ext = file.extension().string();
+        if (ext == ".scene" || ext == ".json" || ext == ".mat" ||
+            ext == ".prefab" || ext == ".cs" || ext == ".liodas")
+            scanTextFile(file);
+    };
+
+    const fs::path assetsRoot = root / "Assets";
+    ec.clear();
+    if (fs::is_directory(assetsRoot, ec))
+    {
+        fs::recursive_directory_iterator it(assetsRoot,
+            fs::directory_options::skip_permission_denied, ec), end;
+        while (it != end && m_PortabilityScannedFiles < 12000 && inspectedBytes < maxTotalBytes)
+        {
+            if (ec) { ec.clear(); it.increment(ec); continue; }
+            if (it->is_regular_file(ec)) scanFile(it->path());
+            it.increment(ec);
+        }
+    }
+
+    const fs::path scenePath = m_SceneManager.GetActiveScenePath();
+    ec.clear();
+    if (!scenePath.empty() && fs::is_regular_file(scenePath, ec)) scanTextFile(scenePath);
+    if (m_PortabilityFindings.empty())
+        m_PortabilityFindings.push_back("No absolute paths or broken indexed asset references were found in the scanned project files.");
+    if (inspectedBytes >= maxTotalBytes || m_PortabilityScannedFiles >= 12000)
+        m_PortabilityFindings.push_back("Scan limits reached; some large or numerous files were skipped. Review the full project before distribution.");
+}
+
+void Application::RenderPortabilityReport()
+{
+    ImGui::SetNextWindowSize(ImVec2(680.0f, 560.0f), ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin("Project Portability Check##MaraePortability", &m_ShowPortabilityReport,
+                      ImGuiWindowFlags_NoCollapse))
+    {
+        ImGui::End();
+        return;
+    }
+    ImGui::TextWrapped("Checks text-based project files for machine-specific absolute paths and asks the Asset Database to validate indexed references. This is a review report; it does not rewrite or package files.");
+    ImGui::Text("Scanned files: %zu | Absolute paths: %zu | Asset issues: %zu | Case mismatches: %zu",
+        m_PortabilityScannedFiles, m_PortabilityAbsoluteReferences,
+        m_PortabilityMissingAssets, m_PortabilityCaseMismatches);
+    if (ImGui::Button("Run scan again")) ScanProjectPortability();
+    ImGui::SameLine();
+    if (ImGui::Button("Open Assets panel"))
+    {
+        m_ShowAssetBrowser = true;
+        m_ShowPortabilityReport = false;
+    }
+    ImGui::BeginChild("##PortabilityFindings", ImVec2(0.0f, 360.0f), true);
+    for (const std::string& finding : m_PortabilityFindings)
+        ImGui::BulletText("%s", finding.c_str());
+    ImGui::EndChild();
     ImGui::End();
 }
 
