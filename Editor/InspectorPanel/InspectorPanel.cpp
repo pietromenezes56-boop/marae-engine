@@ -6234,7 +6234,7 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
             // Travas em potências de 2 para evitar resoluções ímpares/arbitrárias.
             {
                 static constexpr int kDirectionalResOptions[] = { 256, 512, 1024, 2048, 4096, 8192 };
-                static constexpr const char* kDirectionalResLabels[] = { "256", "512", "1024", "2048", "4096", "8192" };
+                static constexpr const char* kDirectionalResLabels[] = { "256", "512", "1024", "2048", "4096", "8192 (limited to 4096)" };
                 int dirIdx = 1;
                 int bestDiff = std::abs(lighting.Settings.ShadowMapResolution - kDirectionalResOptions[dirIdx]);
                 for (int i = 0; i < 6; ++i)
@@ -6247,7 +6247,10 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
                     lighting.Settings.ShadowMapResolution = kDirectionalResOptions[dirIdx];
                     touch();
                 }
-                ImGui::SetItemTooltip(UI("Resolução máxima aplicada nas bordas da sombra; o interior usa metade da densidade para poupar GPU. 8192 exige bastante VRAM (várias cascatas)."));
+                ImGui::SetItemTooltip(UI("Resolution of each directional shadow cascade. The OpenGL backend limits allocation to 4096 to avoid driver stalls while creating large shadow maps."));
+                if (lighting.Settings.ShadowMapResolution > static_cast<int>(ShadowSystem::MaxDirectionalResolution))
+                    ImGui::TextWrapped(UI("8192 was requested. OpenGL uses at most %u px per cascade to prevent the editor from freezing during allocation."),
+                        ShadowSystem::MaxDirectionalResolution);
             }
 
             {

@@ -803,13 +803,23 @@ void SceneRenderer::InitPointShadowMaps(int requiredMapCount)
     m_PointShadowMapCount = requiredMapCount;
 }
 
-void SceneRenderer::InitShadowMap()
+bool SceneRenderer::InitShadowMap(int cascadeCount)
 {
     const int requestedCascadeCount = std::clamp(
-        m_ActiveCascadeCount, 1, Shader::MAX_SHADOW_CASCADES);
-    if (m_ShadowFBO[0] != 0 && m_ShadowMapSize == m_EffectiveShadowMapSize &&
+        cascadeCount, 1, Shader::MAX_SHADOW_CASCADES);
+    if (m_MaxShadowTextureSize == 0)
+    {
+        GLint maxTextureSize = 0;
+        glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTextureSize);
+        m_MaxShadowTextureSize = static_cast<unsigned int>(std::max(1, maxTextureSize));
+    }
+    const unsigned int allocationSize = std::min({
+        m_EffectiveShadowMapSize, m_MaxShadowTextureSize, m_DirectionalShadowAllocationLimit });
+    if (allocationSize < 256)
+        return false;
+    if (m_ShadowFBO[0] != 0 && m_ShadowMapSize == allocationSize &&
         m_AllocatedCascadeCount == requestedCascadeCount)
-        return;
+        return true;
 
     // Keep the caller's framebuffer: the viewport renders into an offscreen
     // target, and resetting to framebuffer 0 here made the scene pass restore
@@ -829,12 +839,7 @@ void SceneRenderer::InitShadowMap()
         m_ShadowOpacityMap[i] = 0;
     }
     m_AllocatedCascadeCount = requestedCascadeCount;
-    GLint maxTextureSize = 4096;
-    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTextureSize);
-    m_ShadowMapSize = std::min(
-        m_EffectiveShadowMapSize,
-        static_cast<unsigned int>(std::max(1024, maxTextureSize))
-    );
+    m_ShadowMapSize = allocationSize;
     m_DirectionalShadowCacheValid = false;
 
     glGenFramebuffers(m_AllocatedCascadeCount, m_ShadowFBO);
@@ -844,6 +849,7 @@ void SceneRenderer::InitShadowMap()
     glGenTextures(1, &m_ShadowOpacityMap[0]);
     const float borderColor[] = { 1.0f, 1.0f, 1.0f, 1.0f };
     const GLenum shadowDrawBuffers[] = { GL_COLOR_ATTACHMENT0 };
+    bool framebufferReady = true;
     for (int cascade = 0; cascade < m_AllocatedCascadeCount; ++cascade)
     {
         glBindTexture(GL_TEXTURE_2D, m_ShadowMap[cascade]);
@@ -866,11 +872,11 @@ void SceneRenderer::InitShadowMap()
     }
     glBindTexture(GL_TEXTURE_2D_ARRAY, m_ShadowOpacityMap[0]);
     glTexImage3D(
-        GL_TEXTURE_2D_ARRAY, 0, GL_R32F,
+        GL_TEXTURE_2D_ARRAY, 0, GL_R8,
         static_cast<GLsizei>(m_ShadowMapSize),
         static_cast<GLsizei>(m_ShadowMapSize),
         m_AllocatedCascadeCount,
-        0, GL_RED, GL_FLOAT, nullptr);
+        0, GL_RED, GL_UNSIGNED_BYTE, nullptr);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
@@ -886,10 +892,24 @@ void SceneRenderer::InitShadowMap()
             m_ShadowOpacityMap[0], 0, cascade);
         glDrawBuffers(1, shadowDrawBuffers);
         if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
-            std::cerr << "[SceneRenderer] Shadow cascade framebuffer is incomplete." << std::endl;
+            framebufferReady = false;
     }
     glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previousFramebuffer));
     glViewport(previousViewport[0], previousViewport[1], previousViewport[2], previousViewport[3]);
+    if (framebufferReady)
+        return true;
+
+    glDeleteFramebuffers(Shader::MAX_SHADOW_CASCADES, m_ShadowFBO);
+    glDeleteTextures(Shader::MAX_SHADOW_CASCADES, m_ShadowMap);
+    glDeleteTextures(Shader::MAX_SHADOW_CASCADES, m_ShadowOpacityMap);
+    for (int i = 0; i < Shader::MAX_SHADOW_CASCADES; ++i)
+        m_ShadowFBO[i] = m_ShadowMap[i] = m_ShadowOpacityMap[i] = 0;
+    m_AllocatedCascadeCount = 0;
+    m_ShadowMapSize = 0;
+    m_DirectionalShadowAllocationLimit = allocationSize / 2;
+    std::cerr << "[SceneRenderer] Shadow framebuffer allocation failed at " << allocationSize
+              << " px. Trying a lower resolution." << std::endl;
+    return InitShadowMap(cascadeCount);
 }
 
 void SceneRenderer::Render(
@@ -1082,7 +1102,8 @@ void SceneRenderer::Render(
     }
     lightingSettings.Clamp();
     const bool advancedLightingEnabled = !editor2DMode && LightingSystem::IsEnabled(lightingSettings);
-    const bool useShadows = !editor2DMode && ShadowSystem::ShouldRender(lightingSettings, m_UseShadows);
+    bool useShadows = !editor2DMode && m_DirectionalShadowAllocationLimit >= 256 &&
+        ShadowSystem::ShouldRender(lightingSettings, m_UseShadows);
     // Sombras de Point/Spot/Area são uma propriedade explícita da luz. Elas
     // não devem desaparecer só porque o pacote opcional de iluminação global
     // (sol, PBR e ciclo dia/noite) está desligado. O toggle global de sombras
@@ -1092,6 +1113,8 @@ void SceneRenderer::Render(
         (!advancedLightingEnabled || lightingSettings.DynamicShadows);
     m_EffectiveShadowMapSize = ShadowSystem::ResolveDirectionalResolution(
         lightingSettings, m_RequestedShadowMapSize);
+    m_EffectiveShadowMapSize = std::min(m_EffectiveShadowMapSize,
+        std::max(256u, m_DirectionalShadowAllocationLimit));
     m_EffectivePointShadowMapSize = ShadowSystem::ResolvePointResolution(
         lightingSettings, m_RequestedPointShadowMapSize);
 
@@ -1802,12 +1825,17 @@ void SceneRenderer::Render(
     // -------------------------------------------------------------
     // 1. SHADOW MAP PASS (Render Depth from Sun Viewpoint)
     // -------------------------------------------------------------
+    if (useShadows && directionalShadowDirty && !InitShadowMap(activeCascadeCount))
+    {
+        useShadows = false;
+        m_DirectionalShadowCacheValid = false;
+        std::cerr << "[SceneRenderer] Directional shadows disabled after framebuffer allocation failure." << std::endl;
+    }
     if (useShadows && directionalShadowDirty)
     {
         const auto shadowStart = std::chrono::steady_clock::now();
         const unsigned int drawCallsBefore = m_LastStats.ShadowDrawCalls;
         const unsigned int trianglesBefore = m_LastStats.ShadowTriangles;
-        InitShadowMap();
 
         // Cada cascata recebe seu proprio depth map. As primeiras cobrem a
         // area perto da camera com muito mais texels; as ultimas preservam o

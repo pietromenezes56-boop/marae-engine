@@ -11,6 +11,9 @@ enum class GraphicsQuality;
 class ShadowSystem
 {
 public:
+    // OpenGL allocates all cascade targets synchronously. Larger targets can
+    // stall the editor in the driver during allocation or the first clear.
+    static constexpr unsigned int MaxDirectionalResolution = 4096;
     static bool ShouldRender(const LightingSettings& settings, bool rendererAllowsShadows);
     static unsigned int ResolveDirectionalResolution(
         const LightingSettings& settings,

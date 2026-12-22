@@ -111,7 +111,7 @@ public:
     InstancedRenderer& GetInstancedRenderer() { return m_InstancedRenderer; }
 
 private:
-    void InitShadowMap();
+    bool InitShadowMap(int cascadeCount);
     void InitPointShadowMaps(int requiredMapCount);
     bool EnsureShadowEdgeResources(unsigned int fullSize);
     void DestroyShadowEdgeResources();
@@ -143,6 +143,8 @@ private:
     GLuint m_PointShadowMaps[Shader::MAX_LOCAL_SHADOWS] = { 0, 0, 0, 0 };
     GLuint m_PointShadowOpacityMaps[Shader::MAX_LOCAL_SHADOWS] = { 0, 0, 0, 0 };
     unsigned int m_ShadowMapSize = 2048;
+    unsigned int m_MaxShadowTextureSize = 0;
+    unsigned int m_DirectionalShadowAllocationLimit = 4096;
     unsigned int m_RequestedShadowMapSize = 2048;
     unsigned int m_EffectiveShadowMapSize = 2048;
     int m_ActiveCascadeCount = Shader::MAX_SHADOW_CASCADES;

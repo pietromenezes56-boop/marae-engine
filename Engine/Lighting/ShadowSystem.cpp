@@ -18,14 +18,13 @@ unsigned int ShadowSystem::ResolveDirectionalResolution(
     const LightingSettings& settings,
     unsigned int rendererResolution)
 {
-    // O slider de resolução do Inspector é autoritativo. O perfil gráfico e a
-    // Qualidade da iluminação definem o valor inicial, mas não limitam mais a
-    // escolha explícita do usuário (antes um teto silencioso por qualidade
-    // fazia 2000 e 4096 renderizarem o mesmo mapa). O único teto restante é o
-    // tamanho máximo de textura, aplicado no SceneRenderer::InitShadowMap.
+    // A criação de quatro mapas 8192² e da textura de opacidade é síncrona
+    // no backend OpenGL. Alguns drivers bloqueiam a thread do editor nessa
+    // operação. Preserve a preferência da cena e limite a alocação real.
     (void)rendererResolution;
-    return static_cast<unsigned int>(
-        SnapShadowResolution(settings.ShadowMapResolution, 256, 8192));
+    return static_cast<unsigned int>(std::min(
+        SnapShadowResolution(settings.ShadowMapResolution, 256, 8192),
+        static_cast<int>(MaxDirectionalResolution)));
 }
 
 unsigned int ShadowSystem::ResolvePointResolution(
