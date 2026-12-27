@@ -8,6 +8,7 @@
 #include "Sky/SkyRenderer.h"
 #include "../Engine/Lighting/LightingManager.h"
 #include "../Engine/Renderer/PostProcessing/PostProcessingPipeline.h"
+#include "../Engine/Renderer/IBL/IBLProbe.h"
 #include "../Hub/ProjectManager.h"
 #include "Vulkan/VulkanAccelerator.h"
 #include "Vulkan/VulkanDynamicLoader.h"
@@ -84,6 +85,7 @@ private:
     CameraRenderer m_CameraRenderer;
     UIRenderer m_UIRenderer;
     PostProcessingPipeline m_PostPipeline;
+    IBLProbe m_IBLProbe;
     LightingManager m_LightingManager;
     GraphicsAPI m_RequestedGraphicsAPI = GraphicsAPI::OpenGL;
     GraphicsAPI m_ActiveGraphicsAPI = GraphicsAPI::OpenGL;

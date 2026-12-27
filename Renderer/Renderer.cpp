@@ -286,6 +286,7 @@ void Renderer::Init()
 
     m_Shader.Create();
     m_SkyRenderer.Init();
+    m_IBLProbe.Init();
     m_UIRenderer.Init();
 
     glEnable(GL_CULL_FACE);
@@ -774,6 +775,21 @@ void Renderer::Render(
             break; // Primeiro espelho por frame
         }
     }
+
+    // IBL: atualiza o probe de ambiente (ceu -> cubemap -> irradiancia/GGX)
+    // antes do passe principal. Ativo somente com iluminacao de ambiente
+    // ligada e fora do modo 2D do editor.
+    const bool iblEnabled = !editor2DMode && !modelingIsolation &&
+        lightingSettings.EnvironmentLighting && m_IBLProbe.IsReady();
+    if (iblEnabled)
+    {
+        m_IBLProbe.Update(&m_SkyRenderer, scene.GetLightingManager(),
+                          &lightingSettings);
+    }
+    m_SceneRenderer.SetEnvironmentProbe(
+        iblEnabled ? m_IBLProbe.GetIrradianceMap() : 0,
+        iblEnabled ? m_IBLProbe.GetSpecularMap() : 0,
+        iblEnabled);
 
     m_SceneRenderer.Render(
         scene,

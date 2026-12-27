@@ -96,6 +96,15 @@ public:
     void InvalidateReflection(uint64_t entityID) { if (m_ReflectionEntityID == entityID) m_ReflectionEntityID = 0; }
     void InvalidateCubeReflection(uint64_t entityID) { if (m_CubeReflectionEntityID == entityID) m_CubeReflectionEntityID = 0; }
 
+    // IBL: mapas de irradiancia/specular do probe de ambiente (IBLProbe).
+    // As texturas sao bindadas nas unidades 17 e 18 durante o passe da cena.
+    void SetEnvironmentProbe(GLuint irradianceMap, GLuint specularMap, bool active)
+    {
+        m_EnvIrradianceMap = irradianceMap;
+        m_EnvSpecularMap = specularMap;
+        m_IBLActive = active;
+    }
+
     void Render(
         Scene& scene,
         Shader& shader,
@@ -283,6 +292,10 @@ private:
     GLuint m_CubeReflectionDepthRBO = 0;
     int m_CubeReflectionRes = 0;
     uint64_t m_CubeReflectionEntityID = 0;
+
+    GLuint m_EnvIrradianceMap = 0;
+    GLuint m_EnvSpecularMap = 0;
+    bool m_IBLActive = false;
 
     void InitReflectionFBO(int resolution);
     void DestroyReflectionFBO();

@@ -214,6 +214,7 @@
     <ClCompile Include="Engine\Renderer\Material\MaterialSerializer.cpp" />
     <ClCompile Include="Engine\Renderer\PostProcessing\PostProcessingShader.cpp" />
     <ClCompile Include="Engine\Renderer\PostProcessing\PostProcessingPipeline.cpp" />
+    <ClCompile Include="Engine\Renderer\IBL\IBLProbe.cpp" />
     <ClCompile Include="Engine\Renderer\PostProcessing\VolumeBlender.cpp" />
     <ClCompile Include="Engine\Renderer\PostProcessing\ColorGradingPresets.cpp" />
     <ClCompile Include="Engine\Localization\Localization.cpp" />
@@ -389,6 +390,7 @@
     <ClInclude Include="Engine\Renderer\PostProcessing\PostProcessingVolumeBlender.h" />
     <ClInclude Include="Engine\Renderer\PostProcessing\VolumeBlender.h" />
     <ClInclude Include="Engine\Renderer\PostProcessing\ColorGradingPresets.h" />
+    <ClInclude Include="Engine\Renderer\IBL\IBLProbe.h" />
     <ClInclude Include="Engine\Systems\AnimationSystem.h" />
     <ClInclude Include="Engine\Voxel\VoxelWorld.h" />
     <ClInclude Include="Engine\Scripting\ScriptingRuntime.h" />

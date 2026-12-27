@@ -184,6 +184,7 @@ public:
         float blur
     );
     void SetMirrorCubeReflection(bool enabled, int reflectionTextureUnit);
+    void SetEnvironmentProbe(bool active, int irradianceUnit, int specularUnit);
     void SetMirrorMode(int mode);
     void SetMirrorViewProjection(const glm::mat4& viewProjection);
     void SetReflectionClipPlane(bool enabled, const glm::vec4& plane);
@@ -409,6 +410,9 @@ private:
     int m_LocReflectionClipEnabled = -1;
     int m_LocReflectionClipPlane = -1;
     int m_LocReflectionDoubleSided = -1;
+    int m_LocIBLActive = -1;
+    int m_LocEnvIrradiance = -1;
+    int m_LocEnvSpecular = -1;
     int m_LocMaterialType = -1;
     int m_LocHasDiffuseTexture = -1;
 

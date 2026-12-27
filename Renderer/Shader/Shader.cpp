@@ -288,6 +288,9 @@ bool Shader::Create()
         "uniform float     u_MirrorBlur;\n"
         "uniform int       u_MirrorMode;\n"
         "uniform mat4      u_MirrorViewProjection;\n"
+        "uniform int       u_IBLActive;\n"
+        "uniform samplerCube u_EnvIrradiance;\n"
+        "uniform samplerCube u_EnvSpecular;\n"
         "uniform int u_ToneMapping;\n"
         "uniform float u_Temperature;\n"
         "uniform float u_Tint;\n"
@@ -354,6 +357,36 @@ bool Shader::Create()
         "vec3 FresnelSchlick(float cosTheta, vec3 F0)\n"
         "{\n"
         "    return F0 + (1.0 - F0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);\n"
+        "}\n"
+        "// ---- IBL (extraido de ibl.glsl / Doriax, MIT) ----\n"
+        "const float ENV_GGX_LODS = 7.0;\n"
+        "vec2 envBRDFApprox(float NdotV, float roughness)\n"
+        "{\n"
+        "    const vec4 c0 = vec4(-1.0, -0.0275, -0.572, 0.022);\n"
+        "    const vec4 c1 = vec4(1.0, 0.0425, 1.04, -0.04);\n"
+        "    vec4 r = roughness * c0 + c1;\n"
+        "    float a004 = min(r.x * r.x, exp2(-9.28 * NdotV)) * r.x + r.y;\n"
+        "    return vec2(-1.04, 1.04) * a004 + r.zw;\n"
+        "}\n"
+        "vec3 envRadianceGGX(vec3 specularLight, float NdotV, float roughness, vec3 F0)\n"
+        "{\n"
+        "    vec2 f_ab = envBRDFApprox(NdotV, roughness);\n"
+        "    vec3 Fr = max(vec3(1.0 - roughness), F0) - F0;\n"
+        "    vec3 k_S = F0 + Fr * pow(1.0 - NdotV, 5.0);\n"
+        "    vec3 FssEss = k_S * f_ab.x + f_ab.y;\n"
+        "    return specularLight * FssEss;\n"
+        "}\n"
+        "vec3 envRadianceLambertian(vec3 irradiance, float NdotV, float roughness, vec3 diffuseColor, vec3 F0)\n"
+        "{\n"
+        "    vec2 f_ab = envBRDFApprox(NdotV, roughness);\n"
+        "    vec3 Fr = max(vec3(1.0 - roughness), F0) - F0;\n"
+        "    vec3 k_S = F0 + Fr * pow(1.0 - NdotV, 5.0);\n"
+        "    vec3 FssEss = k_S * f_ab.x + f_ab.y;\n"
+        "    float Ems = (1.0 - (f_ab.x + f_ab.y));\n"
+        "    vec3 F_avg = (F0 + (1.0 - F0) / 21.0);\n"
+        "    vec3 FmsEms = Ems * FssEss * F_avg / (1.0 - F_avg * Ems);\n"
+        "    vec3 k_D = diffuseColor * (1.0 - FssEss + FmsEms);\n"
+        "    return (FmsEms + k_D) * irradiance;\n"
         "}\n"
         "float DistributionGGX(vec3 normal, vec3 halfVector, float roughness)\n"
         "{\n"
@@ -1060,21 +1093,41 @@ bool Shader::Create()
         "    float hemisphere = clamp(normal.y * 0.5 + 0.5, 0.0, 1.0);\n"
         "    // Irradiancia hemisferica proporcional a cor do ceu e ao sol (sem piso constante indevido)\n"
         "    vec3 skyIrradiance = skyColor * mix(0.12, 1.0, hemisphere);\n"
-        "    // OpenGL 3.3 sem probe/buffer de cena: irradiância hemisférica é uma\n"
-        "    // aproximação ambiental barata, não GI dinâmica multi-bounce.\n"
+        "    // Sem IBL: irradiancia hemisferica e uma aproximacao ambiente\n"
+        "    // barata, nao GI dinamica multi-bounce. Com IBL ativo o probe\n"
+        "    // Com IBL ativo, a irradiancia do probe substitui a aproximacao\n"
+        "    // hemisferica e o environment specular flat. Sem IBL, o caminho\n"
+        "    // antigo continua identico (compatibilidade com projetos leves).\n"
+        "    float envApproxWeight = (u_IBLActive != 0) ? 0.0 : 1.0;\n"
         "    vec3 diffuseIndirect = baseColor * (1.0 - metallic) / PI;\n"
-        "    vec3 indirect = diffuseIndirect * (skyIrradiance * u_SkyLightIntensity * globalLightEnabled * shadowAmbientOcclusion +\n"
+        "    vec3 indirect = diffuseIndirect * (skyIrradiance * u_SkyLightIntensity * globalLightEnabled * shadowAmbientOcclusion * envApproxWeight +\n"
         "        localIndirectRadiance) * u_IndirectIntensity;\n"
         "    vec3 reflectedEnvironmentDir = reflect(-viewDir, normal);\n"
         "    float reflectedSky = smoothstep(-0.28, 0.62, reflectedEnvironmentDir.y);\n"
         "    vec3 environmentColor = mix(vec3(0.055, 0.060, 0.068),\n"
         "        max(u_AmbientColorNew, vec3(0.035)) * 1.35, reflectedSky);\n"
         "    float environmentGloss = (1.0 - roughness * 0.78) * u_SkyLightIntensity *\n"
-        "        u_IndirectIntensity * globalLightEnabled * shadowAmbientOcclusion;\n"
+        "        u_IndirectIntensity * globalLightEnabled * shadowAmbientOcclusion * envApproxWeight;\n"
         "    vec3 environmentSpecular = FresnelSchlick(max(dot(normal, viewDir), 0.0), F0) *\n"
         "        environmentColor * environmentGloss;\n"
+        "    vec3 iblContribution = vec3(0.0);\n"
+        "    if (u_IBLActive != 0)\n"
+        "    {\n"
+        "        float envNdotV = clamp(dot(normal, viewDir), 0.0, 1.0);\n"
+        "        // A irradiancia do probe ja e coseno-convoluida (equivale a\n"
+        "        // radiancia / PI). O tinte do ceu escala a resposta inteira.\n"
+        "        vec3 envIrradiance = texture(u_EnvIrradiance, normal).rgb * max(u_AmbientColorNew, vec3(0.0));\n"
+        "        vec3 envSpecularLight = textureLod(u_EnvSpecular, reflectedEnvironmentDir,\n"
+        "            roughness * ENV_GGX_LODS).rgb * max(u_AmbientColorNew, vec3(0.0));\n"
+        "        float envVisibility = u_SkyLightIntensity * u_IndirectIntensity *\n"
+        "            globalLightEnabled * shadowAmbientOcclusion;\n"
+        "        vec3 iblDiffuse = envRadianceLambertian(envIrradiance, envNdotV, roughness,\n"
+        "            baseColor * (1.0 - metallic), F0);\n"
+        "        vec3 iblSpecular = envRadianceGGX(envSpecularLight, envNdotV, roughness, F0);\n"
+        "        iblContribution = (iblDiffuse + iblSpecular) * envVisibility;\n"
+        "    }\n"
         "    vec3 finalColor = direct + ambient + localDirectContrib + indirect +\n"
-        "        environmentSpecular + emission;\n"
+        "        environmentSpecular + iblContribution + emission;\n"
         "\n"
         "    // ---- Mirror reflection (suporta UltraPerformance ate Ultra) ----\n"
         "    if (u_MirrorMode == 1 && u_MirrorEnabled != 0)\n"
@@ -1489,6 +1542,11 @@ bool Shader::Create()
     m_LocReflectionClipEnabled = glGetUniformLocation(m_ProgramID, "u_ReflectionClipEnabled");
     m_LocReflectionClipPlane = glGetUniformLocation(m_ProgramID, "u_ReflectionClipPlane");
     m_LocReflectionDoubleSided = glGetUniformLocation(m_ProgramID, "u_ReflectionDoubleSided");
+    // IBL (image-based lighting)
+    m_LocIBLActive        = glGetUniformLocation(m_ProgramID, "u_IBLActive");
+    m_LocEnvIrradiance    = glGetUniformLocation(m_ProgramID, "u_EnvIrradiance");
+    m_LocEnvSpecular      = glGetUniformLocation(m_ProgramID, "u_EnvSpecular");
+    if (m_LocIBLActive >= 0) glUniform1i(m_LocIBLActive, 0);
     if (m_LocMirrorMode >= 0) glUniform1i(m_LocMirrorMode, 0);
     if (m_LocToneMapping >= 0) glUniform1i(m_LocToneMapping, 2);
     if (m_LocTemperature >= 0) glUniform1f(m_LocTemperature, 0.0f);
@@ -2623,6 +2681,16 @@ void Shader::SetMirrorCubeReflection(bool enabled, int reflectionTextureUnit)
         glUniform1i(m_LocMirrorCubeEnabled, enabled ? 1 : 0);
     if (enabled && m_LocMirrorCubeTexture >= 0)
         glUniform1i(m_LocMirrorCubeTexture, reflectionTextureUnit);
+}
+
+void Shader::SetEnvironmentProbe(bool active, int irradianceUnit, int specularUnit)
+{
+    if (m_LocIBLActive >= 0)
+        glUniform1i(m_LocIBLActive, active ? 1 : 0);
+    if (active && m_LocEnvIrradiance >= 0)
+        glUniform1i(m_LocEnvIrradiance, irradianceUnit);
+    if (active && m_LocEnvSpecular >= 0)
+        glUniform1i(m_LocEnvSpecular, specularUnit);
 }
 
 void Shader::SetMirrorMode(int mode)

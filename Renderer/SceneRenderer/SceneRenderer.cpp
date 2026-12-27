@@ -2625,6 +2625,18 @@ void SceneRenderer::Render(
             i < localShadowCount ? localShadowSources[i].FarPlane : 10.0f);
     }
     shader.SetShadowOpacityArray(14);
+
+    // IBL: probe de ambiente (irradiancia + specular GGX) nas unidades 17/18.
+    const bool iblActive = m_IBLActive &&
+        m_EnvIrradianceMap != 0 && m_EnvSpecularMap != 0;
+    if (iblActive)
+    {
+        glActiveTexture(GL_TEXTURE17);
+        glBindTexture(GL_TEXTURE_CUBE_MAP, m_EnvIrradianceMap);
+        glActiveTexture(GL_TEXTURE18);
+        glBindTexture(GL_TEXTURE_CUBE_MAP, m_EnvSpecularMap);
+    }
+    shader.SetEnvironmentProbe(iblActive, 17, 18);
     glActiveTexture(GL_TEXTURE0);
 
     // Reestabelece o estado mínimo do passe da cena mesmo quando o grid/axis
