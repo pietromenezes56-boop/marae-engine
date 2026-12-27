@@ -14,6 +14,7 @@ ColorComponent& Entity::GetColorComponent() { return m_ColorComponent; }
 MaterialComponent& Entity::GetMaterialComponent() { return m_MaterialComponent; }
 ScriptComponent& Entity::GetScriptComponent()     { return m_ScriptComponent; }
 AnimationComponent& Entity::GetAnimationComponent() { return m_AnimationComponent; }
+const AnimationComponent& Entity::GetAnimationComponent() const { return m_AnimationComponent; }
 LightComponent& Entity::GetLightComponent()  { return m_LightComponent; }
 LocalLightComponent& Entity::GetLocalLightComponent() { return m_LocalLightComponent; }
 AudioComponent& Entity::GetAudioComponent()  { return m_AudioComponent; }

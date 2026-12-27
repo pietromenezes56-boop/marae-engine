@@ -99,6 +99,7 @@ set(MARAE_SOURCES
     Engine/Physics/PhysicsWorld.cpp
     Engine/Renderer/Material/Material.cpp
     Engine/Renderer/Material/MaterialSerializer.cpp
+    Engine/Renderer/IBL/IBLProbe.cpp
     Engine/Renderer/PostProcessing/ColorGradingPresets.cpp
     Engine/Renderer/PostProcessing/PostProcessingPipeline.cpp
     Engine/Renderer/PostProcessing/PostProcessingShader.cpp

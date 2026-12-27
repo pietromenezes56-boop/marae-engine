@@ -51,6 +51,7 @@ public:
     MaterialComponent& GetMaterialComponent();
     ScriptComponent& GetScriptComponent();
     AnimationComponent& GetAnimationComponent();
+    const AnimationComponent& GetAnimationComponent() const;
     LightComponent& GetLightComponent();
     bool HasLight() const { return m_HasLight; }
     void AddLight(LightType type = LightType::Point)

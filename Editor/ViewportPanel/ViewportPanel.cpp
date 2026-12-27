@@ -2346,6 +2346,71 @@ namespace
                           IM_COL32(160, 215, 255, 230), gridLabel);
     }
 
+    static void DrawRagdollOverlay(
+        const AnimationComponent& animation,
+        const glm::mat4& view,
+        const glm::mat4& projection,
+        const ImVec2& imageMin,
+        const ImVec2& imageMax,
+        ImDrawList* drawList)
+    {
+        if (!animation.RagdollEnabled || !animation.RagdollSimulating ||
+            animation.RagdollBodies.empty() || !drawList)
+            return;
+
+        const glm::mat4 inverseView = glm::inverse(view);
+        const glm::vec3 cameraRight = glm::normalize(glm::vec3(inverseView[0]));
+        const glm::vec3 cameraUp = glm::normalize(glm::vec3(inverseView[1]));
+        const glm::mat4 identity(1.0f);
+        const ImU32 bodyColor = IM_COL32(80, 220, 255, 235);
+        const ImU32 jointColor = IM_COL32(255, 205, 75, 245);
+        auto projectWorld = [&](const glm::vec3& world, ImVec2& screen)
+        {
+            return ProjectPoint(view, projection, identity, world, imageMin, imageMax, screen);
+        };
+
+        for (const auto& body : animation.RagdollBodies)
+        {
+            if (!body.Enabled || !std::isfinite(body.WorldPosition.x) ||
+                !std::isfinite(body.WorldPosition.y) || !std::isfinite(body.WorldPosition.z))
+                continue;
+
+            ImVec2 center{};
+            if (!projectWorld(body.WorldPosition, center))
+                continue;
+
+            constexpr int segments = 16;
+            ImVec2 previous{};
+            bool previousValid = false;
+            for (int segment = 0; segment <= segments; ++segment)
+            {
+                const float angle = 6.28318530718f * static_cast<float>(segment) /
+                    static_cast<float>(segments);
+                const glm::vec3 point = body.WorldPosition + body.Radius *
+                    (cameraRight * std::cos(angle) + cameraUp * std::sin(angle));
+                ImVec2 screen{};
+                const bool valid = projectWorld(point, screen);
+                if (valid && previousValid)
+                    drawList->AddLine(previous, screen, bodyColor, 1.6f);
+                previous = screen;
+                previousValid = valid;
+            }
+            drawList->AddCircleFilled(center, 3.0f, jointColor, 8);
+
+            if (body.ParentBodyIndex >= 0 &&
+                static_cast<size_t>(body.ParentBodyIndex) < animation.RagdollBodies.size())
+            {
+                const auto& parent = animation.RagdollBodies[static_cast<size_t>(body.ParentBodyIndex)];
+                if (parent.Enabled)
+                {
+                    ImVec2 parentScreen{};
+                    if (projectWorld(parent.WorldPosition, parentScreen))
+                        drawList->AddLine(parentScreen, center, IM_COL32(255, 205, 75, 190), 1.2f);
+                }
+            }
+        }
+    }
+
     static void DrawColliderOverlay(
         const std::vector<Entity>& entities,
         int selectedIndex,
@@ -3390,6 +3455,14 @@ void ViewportPanel::Draw(Application& app)
                 entities, selectedIndex, app.Is2DWorldMode(),
                 view, projection, imageMin, imageMax,
                 ImGui::GetWindowDrawList());
+        }
+
+        if (app.GetEditorState() == Application::EditorState::Play && !modeling &&
+            selectedIndex >= 0 && selectedIndex < static_cast<int>(entities.size()))
+        {
+            DrawRagdollOverlay(
+                entities[static_cast<size_t>(selectedIndex)].GetAnimationComponent(),
+                view, projection, imageMin, imageMax, ImGui::GetWindowDrawList());
         }
 
         constexpr bool showPhysicsPlayDebugOverlays = false;
