@@ -136,6 +136,12 @@ bool Shader::Create()
         "uniform float u_Specular;\n"
         "uniform float u_EmissionStrength;\n"
         "uniform int u_MaterialType;\n"
+        "uniform int u_ContactCount;\n"
+        "uniform mat4 u_ContactWorldToBox[8];\n"
+        "uniform vec4 u_ContactInfo[8];\n"
+        "struct GlassVolume { mat4 inverseModel; vec3 center; vec3 halfExtent; vec3 transmission; };\n"
+        "uniform GlassVolume u_GlassVolumes[16];\n"
+        "uniform int u_GlassVolumeCount;\n"
         "uniform int u_HasDiffuseTexture;\n"
         "uniform int u_ReflectionDoubleSided;\n"
         "uniform sampler2D u_Diffuse;\n"
@@ -276,6 +282,8 @@ bool Shader::Create()
         "uniform vec2 u_ViewportSize;\n"
         "uniform int       u_MirrorEnabled;\n"
         "uniform sampler2D u_MirrorTexture;\n"
+        "uniform int       u_MirrorCubeEnabled;\n"
+        "uniform samplerCube u_MirrorCubeTexture;\n"
         "uniform float     u_MirrorIntensity;\n"
         "uniform float     u_MirrorBlur;\n"
         "uniform int       u_MirrorMode;\n"
@@ -303,6 +311,11 @@ bool Shader::Create()
         "    if (cascade == 2) return texture(u_ShadowCascadeMaps[2], uv).r;\n"
         "    return texture(u_ShadowCascadeMaps[3], uv).r;\n"
         "}\n"
+        "vec2 CascadeTexelSize()\n"
+        "{\n"
+        "    // All directional cascades have the same allocation size.\n"
+        "    return 1.0 / vec2(textureSize(u_ShadowCascadeMaps[0], 0));\n"
+        "}\n"
         "\n"
         "float SampleCascadeVisibility(int cascade, vec2 uv, float referenceDepth)\n"
         "{\n"
@@ -311,7 +324,7 @@ bool Shader::Create()
         "    // Interpola quatro comparações de profundidade, não os valores de\n"
         "    // profundidade. Isso suaviza a borda sem criar profundidades falsas\n"
         "    // entre o caster e o fundo do mapa.\n"
-        "    vec2 texelSize = 1.0 / vec2(textureSize(u_ShadowCascadeMaps[cascade], 0));\n"
+        "    vec2 texelSize = CascadeTexelSize();\n"
         "    vec2 texelPosition = uv / texelSize - 0.5;\n"
         "    vec2 baseTexel = floor(texelPosition);\n"
         "    vec2 blend = fract(texelPosition);\n"
@@ -384,7 +397,7 @@ bool Shader::Create()
         "    return EvaluateDirectBRDF(baseColor, metallic, softRoughness, specularLevel, normal, lightDir, viewDir);\n"
         "}\n"
         "\n"
-         "float CalculateShadowCascade(int cascade, vec3 normal, vec3 lightDir)\n"
+         "float CalculateShadowCascade(int cascade, vec3 normal, vec3 lightDir, vec3 worldDx, vec3 worldDy)\n"
         "{\n"
         "    float NdotL = dot(normal, lightDir);\n"
         "    if (NdotL <= 0.0)\n"
@@ -394,8 +407,9 @@ bool Shader::Create()
         "    // Desloca a coordenada ao longo da normal geometrica para evitar auto-sombra\n"
         "    // e eliminar vazamento de bordas (contact edge bleeding) em quinas de 90 graus.\n"
         "    float normalBiasScale = clamp(1.0 - NdotL, 0.0, 1.0);\n"
-        "    float cascadeTexelScale = (cascade == 0) ? 0.04 : ((cascade == 1) ? 0.10 : ((cascade == 2) ? 0.25 : 0.60));\n"
-        "    vec3 biasedWorldPos = WorldPos + normal * (cascadeTexelScale * (1.2 + 2.0 * normalBiasScale));\n"
+        "    vec2 worldTexelSize = max(u_ShadowCascadeWorldTexelSizes[cascade], vec2(0.00001));\n"
+        "    float normalOffset = min(worldTexelSize.x, worldTexelSize.y) * (0.5 + 0.5 * normalBiasScale);\n"
+        "    vec3 biasedWorldPos = WorldPos + normal * normalOffset;\n"
         "    vec4 fragPosLightSpace = u_ShadowCascadeMatrices[cascade] * vec4(biasedWorldPos, 1.0);\n"
         "    if (abs(fragPosLightSpace.w) <= 0.00001)\n"
         "        return 0.0;\n"
@@ -413,11 +427,14 @@ bool Shader::Create()
         "    // Calcula a inclinacao analitica do plano nos eixos U e V do mapa de sombras.\n"
         "    // Isso elimina 100% os degraus em ziguezague (shadow acne) causados pela inclinacao\n"
         "    // da superficie sem criar descolamento de sombra (peter-panning).\n"
-        "    vec3 dx = dFdx(projCoords);\n"
-        "    vec3 dy = dFdy(projCoords);\n"
+        "    vec3 dx = (u_ShadowCascadeMatrices[cascade] * vec4(worldDx, 0.0)).xyz * 0.5;\n"
+        "    vec3 dy = (u_ShadowCascadeMatrices[cascade] * vec4(worldDy, 0.0)).xyz * 0.5;\n"
         "    float det = dx.x * dy.y - dx.y * dy.x;\n"
         "    vec2 dz_duv = vec2(0.0);\n"
-        "    if (abs(det) > 1e-7)\n"
+        "    // Scale the degeneracy test to the projected pixel footprint.\n"
+        "    // A fixed threshold disables plane correction on high-resolution cascades.\n"
+        "    float derivativeScale = length(dx.xy) * length(dy.xy);\n"
+        "    if (derivativeScale > 1e-20 && abs(det) > derivativeScale * 1e-4)\n"
         "    {\n"
         "        dz_duv = vec2(\n"
         "            dy.y * dx.z - dx.y * dy.z,\n"
@@ -426,9 +443,9 @@ bool Shader::Create()
         "    }\n"
         "    dz_duv = clamp(dz_duv, vec2(-5.0), vec2(5.0));\n"
         "\n"
-        "    vec2 texelSize = 1.0 / vec2(textureSize(u_ShadowCascadeMaps[cascade], 0));\n"
-        "    float slopeTexelBias = (abs(dz_duv.x) * texelSize.x + abs(dz_duv.y) * texelSize.y) * 0.75;\n"
-        "    float baseBias = max(0.0005 * normalBiasScale, 0.0002);\n"
+        "    vec2 texelSize = CascadeTexelSize();\n"
+        "    float slopeTexelBias = (abs(dz_duv.x) * texelSize.x + abs(dz_duv.y) * texelSize.y) * 0.5;\n"
+        "    float baseBias = max(0.25 * min(worldTexelSize.x, worldTexelSize.y) / max(u_ShadowCascadeDepthRanges[cascade], 0.001), 0.000001);\n"
         "    float totalBias = slopeTexelBias + baseBias;\n"
         "\n"
         "    // Profundidade do oclusor no centro do texel. O vão entre oclusor\n"
@@ -448,15 +465,18 @@ bool Shader::Create()
         "    // Penumbra geométrica de uma fonte distante extensa:\n"
         "    // raio = vão oclusor-receptor * tan(raio angular aparente do Sol/Lua).\n"
         "    float penumbraWorld = occluderGap * tan(max(u_DirectionalSourceAngularRadius, 0.0));\n"
-        "    vec2 worldTexelSize = max(u_ShadowCascadeWorldTexelSizes[cascade], vec2(0.00001));\n"
         "    vec2 radiusUV = vec2(penumbraWorld) / worldTexelSize * texelSize;\n"
         // O piso do kernel define a largura mínima da penumbra. Nas cascatas
         // próximas (texel sub-centimétrico) um piso de 1 texel somado à
         // interpolação do SubTexelFilter tira o serrilhado da borda. Nas
         // cascatas esparsas o piso fica menor para não repetir o borrão escuro
         // de vários metros que um piso alto criava no contato.
-        "    float minRadiusTexels = 0.35;\n"
+        "    float minRadiusTexels = 0.9;\n"
         "    radiusUV = max(radiusUV, texelSize * minRadiusTexels);\n"
+        "    // Account for the receiver pixel footprint without widening the penumbra\n"
+        "    // by more than two shadow texels at grazing angles.\n"
+        "    vec2 pixelRadius = min((abs(dx.xy) + abs(dy.xy)) * 0.5, texelSize * 2.0);\n"
+        "    radiusUV = max(radiusUV, pixelRadius);\n"
         "    radiusUV = min(radiusUV, texelSize * float(textureSize(u_ShadowCascadeMaps[0], 0).x) * 0.05);\n"
         "    float penumbraTexels = max(radiusUV.x / texelSize.x, radiusUV.y / texelSize.y);\n"
         // Amostragem grossa (metade da resolução) no interior da sombra: se todas
@@ -484,11 +504,11 @@ bool Shader::Create()
         "        float expectedDepth = currentDepth + dot(dz_duv, coarseOffsets[c]);\n"
         "        coarseSum += SampleCascadeVisibility(cascade, sampleUV, expectedDepth - totalBias) * sampleOpacity;\n"
         "    }\n"
-        "    if (coarseSum <= 0.001) return 0.0;\n"
-        "    if (coarseSum >= 4.999) return 1.0;\n"
+        "    if (penumbraTexels <= 1.0 && coarseSum <= 0.001) return 0.0;\n"
+        "    if (penumbraTexels <= 1.0 && coarseSum >= 4.999) return 1.0;\n"
         "\n"
         // Use up to 32 sample counts only on shadow edges for smooth anti-aliasing.
-        "    int sampleCount = penumbraTexels < 3.0 ? 8 : (penumbraTexels < 7.0 ? 16 : 32);\n"
+        "    int sampleCount = penumbraTexels < 3.0 ? 16 : (penumbraTexels < 7.0 ? 24 : 32);\n"
         "\n"
         "    // Kernel fixo em coordenadas do shadow map: sem ruído por pixel,\n"
         "    // reduz cintilação temporal enquanto a câmera se move.\n"
@@ -517,7 +537,9 @@ bool Shader::Create()
          "    if (u_ShadowCascadeCount > 2 && ViewDepth > u_ShadowCascadeFarPlanes[1]) cascade = 2;\n"
          "    if (u_ShadowCascadeCount > 3 && ViewDepth > u_ShadowCascadeFarPlanes[2]) cascade = 3;\n"
          "\n"
-         "    float shadow = CalculateShadowCascade(cascade, normal, lightDir);\n"
+         "    vec3 worldDx = dFdx(WorldPos);\n"
+         "    vec3 worldDy = dFdy(WorldPos);\n"
+         "    float shadow = CalculateShadowCascade(cascade, normal, lightDir, worldDx, worldDy);\n"
          "    if (cascade == u_ShadowCascadeCount - 1)\n"
          "    {\n"
          "        float shadowEnd = u_ShadowCascadeFarPlanes[cascade];\n"
@@ -531,7 +553,7 @@ bool Shader::Create()
          "        float blend = smoothstep(split - fadeWidth, split, ViewDepth);\n"
          "        if (blend > 0.0)\n"
          "        {\n"
-         "            float nextShadow = CalculateShadowCascade(cascade + 1, normal, lightDir);\n"
+         "            float nextShadow = CalculateShadowCascade(cascade + 1, normal, lightDir, worldDx, worldDy);\n"
          "            shadow = mix(shadow, nextShadow, blend);\n"
          "        }\n"
          "    }\n"
@@ -693,6 +715,53 @@ bool Shader::Create()
         "    return shadow / float(sampleCount);\n"
         "}\n"
         "\n"
+        // Transmissão direta por volumes de vidro em espaço local. O raio mantém
+        // o parâmetro em metros mesmo sob escala não uniforme do objeto.
+        // Remove somente a região interna ou a face coplanar duplicada de
+        // caixas opacas. O restante da face continua sendo desenhado.
+        "bool IsHiddenContactSurface()\n"
+        "{\n"
+        "    vec3 surfaceNormal = SafeNormalize(Normal, vec3(0.0, 1.0, 0.0));\n"
+        "    for (int i = 0; i < u_ContactCount; ++i)\n"
+        "    {\n"
+        "        vec3 q = (u_ContactWorldToBox[i] * vec4(WorldPos, 1.0)).xyz;\n"
+        "        vec3 d = (abs(q) - vec3(1.0)) / max(u_ContactInfo[i].xyz, vec3(1e-7));\n"
+        "        float nearest = max(d.x, max(d.y, d.z));\n"
+        "        if (nearest > 1.0) continue;\n"
+        "        if (nearest < -1.0) return true;\n"
+        "        int axis = d.x >= d.y && d.x >= d.z ? 0 : (d.y >= d.z ? 1 : 2);\n"
+        "        vec3 boxNormal = vec3(0.0); boxNormal[axis] = q[axis] >= 0.0 ? 1.0 : -1.0;\n"
+        "        boxNormal = SafeNormalize(transpose(mat3(u_ContactWorldToBox[i])) * boxNormal, surfaceNormal);\n"
+        "        float facing = dot(surfaceNormal, boxNormal);\n"
+        "        if (facing < -0.9999 || (facing > 0.9999 && u_ContactInfo[i].w > 0.5)) return true;\n"
+        "    }\n"
+        "    return false;\n"
+        "}\n"
+        "vec3 GlassLightTransmission(vec3 direction, float maxDistance)\n"
+        "{\n"
+        "    vec3 transmission = vec3(1.0);\n"
+        "    for (int i = 0; i < u_GlassVolumeCount; ++i)\n"
+        "    {\n"
+        "        vec3 origin = (u_GlassVolumes[i].inverseModel * vec4(WorldPos, 1.0)).xyz - u_GlassVolumes[i].center;\n"
+        "        vec3 ray = (u_GlassVolumes[i].inverseModel * vec4(direction, 0.0)).xyz;\n"
+        "        vec3 extent = u_GlassVolumes[i].halfExtent;\n"
+        "        float nearT = -1e20; float farT = maxDistance; bool hit = true;\n"
+        "        for (int axis = 0; axis < 3; ++axis)\n"
+        "        {\n"
+        "            if (abs(ray[axis]) < 1e-8) { if (abs(origin[axis]) > extent[axis]) hit = false; }\n"
+        "            else\n"
+        "            {\n"
+        "                float a = (-extent[axis] - origin[axis]) / ray[axis];\n"
+        "                float b = ( extent[axis] - origin[axis]) / ray[axis];\n"
+        "                nearT = max(nearT, min(a, b)); farT = min(farT, max(a, b));\n"
+        "            }\n"
+        "        }\n"
+        // Ignora a superfície receptora quando o raio começa dentro do próprio vidro.
+        "        if (hit && nearT > 0.002 && farT >= nearT && nearT < maxDistance)\n"
+        "            transmission *= u_GlassVolumes[i].transmission;\n"
+        "    }\n"
+        "    return transmission;\n"
+        "}\n"
         "void main()\n"
         "{\n"
         "    vec2 uv = TexCoord;\n"
@@ -829,6 +898,7 @@ bool Shader::Create()
         "        FragColor = vec4(unlitColor, alpha);\n"
         "        return;\n"
         "    }\n"
+        "    if (u_ContactCount > 0 && IsHiddenContactSurface()) discard;\n"
         "\n"
         "    vec3 baseColor = texColor.rgb * u_Color;\n"
         "    vec3 emissionColor = vec3(1.0);\n"
@@ -871,7 +941,7 @@ bool Shader::Create()
         "            normal = SafeNormalize(mat3(tangent, bitangent, normal) * mappedNormal, normal);\n"
         "        }\n"
         "    }\n"
-        "    if (u_ReflectionDoubleSided != 0 && !gl_FrontFacing)\n"
+        "    if ((u_ReflectionDoubleSided != 0 || u_MaterialType == 4) && !gl_FrontFacing)\n"
         "        normal = -normal;\n"
         "    vec3 lightDir = SafeNormalize(-u_LightDirection, vec3(0.0, 1.0, 0.0));\n"
         "    vec3 viewDir  = SafeNormalize(u_CameraPosition - WorldPos, vec3(0.0, 0.0, 1.0));\n"
@@ -880,7 +950,8 @@ bool Shader::Create()
         // Use the geometric receiver plane, not the normal map, for shadow
         // depth comparisons. Derivatives must be evaluated before light loops.
         "    vec3 shadowPlaneNormal = SafeNormalize(cross(dFdx(WorldPos), dFdy(WorldPos)), normal);\n"
-        "    float shadow = CalculateShadow(normal, lightDir);\n"
+        "    if (dot(shadowPlaneNormal, normal) < 0.0) shadowPlaneNormal = -shadowPlaneNormal;\n"
+        "    float shadow = CalculateShadow(shadowPlaneNormal, lightDir);\n"
         "    \n"
         "    // Aplicar Local Light settings se habilitado, senão usa valores globais\n"
         "    float receiverShadowStrength = u_ReceiveShadows != 0 ? 1.0 : 0.0;\n"
@@ -916,6 +987,7 @@ bool Shader::Create()
         "    vec3 direct = EvaluateDirectBRDF(baseColor, metallic, roughness, u_Specular,\n"
         "        normal, lightDir, viewDir) * u_LightColor * u_LightIntensity * globalLightEnabled * sunInfluence;\n"
         "    direct *= (1.0 - shadowMask);\n"
+        "    direct *= GlassLightTransmission(lightDir, 10000.0);\n"
         "    // Atenua a luz do ceu/ambiente em areas sob telhado ou oclusao (evita o quarto cinza lavado)\n"
         "    // Atenua suavemente a luz ambiente sob sombra direta (preserva luz difusa do ceu)\n"
         "    float shadowAmbientOcclusion = mix(1.0, 0.85, shadowMask);\n"
@@ -945,7 +1017,8 @@ bool Shader::Create()
          "        float localVisibility = 1.0 - pointShadow * clamp(u_PointLights[i].ShadowStrength, 0.0, 1.0) * receiverShadowStrength;\n"
         "        localDirectContrib += EvaluateDirectBRDFSoft(baseColor, metallic, roughness, u_Specular,\n"
         "            normal, toLightDir, viewDir, u_PointLights[i].SourceRadius, dist) * u_PointLights[i].Color *\n"
-        "            u_PointLights[i].Intensity * atten * localVisibility * artificialInfluence;\n"
+        "            u_PointLights[i].Intensity * atten * localVisibility * artificialInfluence *\n"
+        "            GlassLightTransmission(toLightDir, dist);\n"
         "        if (u_PointLights[i].IndirectContribution != 0)\n"
         "            localIndirectRadiance += u_PointLights[i].Color * u_PointLights[i].Intensity * atten * 0.015 * artificialInfluence;\n"
         "    }\n"
@@ -978,7 +1051,8 @@ bool Shader::Create()
          "        float localVisibility = clamp(1.0 - spotShadow * clamp(u_SpotLights[i].ShadowStrength, 0.0, 1.0) * receiverShadowStrength, 0.0, 1.0);\n"
         "        localDirectContrib += EvaluateDirectBRDFSoft(baseColor, metallic, roughness, u_Specular,\n"
         "            normal, toLightDir, viewDir, u_SpotLights[i].SourceRadius, dist) * u_SpotLights[i].Color *\n"
-        "            u_SpotLights[i].Intensity * atten * coneFactor * localVisibility * artificialInfluence;\n"
+        "            u_SpotLights[i].Intensity * atten * coneFactor * localVisibility * artificialInfluence *\n"
+        "            GlassLightTransmission(toLightDir, dist);\n"
         "        if (u_SpotLights[i].IndirectContribution != 0)\n"
         "            localIndirectRadiance += u_SpotLights[i].Color * u_SpotLights[i].Intensity * atten * coneFactor * 0.015 * artificialInfluence;\n"
         "    }\n"
@@ -1034,6 +1108,13 @@ bool Shader::Create()
         "        float mirrorAlpha = clamp(u_MirrorIntensity, 0.0, 1.0) * mirrorFresnel;\n"
         "        finalColor = mix(finalColor, mirrorSample, mirrorAlpha);\n"
         "    }\n"
+        "    else if (u_MirrorMode == 3 && u_MirrorCubeEnabled != 0)\n"
+        "    {\n"
+        "        vec3 cubeReflection = textureLod(u_MirrorCubeTexture, reflectedEnvironmentDir,\n"
+        "            clamp(u_MirrorBlur, 0.0, 1.0) * 4.0).rgb;\n"
+        "        float cubeFresnel = mix(0.90, 1.0, pow(1.0 - max(dot(normal, viewDir), 0.0), 3.0));\n"
+        "        finalColor = mix(finalColor, cubeReflection, clamp(u_MirrorIntensity, 0.0, 1.0) * cubeFresnel);\n"
+        "    }\n"
         "    else if (u_MirrorMode == 2)\n"
         "    {\n"
         "        // Modo Ultra Performance / sem FBO: reflexo cromado PBR levissimo apenas para espelho\n"
@@ -1041,6 +1122,18 @@ bool Shader::Create()
         "        float skyHemi = clamp(reflDir.y * 0.5 + 0.5, 0.0, 1.0);\n"
         "        vec3 chrome = mix(vec3(0.20, 0.25, 0.30), u_AmbientColorNew * 2.5 + vec3(0.85, 0.90, 0.95), skyHemi);\n"
         "        finalColor = mix(finalColor, chrome * baseColor, 0.85);\n"
+        "    }\n"
+        "\n"
+        "    // Vidro transparente ainda precisa mostrar a tonalidade escolhida.\n"
+        "    // O highlight quase branco do preset especular antes dominava o\n"
+        "    // albedo e, com alpha baixo, fazia a cor parecer não responder.\n"
+        "    if (u_MaterialType == 4)\n"
+        "    {\n"
+        "        vec3 glassTint = mix(vec3(1.0), clamp(baseColor, 0.0, 1.0), 0.72);\n"
+        "        float glassFresnel = pow(1.0 - clamp(dot(normal, viewDir), 0.0, 1.0), 5.0);\n"
+        "        finalColor = mix(finalColor, environmentColor, 0.18 + 0.62 * glassFresnel);\n"
+        "        finalColor *= glassTint;\n"
+        "        alpha = clamp(alpha + (1.0 - alpha) * glassFresnel * 0.65, 0.0, 1.0);\n"
         "    }\n"
         "\n"
         "    // Scene exposure pre-PP (pipeline aplica exposure completa no Color Grading).\n"
@@ -1194,6 +1287,24 @@ bool Shader::Create()
     m_LocSpecular         = glGetUniformLocation(m_ProgramID, "u_Specular");
     m_LocEmissionStrength = glGetUniformLocation(m_ProgramID, "u_EmissionStrength");
     m_LocMaterialType = glGetUniformLocation(m_ProgramID, "u_MaterialType");
+    m_LocContactCount = glGetUniformLocation(m_ProgramID, "u_ContactCount");
+    m_CachedContactCount = -1;
+    for (int i = 0; i < MAX_CONTACT_BOXES; ++i)
+    {
+        const std::string index = "[" + std::to_string(i) + "]";
+        m_LocContactMatrices[i] = glGetUniformLocation(m_ProgramID, ("u_ContactWorldToBox" + index).c_str());
+        m_LocContactInfo[i] = glGetUniformLocation(m_ProgramID, ("u_ContactInfo" + index).c_str());
+    }
+    m_LocGlassVolumeCount = glGetUniformLocation(m_ProgramID, "u_GlassVolumeCount");
+    for (int i = 0; i < MAX_GLASS_VOLUMES; ++i)
+    {
+        const std::string prefix = "u_GlassVolumes[" + std::to_string(i) + "].";
+        auto& loc = m_LocGlassVolumes[i];
+        loc.InverseModel = glGetUniformLocation(m_ProgramID, (prefix + "inverseModel").c_str());
+        loc.Center = glGetUniformLocation(m_ProgramID, (prefix + "center").c_str());
+        loc.HalfExtent = glGetUniformLocation(m_ProgramID, (prefix + "halfExtent").c_str());
+        loc.Transmission = glGetUniformLocation(m_ProgramID, (prefix + "transmission").c_str());
+    }
     m_LocHasDiffuseTexture = glGetUniformLocation(m_ProgramID, "u_HasDiffuseTexture");
 
     // Local Light uniforms
@@ -1373,6 +1484,8 @@ bool Shader::Create()
     m_LocMirrorBlur      = glGetUniformLocation(m_ProgramID, "u_MirrorBlur");
     m_LocMirrorMode      = glGetUniformLocation(m_ProgramID, "u_MirrorMode");
     m_LocMirrorViewProjection = glGetUniformLocation(m_ProgramID, "u_MirrorViewProjection");
+    m_LocMirrorCubeTexture = glGetUniformLocation(m_ProgramID, "u_MirrorCubeTexture");
+    m_LocMirrorCubeEnabled = glGetUniformLocation(m_ProgramID, "u_MirrorCubeEnabled");
     m_LocReflectionClipEnabled = glGetUniformLocation(m_ProgramID, "u_ReflectionClipEnabled");
     m_LocReflectionClipPlane = glGetUniformLocation(m_ProgramID, "u_ReflectionClipPlane");
     m_LocReflectionDoubleSided = glGetUniformLocation(m_ProgramID, "u_ReflectionDoubleSided");
@@ -2303,6 +2416,38 @@ void Shader::SetMaterialProperties(
     }
 }
 
+void Shader::SetContactBoxes(const ContactBox* boxes, int count)
+{
+    count = std::clamp(count, 0, MAX_CONTACT_BOXES);
+    if (m_LocContactCount >= 0 && m_CachedContactCount != count)
+    {
+        glUniform1i(m_LocContactCount, count);
+        m_CachedContactCount = count;
+    }
+    for (int i = 0; i < count; ++i)
+    {
+        if (m_LocContactMatrices[i] >= 0)
+            glUniformMatrix4fv(m_LocContactMatrices[i], 1, GL_FALSE, &boxes[i].WorldToBox[0][0]);
+        if (m_LocContactInfo[i] >= 0)
+            glUniform4fv(m_LocContactInfo[i], 1, &boxes[i].ToleranceAndPriority[0]);
+    }
+}
+
+void Shader::SetGlassVolumes(const std::vector<GlassVolume>& volumes)
+{
+    const int count = std::min(static_cast<int>(volumes.size()), MAX_GLASS_VOLUMES);
+    if (m_LocGlassVolumeCount >= 0) glUniform1i(m_LocGlassVolumeCount, count);
+    for (int i = 0; i < count; ++i)
+    {
+        const auto& volume = volumes[i];
+        const auto& loc = m_LocGlassVolumes[i];
+        if (loc.InverseModel >= 0) glUniformMatrix4fv(loc.InverseModel, 1, GL_FALSE, &volume.InverseModel[0][0]);
+        if (loc.Center >= 0) glUniform3fv(loc.Center, 1, &volume.Center[0]);
+        if (loc.HalfExtent >= 0) glUniform3fv(loc.HalfExtent, 1, &volume.HalfExtent[0]);
+        if (loc.Transmission >= 0) glUniform3fv(loc.Transmission, 1, &volume.Transmission[0]);
+    }
+}
+
 void Shader::SetMaterialAppearance(int materialType, bool hasDiffuseTexture)
 {
     if (m_LocMaterialType >= 0 && m_CachedMaterialType != materialType)
@@ -2470,6 +2615,14 @@ void Shader::SetMirrorReflection(bool enabled, int reflectionTextureUnit,
         glUniform1f(m_LocMirrorBlur, blur);
         m_CachedMirrorBlur = blur;
     }
+}
+
+void Shader::SetMirrorCubeReflection(bool enabled, int reflectionTextureUnit)
+{
+    if (m_LocMirrorCubeEnabled >= 0)
+        glUniform1i(m_LocMirrorCubeEnabled, enabled ? 1 : 0);
+    if (enabled && m_LocMirrorCubeTexture >= 0)
+        glUniform1i(m_LocMirrorCubeTexture, reflectionTextureUnit);
 }
 
 void Shader::SetMirrorMode(int mode)

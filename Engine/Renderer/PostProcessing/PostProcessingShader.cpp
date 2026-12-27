@@ -168,7 +168,101 @@ namespace
         "uniform float u_GlareLength;\n"
         "uniform float u_GlareThreshold;\n"
         "\n"
+        "// ---- Light Shafts (feixes volumetricos em screen space) ----\n"
+        "uniform int   u_LS_Enabled;\n"
+        "uniform float u_LS_Intensity;\n"
+        "uniform float u_LS_Decay;\n"
+        "uniform float u_LS_Weight;\n"
+        "uniform float u_LS_Softness;\n"
+        "\n"
+        "// ---- Volumetric Light (scattering atmosferico world space) ----\n"
+        "uniform int   u_VL_Enabled;\n"
+        "uniform float u_VL_Intensity;\n"
+        "uniform float u_VL_Density;\n"
+        "uniform float u_VL_Anisotropy;\n"
+        "uniform float u_VL_MaxDistance;\n"
+        "uniform vec3  u_VL_Tint;\n"
+        "uniform vec3  u_SunDirWorld;\n"
+        "uniform vec3  u_SunRadiance;\n"
+        "uniform sampler2D u_VolumeShadow0, u_VolumeShadow1, u_VolumeShadow2, u_VolumeShadow3;\n"
+        "uniform mat4 u_VolumeShadowMatrices[4];\n"
+        "uniform float u_VolumeShadowFar[4];\n"
+        "uniform int u_VolumeShadowCount;\n"
+        "\n"
+        "// ---- Lens Flare (reflexos na lente) ----\n"
+        "uniform int   u_LF_Enabled;\n"
+        "uniform float u_LF_Intensity;\n"
+        "uniform int   u_LF_GhostCount;\n"
+        "uniform float u_LF_GhostSpacing;\n"
+        "uniform float u_LF_StreakLength;\n"
+        "uniform float u_LF_HaloWidth;\n"
+        "uniform float u_LF_Threshold;\n"
+        "uniform vec3  u_LF_Tint;\n"
+        "\n"
+        "// Qualidade dedicada dos efeitos de luz (0=Baixa..3=Ultra)\n"
+        "uniform int u_LightQuality;\n"
+        "\n"
+        "// Single-scattering integration through the sun's shadow maps.\n"
+        "// The shadow maps include off-screen casters within their coverage.\n"
+        "bool VolumeShadowCoord(int cascade, vec3 world, out vec3 uvz)\n"
+        "{\n"
+        "    vec4 p = u_VolumeShadowMatrices[cascade] * vec4(world, 1.0);\n"
+        "    if (abs(p.w) < 1e-6) return false;\n"
+        "    uvz = p.xyz / p.w * 0.5 + 0.5;\n"
+        "    return all(greaterThanEqual(uvz, vec3(0.001))) &&\n"
+        "           all(lessThanEqual(uvz, vec3(0.999)));\n"
+        "}\n"
+        "float VolumeShadowDepth(int cascade, vec2 uv)\n"
+        "{\n"
+        "    if (cascade == 0) return texture(u_VolumeShadow0, uv).r;\n"
+        "    if (cascade == 1) return texture(u_VolumeShadow1, uv).r;\n"
+        "    if (cascade == 2) return texture(u_VolumeShadow2, uv).r;\n"
+        "    return texture(u_VolumeShadow3, uv).r;\n"
+        "}\n"
+        "float VolumeVisibility(vec3 world, float viewDepth, float softness)\n"
+        "{\n"
+        "    if (u_VolumeShadowCount == 0) return 1.0;\n"
+        "    for (int c = 0; c < 4; ++c)\n"
+        "    {\n"
+        "        if (c >= u_VolumeShadowCount || viewDepth > u_VolumeShadowFar[c]) break;\n"
+        "        vec3 p;\n"
+        "        if (!VolumeShadowCoord(c, world, p)) continue;\n"
+        "        float bias = 0.00035;\n"
+        "        float centerVisibility = step(p.z - bias, VolumeShadowDepth(c, p.xy));\n"
+        "        float vis = centerVisibility;\n"
+        "        if (u_LightQuality >= 2)\n"
+        "        {\n"
+        "            // Stable world-space shadow coordinates avoid screen-space swimming.\n"
+        "            vec2 texel = c == 0 ? 1.0 / vec2(textureSize(u_VolumeShadow0, 0)) :\n"
+        "                         c == 1 ? 1.0 / vec2(textureSize(u_VolumeShadow1, 0)) :\n"
+        "                         c == 2 ? 1.0 / vec2(textureSize(u_VolumeShadow2, 0)) :\n"
+        "                                  1.0 / vec2(textureSize(u_VolumeShadow3, 0));\n"
+        "            vec2 d = texel * mix(0.5, 2.0, softness);\n"
+        "            float around = step(p.z - bias, VolumeShadowDepth(c, p.xy + vec2(-d.x, 0.0))) +\n"
+        "                           step(p.z - bias, VolumeShadowDepth(c, p.xy + vec2( d.x, 0.0))) +\n"
+        "                           step(p.z - bias, VolumeShadowDepth(c, p.xy + vec2(0.0, -d.y))) +\n"
+        "                           step(p.z - bias, VolumeShadowDepth(c, p.xy + vec2(0.0,  d.y)));\n"
+        "            vis = centerVisibility * 0.4 + around * 0.15;\n"
+        "        }\n"
+        "        // Fade at the end of shadow coverage to avoid a hard volume boundary.\n"
+        "        if (c == u_VolumeShadowCount - 1)\n"
+        "            vis = mix(vis, 1.0, smoothstep(u_VolumeShadowFar[c] * 0.9, u_VolumeShadowFar[c], viewDepth));\n"
+        "        return vis;\n"
+        "    }\n"
+        "    return 1.0;\n"
+        "}\n"
         "float Luminance(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }\n"
+        "float SunScreenVisibility(vec2 uv)\n"
+        "{\n"
+        "    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return 0.0;\n"
+        "    vec2 d = 2.0 / max(u_Viewport, vec2(1.0));\n"
+        "    float v = step(0.9999, texture(u_DepthTex, uv).r);\n"
+        "    v += step(0.9999, texture(u_DepthTex, clamp(uv + vec2(d.x, 0.0), 0.0, 1.0)).r);\n"
+        "    v += step(0.9999, texture(u_DepthTex, clamp(uv - vec2(d.x, 0.0), 0.0, 1.0)).r);\n"
+        "    v += step(0.9999, texture(u_DepthTex, clamp(uv + vec2(0.0, d.y), 0.0, 1.0)).r);\n"
+        "    v += step(0.9999, texture(u_DepthTex, clamp(uv - vec2(0.0, d.y), 0.0, 1.0)).r);\n"
+        "    return v * 0.2;\n"
+        "}\n"
         "\n"
         "// Limiar com joelho suave: mantem o brilho continuo em vez de cortar seco.\n"
         "vec3 SoftBrightPass(vec3 c, float threshold, float knee)\n"
@@ -566,97 +660,63 @@ namespace
         "        col += bloom * u_B_Intensity * (1.0 + u_B_DirtIntensity * dirt);\n"
         "    }\n"
         "\n"
-        "    // 4b. Raios Solares Fisicamente Baseados (Mie Scattering + Oclusao + Halo Solar)\n"
-        "    // Implementacao de qualidade AAA baseada em radial ray marching com:\n"
-        "    // - Espalhamento de Mie (phase function de Henyey-Greenstein) para cor dependente do angulo\n"
-        "    // - Halo solar com corona difusa\n"
-        "    // - Cor aquecida por altitude do sol (entardecer/amanhecer)\n"
-        "    // - Oclusao física por depth buffer com jitter temporal IGN\n"
-        "    // - Mascara de ceu adaptativa sem degraus\n"
-        "    if (u_GodRaysEnabled != 0 && u_GodRaysIntensity > 0.001 && u_GodRaysSunInFront > 0.0)\n"
+        "    // Integrate sunlight in the participating medium up to the visible surface.\n"
+        "    // God rays and shafts share the shadowed integral instead of adding radial screen blur.\n"
+        "    bool rayEffect = u_GodRaysEnabled != 0 && u_GodRaysIntensity > 0.001;\n"
+        "    bool shaftEffect = u_LS_Enabled != 0 && u_LS_Intensity > 0.001;\n"
+        "    bool volumeEffect = u_VL_Enabled != 0 && u_VL_Intensity > 0.001;\n"
+        "    if ((rayEffect || shaftEffect || volumeEffect) && (u_VolumeShadowCount > 0 || volumeEffect))\n"
         "    {\n"
-        "        vec2 toSun = u_GodRaysSunScreenPos - preUV;\n"
-        "        float distToSun = length(toSun);\n"
-        "\n"
-        "        // Henyey-Greenstein phase function (Mie scattering)\n"
-        "        // g > 0 = forward scattering (feixes mais fortes quando olhando para o sol)\n"
-        "        float mieG = clamp(u_GodRaysMieG, 0.0, 0.98);\n"
-        "        float cosTheta = distToSun > 0.0001 ? dot(normalize(toSun), vec2(0.0, 1.0)) : 1.0;\n"
-        "        float g2 = mieG * mieG;\n"
-        "        float miePhase = (1.0 - g2) / (4.0 * 3.14159265 * pow(1.0 + g2 - 2.0 * mieG * cosTheta, 1.5));\n"
-        "        // Normaliza para [0, 1] usando valor de pico (theta=0, forward)\n"
-        "        float mieForward = (1.0 - g2) / (4.0 * 3.14159265 * pow(1.0 + g2 - 2.0 * mieG, 1.5));\n"
-        "        float mieWeight = clamp(miePhase / max(mieForward, 0.0001), 0.0, 2.0);\n"
-        "\n"
-        "        // Cor baseada na altitude do sol (amanhecer/entardecer = laranja, zenite = branco)\n"
-        "        // u_GodRaysSunAltitude vai de 0.0 (horizonte) ate 1.0 (zenite)\n"
-        "        float altFactor = clamp(u_GodRaysSunAltitude, 0.0, 1.0);\n"
-        "        // Sunrise/sunset: laranja quente; zenite: dourado -> branco\n"
-        "        vec3 sunsetTint  = vec3(1.0, 0.38, 0.08);  // laranja intenso do horizonte\n"
-        "        vec3 middayTint  = vec3(1.0, 0.95, 0.80);  // branco dourado do zenite\n"
-        "        vec3 altitudeTint = mix(sunsetTint, middayTint, smoothstep(0.0, 0.35, altFactor));\n"
-        "        // O tint do usuario multiplica por cima\n"
-        "        vec3 finalRayTint = u_GodRaysTint * altitudeTint;\n"
-        "\n"
-        "        // Ray marching com 48 amostras e jitter temporal (Interleaved Gradient Noise)\n"
-        "        const int kRaySteps = 48;\n"
-        "        vec2 stepUV = toSun * (u_GodRaysDensity / float(kRaySteps));\n"
-        "        // IGN espacial estavel reduz banding sem cintilacao ao mover a camera.\n"
-        "        vec3 ign = vec3(0.06711056, 0.00583715, 52.9829189);\n"
-        "        float dither = fract(ign.z * fract(dot(gl_FragCoord.xy, ign.xy)));\n"
-        "        vec2 curUV = preUV + stepUV * dither;\n"
-        "        float illumDecay = 1.0;\n"
-        "        vec3 rayAccum = vec3(0.0);\n"
-        "\n"
-        "        for (int r = 0; r < kRaySteps; ++r)\n"
+        "        float depth = texture(u_DepthTex, preUV).r;\n"
+        "        vec3 endView = ReconstructViewPosition(preUV, min(depth, 0.9999));\n"
+        "        float rayLength = max(length(endView), 1e-4);\n"
+        "        vec3 rayView = endView / rayLength;\n"
+        "        vec3 rayWorld = normalize((u_FogInverseView * vec4(rayView, 0.0)).xyz);\n"
+        "        float coverage = u_VolumeShadowCount > 0 ? u_VolumeShadowFar[u_VolumeShadowCount - 1] : max(u_VL_MaxDistance, 1.0);\n"
+        "        float maxDist = min(rayLength, coverage);\n"
+        "        if (volumeEffect && !rayEffect && !shaftEffect) maxDist = min(maxDist, max(u_VL_MaxDistance, 1.0));\n"
+        "        int steps = 12 + clamp(u_LightQuality, 0, 3) * 8;\n"
+        "        float stepLen = maxDist / float(steps);\n"
+        "        // Fixed per-pixel offset avoids frame-to-frame random flicker.\n"
+        "        float jitter = InterleavedGradientNoise(gl_FragCoord.xy, 0.0);\n"
+        "        float g = clamp(volumeEffect ? u_VL_Anisotropy : u_GodRaysMieG, 0.0, 0.95);\n"
+        "        float mu = clamp(dot(rayWorld, -normalize(u_SunDirWorld)), -1.0, 1.0);\n"
+        "        float phase = (1.0 - g*g) / (12.5663706 * pow(max(1.0 + g*g - 2.0*g*mu, 0.001), 1.5));\n"
+        "        float density = volumeEffect ? max(u_VL_Density, 0.0) : 0.012;\n"
+        "        if (rayEffect) density *= clamp(u_GodRaysDensity, 0.1, 1.5);\n"
+        "        float transmittance = 1.0;\n"
+        "        float scatter = 0.0;\n"
+        "        float rayScatter = 0.0;\n"
+        "        float shaftScatter = 0.0;\n"
+        "        for (int i = 0; i < 36; ++i)\n"
         "        {\n"
-        "            curUV += stepUV;\n"
-        "            vec2 clamped = clamp(curUV, vec2(0.001), vec2(0.999));\n"
-        "            if (curUV != clamped) break;\n"
-        "\n"
-        "            float depthSample = texture(u_DepthTex, curUV).r;\n"
-        "            vec3 colorSample  = SampleSource(curUV);\n"
-        "            float lum = Luminance(colorSample);\n"
-        "\n"
-        "            // Mascara de fonte de luz:\n"
-        "            // 1) Ceu completamente aberto (depth ~1.0) = fonte plena\n"
-        "            // 2) Pixels HDR super-brilhantes (emissivos, sol) tambem contribuem\n"
-        "            // Transicao suave para evitar aliasing na borda de silhuetas\n"
-        "            float skyMask    = smoothstep(0.998, 0.9999, depthSample);\n"
-        "            float emissiveMask = smoothstep(0.85, 1.4, lum) * (1.0 - skyMask);\n"
-        "            float sourceMask = max(skyMask, emissiveMask * 0.6);\n"
-        "\n"
-        "            // A cor do raio sai do ceu amostrado * tint de altitude\n"
-        "            vec3 rayColor = mix(colorSample, colorSample * finalRayTint, skyMask);\n"
-        "\n"
-        "            // Atenuacao exponencial: decai com distancia percorrida\n"
-        "            rayAccum += rayColor * sourceMask * illumDecay * u_GodRaysWeight;\n"
-        "            illumDecay *= u_GodRaysDecay;\n"
+        "            if (i >= steps) break;\n"
+        "            float t = (float(i) + jitter) * stepLen;\n"
+        "            vec3 viewPoint = rayView * t;\n"
+        "            vec3 world = (u_FogInverseView * vec4(viewPoint, 1.0)).xyz;\n"
+        "            float visibility = VolumeVisibility(world, -viewPoint.z,\n"
+        "                shaftEffect ? clamp(u_LS_Softness, 0.0, 1.0) : 0.35);\n"
+        "            float extinction = exp(-density * stepLen);\n"
+        "            float contribution = transmittance * (1.0 - extinction) * visibility;\n"
+        "            if (volumeEffect && t <= u_VL_MaxDistance) scatter += contribution;\n"
+        "            if (rayEffect && u_VolumeShadowCount > 0) rayScatter += contribution * pow(clamp(u_GodRaysDecay, 0.01, 1.0), 8.0 * t / max(maxDist, 0.001));\n"
+        "            if (shaftEffect && u_VolumeShadowCount > 0) shaftScatter += contribution * pow(clamp(u_LS_Decay, 0.01, 1.0), 8.0 * t / max(maxDist, 0.001));\n"
+        "            transmittance *= extinction;\n"
+        "            if (transmittance < 0.01) break;\n"
         "        }\n"
-        "\n"
-        "        // Aplica scattering de Mie (forward scattering deixa o halo mais forte)\n"
-        "        vec3 godRaysColor = rayAccum * mieWeight;\n"
-        "\n"
-        "        // Mascara: sem feixe exatamente em cima do disco solar (evita espigao)\n"
-        "        // Cresce suavemente ao se afastar, plateau longe\n"
-        "        float innerMask = smoothstep(0.0, 0.08, distToSun);\n"
-        "        float outerFade = 1.0 - smoothstep(0.85, 1.4, distToSun);\n"
-        "\n"
-        "        col += godRaysColor * u_GodRaysIntensity * innerMask * outerFade;\n"
-        "\n"
-        "        // Halo Solar: disco de corona difusa ao redor do sol\n"
-        "        if (u_GodRaysHaloIntensity > 0.001)\n"
-        "        {\n"
-        "            float haloRadius = max(u_GodRaysHaloRadius, 0.01);\n"
-        "            // Corona difusa: exponencial larga + anel estreito\n"
-        "            float corona = exp(-distToSun * distToSun / (haloRadius * haloRadius * 0.5));\n"
-        "            float ring   = exp(-pow((distToSun - haloRadius * 0.6) / (haloRadius * 0.2), 2.0));\n"
-        "            float halo = corona * 0.7 + ring * 0.3;\n"
-        "            // Halo so aparece no ceu (depth max)\n"
-        "            float skyDepth = texture(u_DepthTex, preUV).r;\n"
-        "            float skyFactor = smoothstep(0.998, 0.9999, skyDepth);\n"
-        "            col += finalRayTint * halo * u_GodRaysHaloIntensity * skyFactor;\n"
-        "        }\n"
+        "        vec3 light = vec3(0.0);\n"
+        "        if (volumeEffect) light += u_VL_Tint * scatter * u_VL_Intensity;\n"
+        "        float horizonBoost = 1.0 + 0.35 * (1.0 - smoothstep(0.0, 0.65, u_GodRaysSunAltitude));\n"
+        "        if (rayEffect) light += u_GodRaysTint * rayScatter * u_GodRaysIntensity * u_GodRaysWeight * horizonBoost;\n"
+        "        if (shaftEffect) light += u_GodRaysTint * shaftScatter * u_LS_Intensity * u_LS_Weight;\n"
+        "        col += light * phase * u_SunRadiance;\n"
+        "    }\n"
+        "    if (rayEffect && u_GodRaysSunInFront > 0.0 && u_GodRaysHaloIntensity > 0.001)\n"
+        "    {\n"
+        "        vec2 delta = (preUV - u_GodRaysSunScreenPos) * vec2(u_Viewport.x / max(u_Viewport.y, 1.0), 1.0);\n"
+        "        float radius = max(u_GodRaysHaloRadius, 0.01);\n"
+        "        float corona = exp(-dot(delta, delta) / (radius * radius * 0.15));\n"
+        "        col += u_GodRaysTint * corona * u_GodRaysHaloIntensity * 0.08 * SunScreenVisibility(u_GodRaysSunScreenPos);\n"
         "    }\n"
         "\n"
         "    // 4c. Raios de Brilho / Glare (Luzes Artificiais e Neon via Estrias Direcionais)\n"
@@ -687,6 +747,61 @@ namespace
         "            }\n"
         "        }\n"
         "        col += glareAccum * u_GlareIntensity;\n"
+        "    }\n"
+        "\n"
+        "    // 4f. Lens Flare: reflexos luminosos na lente (halo, estria anamorfica e\n"
+        "    // ghosts espelhados) guiados pela posicao do sol na tela.\n"
+        "    if (u_LF_Enabled != 0 && u_LF_Intensity > 0.001 && u_GodRaysSunInFront > 0.0)\n"
+        "    {\n"
+        "        vec2 flareSunUV = u_GodRaysSunScreenPos;\n"
+        "        vec2 flareToCenter = flareSunUV - vec2(0.5);\n"
+        "        float flareSunDist = length(flareToCenter);\n"
+        "        float flareOnScreen = (1.0 - smoothstep(0.55, 0.9, flareSunDist)) * SunScreenVisibility(flareSunUV);\n"
+        "        if (flareOnScreen > 0.001)\n"
+        "        {\n"
+        "            vec2 flareSrcUV = clamp(flareSunUV, vec2(0.002), vec2(0.998));\n"
+        "            float flareKnee = max(u_LF_Threshold * 0.35, 0.001);\n"
+        "            vec3 flareBright = SoftBrightPass(SampleSource(flareSrcUV), u_LF_Threshold, flareKnee);\n"
+        "            float flareEnergy = clamp(Luminance(flareBright) / max(u_LF_Threshold, 0.001), 0.0, 3.0);\n"
+        "            float flareAmt = u_LF_Intensity * flareOnScreen * min(flareEnergy, 2.0);\n"
+        "\n"
+        "            // Halo suave ao redor do sol.\n"
+        "            vec2 flareDelta = (preUV - flareSunUV) * vec2(u_Viewport.x / max(u_Viewport.y, 1.0), 1.0);\n"
+        "            float flareHalo = exp(-dot(flareDelta, flareDelta) / max(u_LF_HaloWidth * u_LF_HaloWidth * 0.08, 1e-4));\n"
+        "            col += u_LF_Tint * flareHalo * flareAmt * 0.3;\n"
+        "\n"
+        "            // Estria anamorfica horizontal.\n"
+        "            if (u_LF_StreakLength > 0.001)\n"
+        "            {\n"
+        "                float flareStreak = 0.0;\n"
+        "                const int kStreakTaps = 10;\n"
+        "                for (int i = 1; i <= kStreakTaps; ++i)\n"
+        "                {\n"
+        "                    float o = (float(i) / float(kStreakTaps)) * u_LF_StreakLength * 0.5;\n"
+        "                    float w = 1.0 / float(i);\n"
+        "                    vec2 su = clamp(flareSunUV + vec2(o, 0.0), vec2(0.002), vec2(0.998));\n"
+        "                    vec2 sv = clamp(flareSunUV - vec2(o, 0.0), vec2(0.002), vec2(0.998));\n"
+        "                    flareStreak += (Luminance(SampleSource(su)) + Luminance(SampleSource(sv))) * w;\n"
+        "                }\n"
+        "                float streakShape = exp(-abs(flareDelta.y) * 180.0) * exp(-abs(flareDelta.x) * 5.0 / max(u_LF_StreakLength, 0.01));\n"
+        "                col += u_LF_Tint * min(flareStreak * 0.02, 1.0) * flareAmt * streakShape;\n"
+        "            }\n"
+        "\n"
+        "            // Ghosts: copias espelhadas em relacao ao centro da tela.\n"
+        "            int flareGhosts = clamp(u_LF_GhostCount, 0, 12);\n"
+        "            for (int i = 1; i <= 12; ++i)\n"
+        "            {\n"
+        "                if (i > flareGhosts) break;\n"
+        "                vec2 ghostUV = vec2(0.5) - flareToCenter * (float(i) * u_LF_GhostSpacing);\n"
+        "                if (ghostUV.x < 0.0 || ghostUV.x > 1.0 || ghostUV.y < 0.0 || ghostUV.y > 1.0) continue;\n"
+        "                float ghostDist = length(preUV - ghostUV);\n"
+        "                float ghostShape = 1.0 - smoothstep(0.0, 0.06, ghostDist);\n"
+        "                if (ghostShape <= 0.001) continue;\n"
+        "                float ghostIdx = float(i);\n"
+        "                vec3 ghostTint = u_LF_Tint * vec3(1.0 + 0.10 * sin(ghostIdx * 1.3), 1.0, 1.0 + 0.10 * cos(ghostIdx * 1.7));\n"
+        "                col += ghostTint * (1.0 / float(i + 1)) * ghostShape * flareAmt * 0.08;\n"
+        "            }\n"
+        "        }\n"
         "    }\n"
         "\n"
         "    // 5. Global Lighting exposure / legacy tint\n"
@@ -1056,6 +1171,39 @@ void PostProcessingShader::CacheCompositeLocations()
     L.glareLength = GL(u_GlareLength);
     L.glareThreshold = GL(u_GlareThreshold);
 
+    L.lightShaftsEnabled = GL(u_LS_Enabled);
+    L.lightShaftsIntensity = GL(u_LS_Intensity);
+    L.lightShaftsDecay = GL(u_LS_Decay);
+    L.lightShaftsWeight = GL(u_LS_Weight);
+    L.lightShaftsSoftness = GL(u_LS_Softness);
+    L.volLightEnabled = GL(u_VL_Enabled);
+    L.volLightIntensity = GL(u_VL_Intensity);
+    L.volLightDensity = GL(u_VL_Density);
+    L.volLightAnisotropy = GL(u_VL_Anisotropy);
+    L.volLightMaxDistance = GL(u_VL_MaxDistance);
+    L.volLightTint = GL(u_VL_Tint);
+    L.sunDirWorld = GL(u_SunDirWorld);
+    L.sunRadiance = GL(u_SunRadiance);
+    L.volumeShadowCount = GL(u_VolumeShadowCount);
+    L.volumeShadowMatrices = GL(u_VolumeShadowMatrices[0]);
+    L.volumeShadowFar = GL(u_VolumeShadowFar[0]);
+    const char* volumeSamplers[] = { "u_VolumeShadow0", "u_VolumeShadow1",
+                                    "u_VolumeShadow2", "u_VolumeShadow3" };
+    for (int i = 0; i < 4; ++i)
+    {
+        const int loc = glGetUniformLocation(m_Programs[(unsigned int)Pass::Composite], volumeSamplers[i]);
+        if (loc >= 0) glUniform1i(loc, 6 + i);
+    }
+    L.lensFlareEnabled = GL(u_LF_Enabled);
+    L.lensFlareIntensity = GL(u_LF_Intensity);
+    L.lensFlareGhostCount = GL(u_LF_GhostCount);
+    L.lensFlareGhostSpacing = GL(u_LF_GhostSpacing);
+    L.lensFlareStreakLength = GL(u_LF_StreakLength);
+    L.lensFlareHaloWidth = GL(u_LF_HaloWidth);
+    L.lensFlareThreshold = GL(u_LF_Threshold);
+    L.lensFlareTint = GL(u_LF_Tint);
+    L.lightQuality = GL(u_LightQuality);
+
     if (L.srcTex >= 0) glUniform1i(L.srcTex, 0);
     if (L.bloomTex >= 0) glUniform1i(L.bloomTex, 1);
     if (L.lutTex >= 0) glUniform1i(L.lutTex, 2);
@@ -1213,6 +1361,30 @@ void PostProcessingShader::SetGodRaysSunScreen(const glm::vec2& sunScreenPos, bo
         glUniform1f(L.godRaysSunInFront, sunInFront ? 1.0f : 0.0f);
 }
 
+void PostProcessingShader::SetSunDirectionWorld(const glm::vec3& sunDirection)
+{
+    if (m_CompLocs.sunDirWorld >= 0)
+        glUniform3f(m_CompLocs.sunDirWorld, sunDirection.x, sunDirection.y, sunDirection.z);
+}
+
+void PostProcessingShader::SetSunRadiance(const glm::vec3& radiance)
+{
+    if (m_CompLocs.sunRadiance >= 0)
+        glUniform3f(m_CompLocs.sunRadiance, radiance.x, radiance.y, radiance.z);
+}
+
+void PostProcessingShader::SetVolumeShadows(const glm::mat4* matrices,
+    const float* farPlanes, int count)
+{
+    count = std::clamp(count, 0, 4);
+    if (m_CompLocs.volumeShadowCount >= 0) glUniform1i(m_CompLocs.volumeShadowCount, count);
+    if (count == 0) return;
+    if (m_CompLocs.volumeShadowMatrices >= 0)
+        glUniformMatrix4fv(m_CompLocs.volumeShadowMatrices, count, GL_FALSE, &matrices[0][0][0]);
+    if (m_CompLocs.volumeShadowFar >= 0)
+        glUniform1fv(m_CompLocs.volumeShadowFar, count, farPlanes);
+}
+
 #define U1F(loc, v) if (loc >= 0) glUniform1f(loc, v)
 #define U1I(loc, v) if (loc >= 0) glUniform1i(loc, v)
 #define U3F(loc, v) if (loc >= 0) glUniform3f(loc, v.X, v.Y, v.Z)
@@ -1246,7 +1418,8 @@ void PostProcessingShader::SetGlobalLighting(const GlobalLightingSettings& g)
     U1I(L.taaEnabled, g.TemporalAAEnabled ? 1 : 0);
     U1F(L.taaHistoryWeight, std::clamp(g.TemporalAAHistoryWeight, 0.0f, 0.25f));
     U1I(L.godRaysEnabled, g.GodRaysEnabled ? 1 : 0);
-    U1F(L.godRaysIntensity, std::clamp(g.GodRaysIntensity, 0.0f, 3.0f));
+    U1F(L.godRaysIntensity, std::clamp(g.GodRaysIntensity, 0.0f, 3.0f) *
+        std::exp2(std::clamp(g.GodRaysExposure, -4.0f, 4.0f)));
     U1F(L.godRaysDensity, std::clamp(g.GodRaysDensity, 0.05f, 2.0f));
     U1F(L.godRaysDecay, std::clamp(g.GodRaysDecay, 0.5f, 0.99f));
     U1F(L.godRaysWeight, std::clamp(g.GodRaysWeight, 0.05f, 1.0f));
@@ -1259,6 +1432,30 @@ void PostProcessingShader::SetGlobalLighting(const GlobalLightingSettings& g)
     U1F(L.glareIntensity, std::clamp(g.GlareRaysIntensity, 0.0f, 3.0f));
     U1F(L.glareLength, std::clamp(g.GlareRaysLength, 0.05f, 2.0f));
     U1F(L.glareThreshold, std::clamp(g.GlareRaysThreshold, 0.5f, 5.0f));
+
+    U1I(L.lightShaftsEnabled, g.LightShaftsEnabled ? 1 : 0);
+    U1F(L.lightShaftsIntensity, std::clamp(g.LightShaftsIntensity, 0.0f, 3.0f));
+    U1F(L.lightShaftsDecay, std::clamp(g.LightShaftsDecay, 0.5f, 0.999f));
+    U1F(L.lightShaftsWeight, std::clamp(g.LightShaftsWeight, 0.05f, 1.5f));
+    U1F(L.lightShaftsSoftness, std::clamp(g.LightShaftsSoftness, 0.0f, 1.0f));
+
+    U1I(L.volLightEnabled, g.VolumetricLightEnabled ? 1 : 0);
+    U1F(L.volLightIntensity, std::clamp(g.VolumetricLightIntensity, 0.0f, 5.0f));
+    U1F(L.volLightDensity, std::clamp(g.VolumetricLightDensity, 0.0f, 1.0f));
+    U1F(L.volLightAnisotropy, std::clamp(g.VolumetricLightAnisotropy, 0.0f, 0.95f));
+    U1F(L.volLightMaxDistance, std::clamp(g.VolumetricLightMaxDistance, 1.0f, 1000.0f));
+    U3F(L.volLightTint, g.VolumetricLightTint);
+
+    U1I(L.lensFlareEnabled, g.LensFlareEnabled ? 1 : 0);
+    U1F(L.lensFlareIntensity, std::clamp(g.LensFlareIntensity, 0.0f, 3.0f));
+    U1I(L.lensFlareGhostCount, std::clamp(g.LensFlareGhostCount, 0, 12));
+    U1F(L.lensFlareGhostSpacing, std::clamp(g.LensFlareGhostSpacing, 0.05f, 1.5f));
+    U1F(L.lensFlareStreakLength, std::clamp(g.LensFlareStreakLength, 0.0f, 2.0f));
+    U1F(L.lensFlareHaloWidth, std::clamp(g.LensFlareHaloWidth, 0.02f, 1.0f));
+    U1F(L.lensFlareThreshold, std::clamp(g.LensFlareThreshold, 0.1f, 5.0f));
+    U3F(L.lensFlareTint, g.LensFlareTint);
+
+    U1I(L.lightQuality, std::clamp(g.LightEffectsQuality, 0, 3));
 }
 
 void PostProcessingShader::SetColorGrading(const ColorGradingSettings& c)

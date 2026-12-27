@@ -59,6 +59,14 @@
   #define LIODAS_OPT_SCENE 1
 #endif
 
+#ifndef LIODAS_OPT_MATH
+  #define LIODAS_OPT_MATH 1
+#endif
+
+#ifndef LIODAS_OPT_GAMEDEV
+  #define LIODAS_OPT_GAMEDEV 1
+#endif
+
 // These flags are useful for debugging and hacking on Liodas itself. They are not
 // intended to be used for production code. They default to off.
 

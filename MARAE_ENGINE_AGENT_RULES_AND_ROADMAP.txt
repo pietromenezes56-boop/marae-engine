@@ -657,6 +657,24 @@ Hierarquia reaproveita buffers dos filhos, mantém a clipagem de raízes e agora
 clipa resultados de busca; a recursão expandida ainda não tem virtualização
 completa.
 
+M-061 (TESTANDO) Raios solares cinematográficos: God Rays, Light Shafts,
+Volumetria e Lens Flare no pós-processamento.
+Escopo: melhorar o brilho existente (que era apenas um halo forte no Sol e nas
+lâmpadas) para raios solares reais com bloqueio por objetos, dispersão
+atmosférica e reflexos na câmera. God Rays passam a integrar Light Shafts com
+controle próprio, ganha Iluminação Volumétrica em world space (fase de Mie /
+Henyey-Greenstein com oclusão por Depth Buffer) e Lens Flare (halo + estria
+anamórfica + ghosts espelhados). Um seletor de Qualidade dedicado (Baixa/Média/
+Alta/Ultra) escala o número de amostras na GPU.
+Verificação: MSBuild Debug x64 passou (exit 0; 0 erros e 12 avisos pré-existentes
+de headers de sistema/third-party). Falta validação visual interativa no editor
+e confirmação de que os avisos não cresceram em relação ao estado anterior.
+Notas: cada efeito tem enable independente com early-out; os presets Ultra
+Performance e o fallback de GPU Intel integrada desativam os três efeitos novos.
+A oclusão do volumétrico é uma reprojeção em screen space do Depth Buffer (não
+usa shadow maps dedicados); como todo efeito em screen space, pode limitar-se
+quando objetos saem da tela — a luz volumétrica complementa essa aproximação.
+
 8. O QUE NÃO DEVE SER PRIORIDADE AGORA
 ================================================================================
 
@@ -1394,6 +1412,102 @@ continuam pré-existentes. O editor não foi iniciado: a validação visual e a
 interação não foram feitas. A recursão totalmente expandida da Hierarquia ainda
 não foi virtualizada; isso permanece limitação conhecida, não declarar M-060
 como FEITO antes de validação interativa.
+
+================================================================================
+[2026-12-23] [Dependência] Liodas atualizado (módulos math/gamedev + scene).
+================================================================================
+
+Motivo: a pasta baixada C:\Users\drika\Downloads\liodas-main\liodas-main contém
+uma versão mais nova do Liodas (a linguagem de script, fork do Wren). O pedido
+foi atualizar o Liodas vendorizado na engine.
+
+Arquivos alterados: ThirdParty/Liodas/src/vm/liodas_common.h (flags
+LIODAS_OPT_MATH / LIODAS_OPT_GAMEDEV), ThirdParty/Liodas/src/vm/liodas_vm.c
+(includes + registro das fontes dos módulos), novos
+ThirdParty/Liodas/src/optional/liodas_opt_math.{c,h,liodas,liodas.inc} e
+liodas_opt_gamedev.{c,h,liodas,liodas.inc}, atualizados
+liodas_opt_scene.liodas e .liodas.inc, além de MaraeEngine.vcxproj e
+CMakeLists.txt (novos arquivos .c adicionados ao build).
+
+Comportamento: o Liodas vendorizado passa a oferecer os módulos opcionais "math"
+e "gamedev" (importáveis via import), e o módulo "scene" ganha timeScale/paused,
+findByName, getEntitiesByType, translate, getWorldPosition, distance, lookAt e
+overlapSphere.
+
+Preservação: a cópia da Marae tinha um patch local que NÃO existe na versão
+baixada — operadores de atribuição composta (+=, -=, *=, /=, %=). Esse patch foi
+mantido (liodas_compiler.c intacto); a atualização foi um merge, não uma troca de
+arquivos. As pastas module/, cli/, plugin/, src/include/ e deps/ diferiam apenas
+em fim de linha (CRLF vs LF) e não foram alteradas.
+
+Testes executados: build MSBuild Debug x64 concluído com 0 erros. Os objetos
+liodas_opt_math.obj e liodas_opt_gamedev.obj foram gerados e MaraeEngine.exe
+religado.
+
+Limitações: os módulos math/gamedev e as novas funções do scene não foram
+verificados em runtime nesta sessão; a validação de execução depende do usuário.
+
+Próxima ação: se desejado, validar importando "math" ou "gamedev" em um script
+Liodas dentro do editor.
+
+================================================================================
+[2026-12-23] [M-061] Raios solares cinematográficos no pós-processamento.
+================================================================================
+
+Motivo: o usuário forneceu a especificação de um "Sistema de iluminação
+volumétrica e raios solares" (God Rays, Light Shafts, Lens Flare, Bloom) e
+relatou que o efeito existente "não funciona como deveria, é apenas um brilho
+muito forte, no sol e lâmpadas". Pedido explícito de realismo visual, desempenho
+na GPU, modularidade, configurações independentes e integração ao pipeline sem
+quebrar recursos atuais, com arquivos completos (não trechos). Esta tarefa é uma
+exceção autorizada à seção 8 ("Não priorizar novos efeitos de pós-processamento"),
+justificada pela solicitação direta do usuário.
+
+Escopo confirmado pelo usuário: (a) melhorar o que já existe, não recriar; (b)
+Light Shafts com controle próprio e separado; (c) volumétrico em world space +
+screen space; (d) seletor de Qualidade dedicado no Inspector.
+
+Arquivos alterados: Engine/Renderer/PostProcessing/CommonStructs.h,
+Engine/Renderer/PostProcessing/PostProcessingShader.h/.cpp,
+Engine/Renderer/PostProcessing/PostProcessingPipeline.cpp,
+Engine/Renderer/PostProcessing/VolumeBlender.cpp, Renderer/Renderer.cpp,
+Core/Application.cpp, Editor/InspectorPanel/InspectorPanel.cpp.
+
+Comportamento: GlobalLightingSettings ganhou os campos LightShafts* (Enable/
+Intensity/Decay/Weight/Softness), VolumetricLight* (Enable/Intensity/Density/
+Anisotropy/MaxDistance/Tint), LensFlare* (Enable/Intensity/GhostCount/Spacing/
+StreakLength/HaloWidth/Threshold/Tint) e LightEffectsQuality (0..3). No corpo
+GLSL do Pass::Composite, após o bloco de Glare:
+- Light Shafts: marcha radial em screen space em direção ao Sol, oclusão por
+  depth (smoothstep sobre a profundidade reconstruída), decay exponencial e fade
+  interno/externo por distância; amostras = 16 + qualidade*16.
+- Iluminação Volumétrica: integração em world space; reconstrói a view position
+  pelo Depth Buffer, converte a direção para world com u_FogInverseView, aplica
+  fase de Mie/Henyey-Greenstein e projeta cada passo com u_FogProjection para
+  oclusão por depth; amostras = min(24 + qualidade*16, 64).
+- Lens Flare: halo, estria anamórfica (10 taps) e ghosts espelhados em relação ao
+  centro da tela, com energia a partir da luminância do pixel do Sol.
+O parâmetro de qualidade (u_LightQuality) escala o custo; cada efeito tem enable
+independente com early-out. u_SunDirWorld é definido por SetSunDirectionWorld,
+chamado em PostProcessingPipeline::Execute junto de SetGodRaysSunScreen. Os
+campos são misturados por volume de cena (VolumeBlender), propagados no
+BuildFallbackFromGlobalLight e serializados em @lighting (leitura com clamps).
+Ultra Performance e o fallback de GPU Intel integrada desativam os três efeitos.
+
+Verificação: MSBuild Debug x64 passou (exit 0; 0 erros e 12 avisos). Rebuild
+forçado confirmou que nenhum aviso novo vem do código alterado — os avisos
+restantes (C4005, C4828, LNK4098) são de headers de sistema/third-party
+pré-existentes.
+
+Limitações: validação visual interativa não foi realizada nesta máquina (o
+notebook tem histórico de falhas de driver Intel OpenGL). A oclusão do
+volumétrico é reprojeção em screen space do Depth Buffer, sem shadow maps
+dedicados; como todo efeito em screen space, pode perder precisão quando objetos
+saem da tela. M-061 permanece TESTANDO até confirmação visual do usuário.
+
+Próxima ação: usuário ativa "Enable God Rays" / Light Shafts / Volumétrico /
+Lens Flare no Inspector (seção "Raios Solares e Volumetria") e ajusta a Qualidade
+para validar aparência e desempenho; após confirmação, mover M-061 para FEITO.
 
 ================================================================================
 10. CHECKLIST FINAL OBRIGATÓRIO DO AGENTE

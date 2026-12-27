@@ -77,6 +77,10 @@ namespace
         // Material
         file << "@material "
              << static_cast<int>(const_cast<Entity&>(entity).GetMaterialComponent().MaterialData.Type)
+             << " " << static_cast<int>(const_cast<Entity&>(entity).GetMaterialComponent().MaterialData.MirrorReflectionQuality)
+             << " " << const_cast<Entity&>(entity).GetMaterialComponent().MaterialData.MirrorBlur
+             << " " << const_cast<Entity&>(entity).GetMaterialComponent().MaterialData.MirrorIntensity
+             << " " << const_cast<Entity&>(entity).GetMaterialComponent().MaterialData.MirrorClipOffset
              << "\n";
 
         const MaterialComponent& materialComponent = const_cast<Entity&>(entity).GetMaterialComponent();
@@ -271,8 +275,23 @@ namespace
         {
             std::stringstream ss(materialLine.substr(9));
             int type = 0; ss >> type;
-            entity.GetMaterialComponent().MaterialData.Type =
-                static_cast<MaterialType>(std::clamp(type, 0, 12));
+            Material& material = entity.GetMaterialComponent().MaterialData;
+            material.Type = static_cast<MaterialType>(std::clamp(
+                type, static_cast<int>(MaterialType::Plastic),
+                static_cast<int>(MaterialType::Mirror)));
+            int mirrorQuality = static_cast<int>(material.MirrorReflectionQuality);
+            float mirrorBlur = material.MirrorBlur;
+            float mirrorIntensity = material.MirrorIntensity;
+            float mirrorClipOffset = material.MirrorClipOffset;
+            if (ss >> mirrorQuality >> mirrorBlur >> mirrorIntensity >> mirrorClipOffset)
+            {
+                material.MirrorReflectionQuality = static_cast<MirrorQuality>(std::clamp(
+                    mirrorQuality, static_cast<int>(MirrorQuality::InheritProject),
+                    static_cast<int>(MirrorQuality::Ultra)));
+                material.MirrorBlur = std::clamp(mirrorBlur, 0.0f, 1.0f);
+                material.MirrorIntensity = std::clamp(mirrorIntensity, 0.0f, 1.0f);
+                material.MirrorClipOffset = std::clamp(mirrorClipOffset, 0.0f, 0.5f);
+            }
         }
 
         if (!faceTexturesLine.empty())

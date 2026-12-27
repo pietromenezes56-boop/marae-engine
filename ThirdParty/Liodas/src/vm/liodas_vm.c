@@ -18,6 +18,12 @@
 #if LIODAS_OPT_SCENE
   #include "liodas_opt_scene.h"
 #endif
+#if LIODAS_OPT_MATH
+  #include "liodas_opt_math.h"
+#endif
+#if LIODAS_OPT_GAMEDEV
+  #include "liodas_opt_gamedev.h"
+#endif
 
 #if LIODAS_DEBUG_TRACE_MEMORY || LIODAS_DEBUG_TRACE_GC
   #include <time.h>
@@ -777,6 +783,12 @@ static Value importModule(LiodasVM* vm, Value name)
 #endif
 #if LIODAS_OPT_SCENE
     if (strcmp(nameString->value, "scene") == 0) result.source = liodasSceneSource();
+#endif
+#if LIODAS_OPT_MATH
+    if (strcmp(nameString->value, "math") == 0) result.source = liodasMathSource();
+#endif
+#if LIODAS_OPT_GAMEDEV
+    if (strcmp(nameString->value, "gamedev") == 0) result.source = liodasGamedevSource();
 #endif
   }
   

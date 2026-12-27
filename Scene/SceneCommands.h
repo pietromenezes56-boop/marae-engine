@@ -38,6 +38,10 @@ public:
         int index
     );
 
+    static std::vector<int> DuplicateSelection(
+        Scene& scene, const std::vector<int>& indices,
+        std::vector<uint64_t>* createdIDs = nullptr);
+
     static Entity& CreateCube(
         Scene& scene
     );

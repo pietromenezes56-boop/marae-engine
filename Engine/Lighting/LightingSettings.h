@@ -54,7 +54,7 @@ struct LightingSettings
     int MaxShadowedLocalLights = 1;
 
     float IndirectIntensity = 0.35f;
-    float ContactShadowStrength = 0.35f;
+    float ContactShadowStrength = 1.0f;
     float ContactShadowDistance = 0.75f;
     float ShadowDistance = 220.0f;
 
@@ -94,3 +94,4 @@ struct LightingSettings
         SunIntensityScale = std::clamp(SunIntensityScale, 0.0f, 10.0f);
     }
 };
+

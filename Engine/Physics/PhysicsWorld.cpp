@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <limits>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -25,6 +26,55 @@
 
 namespace
 {
+    struct PhysicsMeshVertexCacheEntry
+    {
+        std::weak_ptr<Mesh> MeshRef;
+        uint64_t Revision = 0;
+        std::vector<glm::vec3> Vertices;
+    };
+
+    static const std::vector<glm::vec3>& PhysicsUniqueMeshVertices(
+        const std::shared_ptr<Mesh>& mesh)
+    {
+        static std::unordered_map<const Mesh*, PhysicsMeshVertexCacheEntry> cache;
+        static const std::vector<glm::vec3> empty;
+        if (!mesh || !mesh->HasCpuGeometry()) return empty;
+
+        auto& entry = cache[mesh.get()];
+        if (entry.MeshRef.lock() != mesh || entry.Revision != mesh->GetRevision())
+        {
+            entry.MeshRef = mesh;
+            entry.Revision = mesh->GetRevision();
+            entry.Vertices.clear();
+            std::unordered_set<std::string> seen;
+            const auto& source = mesh->GetVertices();
+            entry.Vertices.reserve(source.size());
+            seen.reserve(source.size());
+            for (const Vertex& vertex : source)
+            {
+                // Quantize only for deduplication. Retain the original vertex
+                // position for support so faceting and silhouette stay exact.
+                const int64_t x = static_cast<int64_t>(std::llround(vertex.X * 100000.0));
+                const int64_t y = static_cast<int64_t>(std::llround(vertex.Y * 100000.0));
+                const int64_t z = static_cast<int64_t>(std::llround(vertex.Z * 100000.0));
+                const std::string key = std::to_string(x) + "," + std::to_string(y) + "," + std::to_string(z);
+                if (seen.insert(key).second)
+                    entry.Vertices.emplace_back(vertex.X, vertex.Y, vertex.Z);
+            }
+        }
+
+        // Mesh instances are normally few and stable. Prune expired entries
+        // periodically so imported/replaced geometry does not grow this cache.
+        if (cache.size() > 256)
+            for (auto it = cache.begin(); it != cache.end(); )
+                if (it->second.MeshRef.expired()) it = cache.erase(it);
+                else ++it;
+        return entry.Vertices;
+    }
+
+    static Vector3 PhysicsBoxHalfExtents(const Entity& entity);
+    static Vector3 PhysicsSubtract(const Vector3& a, const Vector3& b);
+    static float PhysicsLengthSquared(const Vector3& value);
     // A física lê e escreve o transform local das entidades, mas o render usa
     // a matriz de mundo. Entidades filhas de um Modelo herdam a transformação
     // do pai, então seus colliders ficariam deslocados em relação à geometria
@@ -165,6 +215,209 @@ void PhysicsWorld::Reset()
 {
     m_Accumulator = 0.0f;
     m_ContactPairs.clear();
+    m_SleepStates.clear();
+    m_SupportedBodies.clear();
+    m_RestingContacts.clear();
+}
+
+PhysicsWorld::SleepPose PhysicsWorld::CaptureSleepPose(const Entity& entity)
+{
+    const Transform& t = const_cast<Entity&>(entity).GetTransform();
+    SleepPose p;
+    p.ID = entity.GetID();
+    p.Position = t.Position; p.Scale = t.Scale; p.Rotation = t.Rotation;
+    p.Collider = static_cast<int>(entity.Collider); p.Layer = entity.PhysicsLayer;
+    p.Mask = entity.PhysicsCollisionMask;
+    p.Mass = entity.Mass; p.Friction = entity.Friction; p.Restitution = entity.Restitution;
+    p.Active = entity.Active; p.ColliderEnabled = entity.ColliderEnabled;
+    p.PhysicsEnabled = entity.PhysicsEnabled; p.Static = entity.IsStatic;
+    p.Trigger = entity.IsTrigger; p.Gravity = entity.UseGravity; p.Frozen = entity.FreezeRotation;
+    const auto& mesh = const_cast<Entity&>(entity).GetMeshComponent().MeshData;
+    p.MeshIdentity = mesh.get();
+    p.MeshRevision = mesh ? mesh->GetRevision() : 0;
+    return p;
+}
+
+bool PhysicsWorld::SameSleepPose(const SleepPose& a, const SleepPose& b)
+{
+    const glm::quat difference = a.Rotation - b.Rotation;
+    const glm::quat opposite = a.Rotation + b.Rotation;
+    return a.ID == b.ID &&
+        PhysicsLengthSquared(PhysicsSubtract(a.Position, b.Position)) < 1e-8f &&
+        PhysicsLengthSquared(PhysicsSubtract(a.Scale, b.Scale)) < 1e-8f &&
+        std::min(glm::dot(difference, difference), glm::dot(opposite, opposite)) < 1e-8f &&
+        a.Collider == b.Collider && a.Layer == b.Layer && a.Mask == b.Mask &&
+        a.MeshIdentity == b.MeshIdentity && a.MeshRevision == b.MeshRevision &&
+        a.Mass == b.Mass && a.Friction == b.Friction && a.Restitution == b.Restitution &&
+        a.Active == b.Active && a.ColliderEnabled == b.ColliderEnabled &&
+        a.PhysicsEnabled == b.PhysicsEnabled && a.Static == b.Static &&
+        a.Trigger == b.Trigger && a.Gravity == b.Gravity && a.Frozen == b.Frozen;
+}
+
+bool PhysicsWorld::IsSleeping(uint64_t id) const
+{
+    const auto it = m_SleepStates.find(id);
+    return it != m_SleepStates.end() && it->second.Sleeping;
+}
+
+void PhysicsWorld::WakeBody(uint64_t id)
+{
+    auto it = m_SleepStates.find(id);
+    if (it == m_SleepStates.end()) return;
+    it->second.Sleeping = false;
+    it->second.QuietTime = 0;
+    it->second.Supports.clear();
+}
+
+void PhysicsWorld::BeginSleepStep(Scene& scene, bool world2D)
+{
+    if (world2D != m_SleepWorld2D)
+    {
+        m_SleepStates.clear();
+        m_SleepWorld2D = world2D;
+    }
+    m_SupportedBodies.clear();
+    if (m_SleepStates.empty()) return;
+    std::unordered_map<uint64_t, const Entity*> live;
+    live.reserve(scene.GetEntities().size());
+    for (const Entity& e : scene.GetEntities()) live.emplace(e.GetID(), &e);
+    for (auto it = m_SleepStates.begin(); it != m_SleepStates.end(); )
+    {
+        const auto found = live.find(it->first);
+        if (found == live.end() || !found->second->Active || !found->second->PhysicsEnabled ||
+            found->second->IsStatic || found->second->IsEditorOnly())
+        { it = m_SleepStates.erase(it); continue; }
+        SleepState& state = it->second;
+        const Entity& body = *found->second;
+        if (state.Sleeping)
+        {
+            bool wake = !SameSleepPose(state.Pose, CaptureSleepPose(body)) ||
+                PhysicsLengthSquared(body.Velocity) > 1e-8f ||
+                PhysicsLengthSquared(body.AngularVelocity) > 1e-8f;
+            for (const SleepPose& support : state.Supports)
+            {
+                const auto s = live.find(support.ID);
+                if (s == live.end() || !SameSleepPose(support, CaptureSleepPose(*s->second)) ||
+                    (s->second->PhysicsEnabled && !s->second->IsStatic && !IsSleeping(support.ID)))
+                { wake = true; break; }
+            }
+            if (wake) WakeBody(it->first);
+        }
+        ++it;
+    }
+}
+
+void PhysicsWorld::UpdateSleepingContact(Entity& a, Entity& b, const Vector3& normal, float penetration)
+{
+    if (a.IsTrigger || b.IsTrigger) return;
+    if (normal.Y < -0.4f) m_SupportedBodies.insert(a.GetID());
+    if (normal.Y > 0.4f) m_SupportedBodies.insert(b.GetID());
+    const bool sa = IsSleeping(a.GetID()), sb = IsSleeping(b.GetID());
+    if (!sa && !sb) return;
+    const Vector3 relative = PhysicsSubtract(b.Velocity, a.Velocity);
+    const float speed = std::sqrt(PhysicsLengthSquared(relative)) +
+        std::sqrt(PhysicsLengthSquared(a.AngularVelocity)) +
+        std::sqrt(PhysicsLengthSquared(b.AngularVelocity));
+    if (speed > 0.2f || penetration > 0.01f)
+    {
+        if (sa && !sb && (penetration > 0.01f || (b.PhysicsEnabled && !b.IsStatic)))
+            WakeBody(a.GetID());
+        if (sb && !sa && (penetration > 0.01f || (a.PhysicsEnabled && !a.IsStatic)))
+            WakeBody(b.GetID());
+    }
+}
+
+bool PhysicsWorld::GetRestingContact(const Entity& a, const Entity& b, uint64_t key,
+                                     Vector3& normal, Vector3& point, float& penetration) const
+{
+    const auto it = m_RestingContacts.find(key);
+    if (it == m_RestingContacts.end()) return false;
+    const RestingContact& cached = it->second;
+    const bool reversed = cached.A.ID != a.GetID();
+    const SleepPose& pa = reversed ? cached.B : cached.A;
+    const SleepPose& pb = reversed ? cached.A : cached.B;
+    if (!SameSleepPose(pa, CaptureSleepPose(a)) || !SameSleepPose(pb, CaptureSleepPose(b))) return false;
+    const bool immA = a.IsStatic || !a.PhysicsEnabled || IsSleeping(a.GetID());
+    const bool immB = b.IsStatic || !b.PhysicsEnabled || IsSleeping(b.GetID());
+    if (!immA || !immB || (!IsSleeping(a.GetID()) && !IsSleeping(b.GetID()))) return false;
+    normal = reversed ? Vector3(-cached.Normal.X, -cached.Normal.Y, -cached.Normal.Z) : cached.Normal;
+    point = cached.Point;
+    penetration = cached.Penetration;
+    return true;
+}
+
+void PhysicsWorld::CacheRestingContact(const Entity& a, const Entity& b, uint64_t key,
+                                      const Vector3& normal, const Vector3& point, float penetration)
+{
+    const bool sa = IsSleeping(a.GetID()), sb = IsSleeping(b.GetID());
+    if ((!sa && !sb) || !(sa || a.IsStatic || !a.PhysicsEnabled) ||
+        !(sb || b.IsStatic || !b.PhysicsEnabled)) return;
+    m_RestingContacts[key] = {CaptureSleepPose(a), CaptureSleepPose(b), normal, point, penetration};
+}
+
+void PhysicsWorld::EndSleepStep(Scene& scene, float dt)
+{
+    for (auto it = m_RestingContacts.begin(); it != m_RestingContacts.end(); )
+        if (m_ContactPairs.count(it->first) == 0) it = m_RestingContacts.erase(it);
+        else ++it;
+    constexpr float linearThreshold = 0.05f;
+    constexpr float angularThreshold = 0.08f;
+    constexpr float quietDuration = 0.75f;
+    std::vector<Entity*> ready;
+    for (Entity& body : scene.GetEntities())
+    {
+        if (!body.Active || body.IsEditorOnly() || body.IsFolder || body.IsModel ||
+            !body.PhysicsEnabled || body.IsStatic) continue;
+        auto it = m_SleepStates.find(body.GetID());
+        if (it != m_SleepStates.end() && it->second.Sleeping) continue;
+        const bool quiet = PhysicsLengthSquared(body.Velocity) < linearThreshold * linearThreshold &&
+            PhysicsLengthSquared(body.AngularVelocity) < angularThreshold * angularThreshold &&
+            (!body.UseGravity || m_SupportedBodies.count(body.GetID()) != 0);
+        if (!quiet)
+        {
+            if (it != m_SleepStates.end()) m_SleepStates.erase(it);
+            continue;
+        }
+        SleepState& state = m_SleepStates[body.GetID()];
+        state.QuietTime += dt;
+        if (state.QuietTime >= quietDuration) ready.push_back(&body);
+    }
+    if (ready.empty()) return;
+
+    // Build contact adjacency only when a body is actually ready to sleep.
+    std::unordered_map<uint64_t, const Entity*> live;
+    for (const Entity& e : scene.GetEntities()) live.emplace(e.GetID(), &e);
+    std::unordered_map<uint64_t, std::vector<uint64_t>> neighbours;
+    for (const auto& [key, pair] : m_ContactPairs)
+    {
+        (void)key;
+        neighbours[pair.first].push_back(pair.second);
+        neighbours[pair.second].push_back(pair.first);
+    }
+    for (Entity* body : ready)
+    {
+        SleepState& state = m_SleepStates[body->GetID()];
+        std::vector<SleepPose> supports;
+        bool stable = true;
+        const auto adjacent = neighbours.find(body->GetID());
+        if (adjacent != neighbours.end())
+            for (uint64_t id : adjacent->second)
+            {
+                const auto found = live.find(id);
+                if (found == live.end() || found->second->IsTrigger) continue;
+                const Entity& other = *found->second;
+                if (other.PhysicsEnabled && !other.IsStatic && !IsSleeping(id))
+                { stable = false; break; }
+                supports.push_back(CaptureSleepPose(other));
+            }
+        if (!stable || (body->UseGravity && supports.empty()))
+        { state.QuietTime = 0; continue; }
+        body->Velocity = Vector3(0, 0, 0);
+        body->AngularVelocity = Vector3(0, 0, 0);
+        state.Pose = CaptureSleepPose(*body);
+        state.Supports = std::move(supports);
+        state.Sleeping = true;
+    }
 }
 
 void PhysicsWorld::EmitCollisionEvent(uint64_t entityA, uint64_t entityB, int eventType,
@@ -179,7 +432,7 @@ void PhysicsWorld::EmitCollisionEvent(uint64_t entityA, uint64_t entityB, int ev
 
 void PhysicsWorld::Update(Scene& scene, bool world2D, float deltaTime)
 {
-    if (deltaTime <= 0.0f || scene.GetEntities().empty())
+    if (!std::isfinite(deltaTime) || deltaTime <= 0.0f || scene.GetEntities().empty())
     {
         return;
     }
@@ -190,6 +443,8 @@ void PhysicsWorld::Update(Scene& scene, bool world2D, float deltaTime)
         maximumAccumulatedTime,
         m_Accumulator + deltaTime
     );
+    if (m_Accumulator < fixedTimeStep)
+        return;
 
     int stepCount = 0;
     constexpr int maximumStepsPerFrame = 8;
@@ -211,25 +466,23 @@ void PhysicsWorld::Update(Scene& scene, bool world2D, float deltaTime)
                 entity.IsStatic || !entity.ContinuousCollision)
                 continue;
             const Vector3& velocity = entity.Velocity;
-            const Transform& bodyTransform = const_cast<Entity&>(entity).GetTransform();
+            const Vector3 half = PhysicsBoxHalfExtents(entity);
             const float speed = world2D
                 ? std::sqrt(velocity.X * velocity.X + velocity.Y * velocity.Y)
                 : std::sqrt(velocity.X * velocity.X + velocity.Y * velocity.Y + velocity.Z * velocity.Z);
-            const float smallestExtent = std::max(0.02f, std::min(
-                std::abs(bodyTransform.Scale.X), std::abs(bodyTransform.Scale.Y)) * 0.5f);
-            const float angularSpeed = world2D ? 0.0f : std::sqrt(
+            const float smallestExtent = std::max(0.005f, world2D
+                ? std::min(half.X, half.Y) : std::min({half.X, half.Y, half.Z}));
+            const float angularSpeed = world2D ? std::abs(entity.AngularVelocity.Z) : std::sqrt(
                 entity.AngularVelocity.X * entity.AngularVelocity.X +
                 entity.AngularVelocity.Y * entity.AngularVelocity.Y +
                 entity.AngularVelocity.Z * entity.AngularVelocity.Z);
-            const float largestExtent = std::max({
-                std::abs(bodyTransform.Scale.X), std::abs(bodyTransform.Scale.Y),
-                world2D ? 0.0f : std::abs(bodyTransform.Scale.Z), 0.02f
-            }) * 0.5f;
+            const float largestExtent = std::sqrt(half.X * half.X + half.Y * half.Y +
+                (world2D ? 0.0f : half.Z * half.Z));
             const float sweptDistance =
-                (speed + angularSpeed * largestExtent) * fixedTimeStep;
-            microSteps = std::max(microSteps, std::min(
-                16, static_cast<int>(std::ceil(
-                    sweptDistance / smallestExtent))));
+                (speed + angularSpeed * largestExtent +
+                 (entity.UseGravity ? 9.81f * fixedTimeStep : 0.0f)) * fixedTimeStep;
+            const float needed = std::clamp(sweptDistance / smallestExtent, 1.0f, 32.0f);
+            microSteps = std::max(microSteps, static_cast<int>(std::ceil(needed)));
         }
         const float microTimeStep = fixedTimeStep / static_cast<float>(microSteps);
         if (m_FixedUpdateHandler)
@@ -261,6 +514,22 @@ namespace
         float Penetration = 0.0f;
         Vector3 Point = Vector3(0.0f, 0.0f, 0.0f);
     };
+
+    // Bound the total position-only correction applied to one body in a
+    // substep. Large initial overlaps or a bad contact must not launch a body
+    // across the scene. Velocity impulses remain independent of this limit.
+    static float PhysicsLimitPositionCorrection(const Entity& entity, float requested,
+                                                float& used, bool world2D)
+    {
+        if (!std::isfinite(requested) || requested <= 0.0f) return 0.0f;
+        const Vector3 half = PhysicsBoxHalfExtents(entity);
+        const float extent = world2D ? std::min(half.X, half.Y)
+                                     : std::min({half.X, half.Y, half.Z});
+        const float budget = std::max(0.002f, std::min(0.25f, extent * 0.35f));
+        const float allowed = std::min(requested, std::max(0.0f, budget - used));
+        used += allowed;
+        return allowed;
+    }
 
     struct PhysicsBroadphaseBody
     {
@@ -370,7 +639,8 @@ namespace
     static glm::vec3 PhysicsColliderLocalHalfExtents(const Entity& entity)
     {
         if (entity.Collider == Entity::ColliderShape::Mesh ||
-            entity.Collider == Entity::ColliderShape::ConvexMesh)
+            entity.Collider == Entity::ColliderShape::ConvexMesh ||
+            entity.Collider == Entity::ColliderShape::SmartMesh)
         {
             const auto& mesh = const_cast<Entity&>(entity).GetMeshComponent().MeshData;
             if (mesh && mesh->HasCpuGeometry())
@@ -406,7 +676,8 @@ namespace
         const Transform& transform = const_cast<Entity&>(entity).GetTransform();
         glm::vec3 localCenter(0.0f);
         if (entity.Collider == Entity::ColliderShape::Mesh ||
-            entity.Collider == Entity::ColliderShape::ConvexMesh)
+            entity.Collider == Entity::ColliderShape::ConvexMesh ||
+            entity.Collider == Entity::ColliderShape::SmartMesh)
         {
             const auto& mesh = const_cast<Entity&>(entity).GetMeshComponent().MeshData;
             if (mesh && mesh->HasCpuGeometry())
@@ -419,6 +690,100 @@ namespace
             glm::normalize(transform.Rotation) * (localCenter * signedScale));
     }
 
+    // Uniform-density mass center. Meshes use their bounds center until a
+    // volume-integrated mass property is available.
+    static Vector3 PhysicsMassCenterWorld(const Entity& entity)
+    {
+        Vector3 center = PhysicsShapeCenterWorld(entity);
+        if (entity.Collider == Entity::ColliderShape::Cone)
+        {
+            const Transform& transform = const_cast<Entity&>(entity).GetTransform();
+            const Vector3 half = PhysicsBoxHalfExtents(entity);
+            const glm::vec3 offset = glm::normalize(transform.Rotation) *
+                glm::vec3(0.0f, -half.Y * 0.5f, 0.0f);
+            center = PhysicsAddScaled(center, PhysicsFromGlm(offset), 1.0f);
+        }
+        return center;
+    }
+
+    // Sweep a translating box against static boxes using the separating
+    // axes of both oriented boxes. This catches crossings between samples.
+    // Rotation is held at the end-of-step orientation during the sweep.
+    static void PhysicsSweepStaticBoxes(std::vector<Entity>& entities, float dt, bool world2D)
+    {
+        for (Entity& body : entities)
+        {
+            if (!body.Active || body.IsEditorOnly() || body.IsFolder || body.IsModel ||
+                !body.PhysicsEnabled || body.IsStatic || !body.ColliderEnabled ||
+                !body.ContinuousCollision || body.IsTrigger ||
+                body.Collider != Entity::ColliderShape::Box) continue;
+            const glm::vec3 motion(body.Velocity.X * dt, body.Velocity.Y * dt,
+                                   world2D ? 0.0f : body.Velocity.Z * dt);
+            const float travel = glm::length(motion);
+            const Vector3 bh = PhysicsBoxHalfExtents(body);
+            const float smallest = world2D ? std::min(bh.X, bh.Y) :
+                                             std::min({bh.X, bh.Y, bh.Z});
+            if (!std::isfinite(travel) || travel <= smallest * 0.5f) continue;
+            const glm::vec3 end = PhysicsToGlm(PhysicsShapeCenterWorld(body));
+            const glm::vec3 start = end - motion;
+            const glm::mat3 bodyAxes = glm::mat3_cast(glm::normalize(body.GetTransform().Rotation));
+            const glm::vec3 bodyHalf(bh.X, bh.Y, bh.Z);
+            float earliest = 1.0f;
+            for (const Entity& wall : entities)
+            {
+                if (&wall == &body || !wall.Active || wall.IsEditorOnly() || wall.IsFolder ||
+                    wall.IsModel || !wall.ColliderEnabled || wall.IsTrigger ||
+                    (!wall.IsStatic && wall.PhysicsEnabled) ||
+                    wall.Collider != Entity::ColliderShape::Box ||
+                    !PhysicsLayersAllowCollision(body, wall)) continue;
+                const glm::vec3 center = PhysicsToGlm(PhysicsShapeCenterWorld(wall));
+                const glm::mat3 wallAxes = glm::mat3_cast(glm::normalize(
+                    const_cast<Entity&>(wall).GetTransform().Rotation));
+                const Vector3 wh = PhysicsBoxHalfExtents(wall);
+                const glm::vec3 wallHalf(wh.X, wh.Y, wh.Z);
+                float enter = 0.0f, leave = 1.0f;
+                bool initiallyInside = true;
+                auto axisTest = [&](glm::vec3 axis)
+                {
+                    const float len2 = glm::dot(axis, axis);
+                    if (len2 < 1e-8f) return true;
+                    axis /= std::sqrt(len2);
+                    float radius = 0.0f;
+                    for (int i = 0; i < (world2D ? 2 : 3); ++i)
+                        radius += bodyHalf[i] * std::abs(glm::dot(bodyAxes[i], axis)) +
+                                  wallHalf[i] * std::abs(glm::dot(wallAxes[i], axis));
+                    const float p = glm::dot(start - center, axis);
+                    const float v = glm::dot(motion, axis);
+                    if (std::abs(p) >= radius) initiallyInside = false;
+                    if (std::abs(v) < 1e-8f) return std::abs(p) < radius;
+                    float t0 = (-radius - p) / v, t1 = (radius - p) / v;
+                    if (t0 > t1) std::swap(t0, t1);
+                    enter = std::max(enter, t0);
+                    leave = std::min(leave, t1);
+                    return enter <= leave;
+                };
+                bool hit = true;
+                const int axes = world2D ? 2 : 3;
+                for (int i = 0; i < axes && hit; ++i)
+                    hit = axisTest(bodyAxes[i]) && axisTest(wallAxes[i]);
+                if (!world2D)
+                    for (int i = 0; i < 3 && hit; ++i)
+                        for (int j = 0; j < 3 && hit; ++j)
+                            hit = axisTest(glm::cross(bodyAxes[i], wallAxes[j]));
+                if (hit && !initiallyInside && enter > 0.0f && enter < earliest && leave >= enter)
+                    earliest = enter;
+            }
+            if (earliest < 1.0f)
+            {
+                // Leave a tiny overlap so the ordinary contact solver can
+                // apply restitution and friction at the impact.
+                const float t = std::min(1.0f, earliest + std::min(0.0005f / travel, 0.001f));
+                body.GetTransform().Position = PhysicsAddScaled(
+                    body.GetTransform().Position, PhysicsFromGlm(motion), t - 1.0f);
+            }
+        }
+    }
+
     static float PhysicsSphereRadius(const Entity& entity)
     {
         // Raio de bounding sphere para broadphase, calculado pela geometria do
@@ -426,21 +791,6 @@ namespace
         const Vector3 half = PhysicsBoxHalfExtents(entity);
         return std::max(0.005f, std::sqrt(
             half.X * half.X + half.Y * half.Y + half.Z * half.Z));
-    }
-
-    static bool PhysicsIsCurvedCollider(const Entity& entity)
-    {
-        return entity.Collider == Entity::ColliderShape::Sphere ||
-               entity.Collider == Entity::ColliderShape::Capsule ||
-               entity.Collider == Entity::ColliderShape::Cylinder ||
-               entity.Collider == Entity::ColliderShape::Cone;
-    }
-
-    static bool PhysicsCanUseFlatSupportContact(const Entity& entity)
-    {
-        return entity.Collider == Entity::ColliderShape::Box ||
-               PhysicsIsCurvedCollider(entity) ||
-               entity.Collider == Entity::ColliderShape::ConvexMesh;
     }
 
     static bool PhysicsUsesBoxProxy(const Entity& entity)
@@ -458,10 +808,12 @@ namespace
             std::abs(transform.Scale.X),
             std::abs(transform.Scale.Y),
             std::abs(transform.Scale.Z));
-        if (entity.Collider == Entity::ColliderShape::ConvexMesh)
+        if (entity.Collider == Entity::ColliderShape::ConvexMesh ||
+            entity.Collider == Entity::ColliderShape::SmartMesh)
         {
             const auto& mesh = const_cast<Entity&>(entity).GetMeshComponent().MeshData;
-            if (mesh && mesh->HasCpuGeometry() && !mesh->GetVertices().empty())
+            const auto& collisionVertices = PhysicsUniqueMeshVertices(mesh);
+            if (!collisionVertices.empty())
             {
                 const glm::vec3 signedScale(
                     transform.Scale.X, transform.Scale.Y, transform.Scale.Z);
@@ -469,12 +821,9 @@ namespace
                     ? glm::normalize(direction) : glm::vec3(1.0f, 0.0f, 0.0f);
                 glm::vec3 bestPoint(0.0f);
                 float bestProjection = -std::numeric_limits<float>::max();
-                for (const Vertex& vertex : mesh->GetVertices())
+                for (const glm::vec3& vertex : collisionVertices)
                 {
-                    const glm::vec3 point(
-                        vertex.X * signedScale.x,
-                        vertex.Y * signedScale.y,
-                        vertex.Z * signedScale.z);
+                    const glm::vec3 point = vertex * signedScale;
                     const float projection = glm::dot(point, d);
                     if (projection > bestProjection)
                     {
@@ -585,7 +934,8 @@ namespace
     {
         if (entity.Collider != Entity::ColliderShape::Box &&
             entity.Collider != Entity::ColliderShape::Mesh &&
-            entity.Collider != Entity::ColliderShape::ConvexMesh)
+            entity.Collider != Entity::ColliderShape::ConvexMesh &&
+            entity.Collider != Entity::ColliderShape::SmartMesh)
             return PhysicsColliderSupport(entity, direction);
 
         const Transform& transform = const_cast<Entity&>(entity).GetTransform();
@@ -597,37 +947,32 @@ namespace
         const glm::vec3 scaledDirection = localDirection * signedScale;
         glm::vec3 localPoint(0.0f);
 
-        if (entity.Collider == Entity::ColliderShape::ConvexMesh)
+        if (entity.Collider == Entity::ColliderShape::ConvexMesh ||
+            entity.Collider == Entity::ColliderShape::SmartMesh)
         {
             const auto& mesh = const_cast<Entity&>(entity).GetMeshComponent().MeshData;
-            if (!mesh || !mesh->HasCpuGeometry() || mesh->GetVertices().empty())
+            const auto& collisionVertices = PhysicsUniqueMeshVertices(mesh);
+            if (collisionVertices.empty())
                 return PhysicsColliderSupport(entity, direction);
 
             float maximumProjection = -std::numeric_limits<float>::max();
-            for (const Vertex& vertex : mesh->GetVertices())
-                maximumProjection = std::max(maximumProjection,
-                    glm::dot(glm::vec3(vertex.X, vertex.Y, vertex.Z), scaledDirection));
+            for (const glm::vec3& vertex : collisionVertices)
+                maximumProjection = std::max(maximumProjection, glm::dot(vertex, scaledDirection));
 
             const float tolerance = 0.0001f * std::max(1.0f, std::abs(maximumProjection));
-            std::vector<glm::vec3> featureVertices;
-            for (const Vertex& vertex : mesh->GetVertices())
+            glm::vec3 featureCenter(0.0f);
+            size_t featureCount = 0;
+            for (const glm::vec3& vertex : collisionVertices)
             {
-                const glm::vec3 point(vertex.X, vertex.Y, vertex.Z);
-                if (maximumProjection - glm::dot(point, scaledDirection) > tolerance)
-                    continue;
-                if (std::none_of(featureVertices.begin(), featureVertices.end(),
-                    [&](const glm::vec3& existing)
-                    {
-                        const glm::vec3 delta = existing - point;
-                        return glm::dot(delta, delta) < 0.0000001f;
-                    }))
-                    featureVertices.push_back(point);
+                if (maximumProjection - glm::dot(vertex, scaledDirection) <= tolerance)
+                {
+                    featureCenter += vertex * signedScale;
+                    ++featureCount;
+                }
             }
-            if (featureVertices.empty())
+            if (featureCount == 0)
                 return PhysicsColliderSupport(entity, direction);
-            for (const glm::vec3& point : featureVertices)
-                localPoint += point * signedScale;
-            localPoint /= static_cast<float>(featureVertices.size());
+            localPoint = featureCenter / static_cast<float>(featureCount);
         }
         else
         {
@@ -826,9 +1171,10 @@ namespace
         return true;
     }
 
+    template <typename SupportFunction>
     static bool PhysicsEpaContact(
-        const Entity& a,
-        const Entity& b,
+        SupportFunction&& supportFunction,
+        const glm::vec3& centerDelta,
         std::vector<PhysicsMinkowskiPoint> vertices,
         PhysicsContact& contact)
     {
@@ -848,8 +1194,6 @@ namespace
         auto finishFace = [&](const PhysicsEpaFace& nearest)
         {
             glm::vec3 normal = nearest.Normal;
-            const glm::vec3 centerDelta = PhysicsToGlm(PhysicsShapeCenterWorld(b)) -
-                                          PhysicsToGlm(PhysicsShapeCenterWorld(a));
             if (glm::dot(normal, centerDelta) < 0.0f)
                 normal = -normal;
             contact.Normal = PhysicsFromGlm(normal);
@@ -895,7 +1239,7 @@ namespace
                 [](const PhysicsEpaFace& left, const PhysicsEpaFace& right)
                 { return left.Distance < right.Distance; });
             const PhysicsEpaFace nearest = *nearestIt;
-            const PhysicsMinkowskiPoint support = PhysicsMinkowskiSupport(a, b, nearest.Normal);
+            const PhysicsMinkowskiPoint support = supportFunction(nearest.Normal);
             const float supportDistance = glm::dot(support.Point, nearest.Normal);
             if (supportDistance - nearest.Distance < 0.0005f || vertices.size() >= 96)
             {
@@ -951,19 +1295,105 @@ namespace
         const Entity& b,
         PhysicsContact& contact);
 
-    static bool PhysicsConvexContact(
-        const Entity& a,
-        const Entity& b,
-        PhysicsContact& contact)
+    static bool PhysicsSupportAxisFallback(
+        const Entity& a, const Entity& b, PhysicsContact& contact)
     {
-        glm::vec3 direction = PhysicsToGlm(PhysicsShapeCenterWorld(b)) -
-                              PhysicsToGlm(PhysicsShapeCenterWorld(a));
+        std::vector<glm::vec3> axes;
+        axes.reserve(128);
+        auto addAxis = [&](glm::vec3 axis)
+        {
+            const float length2 = glm::dot(axis, axis);
+            if (length2 < 1e-9f) return;
+            axis /= std::sqrt(length2);
+            for (const glm::vec3& existing : axes)
+                if (std::abs(glm::dot(existing, axis)) > 0.9998f)
+                    return;
+            axes.push_back(axis);
+        };
+        const glm::vec3 centerDelta = PhysicsToGlm(PhysicsShapeCenterWorld(b)) -
+                                      PhysicsToGlm(PhysicsShapeCenterWorld(a));
+        addAxis(centerDelta);
+
+        auto addShapeAxes = [&](const Entity& entity)
+        {
+            const Transform& transform = const_cast<Entity&>(entity).GetTransform();
+            const glm::mat3 rotation = glm::mat3_cast(glm::normalize(transform.Rotation));
+            for (int i = 0; i < 3; ++i) addAxis(rotation[i]);
+            if (entity.Collider != Entity::ColliderShape::ConvexMesh &&
+                entity.Collider != Entity::ColliderShape::SmartMesh)
+                return;
+            const auto& mesh = const_cast<Entity&>(entity).GetMeshComponent().MeshData;
+            if (!mesh || !mesh->HasCpuGeometry() || mesh->GetPrimitiveType() != GL_TRIANGLES)
+                return;
+            const auto& vertices = mesh->GetVertices();
+            const size_t count = std::min<size_t>(mesh->GetVertexCount(), vertices.size());
+            const glm::vec3 scale(transform.Scale.X, transform.Scale.Y, transform.Scale.Z);
+            for (size_t i = 0; i + 2 < count; i += 3)
+            {
+                const glm::vec3 p0 = glm::vec3(vertices[i].X, vertices[i].Y, vertices[i].Z) * scale;
+                const glm::vec3 p1 = glm::vec3(vertices[i + 1].X, vertices[i + 1].Y, vertices[i + 1].Z) * scale;
+                const glm::vec3 p2 = glm::vec3(vertices[i + 2].X, vertices[i + 2].Y, vertices[i + 2].Z) * scale;
+                addAxis(rotation * glm::cross(p1 - p0, p2 - p0));
+                // Box/mesh edge cross axes keep the fallback aligned with the
+                // actual mesh silhouette instead of its enclosing AABB.
+                addAxis(rotation * (p1 - p0));
+                addAxis(rotation * (p2 - p1));
+                addAxis(rotation * (p0 - p2));
+            }
+        };
+        addShapeAxes(a);
+        const size_t axesFromA = axes.size();
+        addShapeAxes(b);
+        const size_t axesFromB = axes.size();
+        for (size_t i = 0; i < axesFromA; ++i)
+            for (size_t j = axesFromA; j < axesFromB; ++j)
+                addAxis(glm::cross(axes[i], axes[j]));
+
+        bool found = false;
+        float minimumOverlap = std::numeric_limits<float>::max();
+        glm::vec3 bestNormal(0.0f, 1.0f, 0.0f);
+        for (glm::vec3 axis : axes)
+        {
+            const float minA = glm::dot(PhysicsToGlm(PhysicsColliderSupport(a, PhysicsFromGlm(-axis))), axis);
+            const float maxA = glm::dot(PhysicsToGlm(PhysicsColliderSupport(a, PhysicsFromGlm(axis))), axis);
+            const float minB = glm::dot(PhysicsToGlm(PhysicsColliderSupport(b, PhysicsFromGlm(-axis))), axis);
+            const float maxB = glm::dot(PhysicsToGlm(PhysicsColliderSupport(b, PhysicsFromGlm(axis))), axis);
+            const float overlap = std::min(maxA, maxB) - std::max(minA, minB);
+            if (!std::isfinite(overlap) || overlap <= 0.00001f)
+                return false;
+            if (overlap < minimumOverlap)
+            {
+                minimumOverlap = overlap;
+                bestNormal = glm::dot(axis, centerDelta) >= 0.0f ? axis : -axis;
+                found = true;
+            }
+        }
+        if (!found) return false;
+        contact.Normal = PhysicsFromGlm(bestNormal);
+        contact.Penetration = minimumOverlap;
+        const Vector3 featureA = PhysicsColliderSupportFeatureCenter(a, contact.Normal);
+        const Vector3 featureB = PhysicsColliderSupportFeatureCenter(
+            b, PhysicsFromGlm(-bestNormal));
+        contact.Point = PhysicsFromGlm(
+            (PhysicsToGlm(featureA) + PhysicsToGlm(featureB)) * 0.5f);
+        return true;
+    }
+
+    template <typename SupportFunction>
+    static bool PhysicsGjkEpaContact(
+        SupportFunction&& supportFunction,
+        const glm::vec3& centerDelta,
+        PhysicsContact& contact,
+        bool* intersectionConfirmedOut = nullptr)
+    {
+        glm::vec3 direction = centerDelta;
         if (glm::dot(direction, direction) < 0.000001f)
             direction = glm::vec3(1.0f, 0.0f, 0.0f);
 
+        bool intersectionConfirmed = false;
         std::vector<PhysicsMinkowskiPoint> simplex;
         simplex.reserve(4);
-        simplex.push_back(PhysicsMinkowskiSupport(a, b, direction));
+        simplex.push_back(supportFunction(direction));
         direction = -simplex.back().Point;
         for (int iteration = 0; iteration < 40; ++iteration)
         {
@@ -972,13 +1402,15 @@ namespace
                 direction = glm::vec3(0.0f, 1.0f, 0.0f);
             else
                 direction /= std::sqrt(directionLengthSquared);
-            const PhysicsMinkowskiPoint point = PhysicsMinkowskiSupport(a, b, direction);
+            const PhysicsMinkowskiPoint point = supportFunction(direction);
             if (glm::dot(point.Point, direction) < -0.00001f)
                 return false;
             simplex.push_back(point);
             if (PhysicsUpdateSimplex(simplex, direction))
             {
-                if (PhysicsEpaContact(a, b, simplex, contact))
+                intersectionConfirmed = true;
+                if (intersectionConfirmedOut) *intersectionConfirmedOut = true;
+                if (PhysicsEpaContact(supportFunction, centerDelta, simplex, contact))
                     return true;
                 // GJK confirmou interseção, mas o EPA pode degenerar em
                 // contatos coplanares; cai no SAT de contingência abaixo.
@@ -986,132 +1418,32 @@ namespace
             }
         }
 
-        // GJK pode ficar degenerado em contatos coplanares grandes (p.ex. um
-        // cilindro inclinado sobre um chão muito maior). Só nesse caso limite,
-        // usa o SAT da caixa envolvente para confirmar o candidato; contatos
-        // normais continuam no caminho convexo exato e falsos positivos que o
-        // GJK conseguiu separar continuam rejeitados.
-        PhysicsContact proxyContact;
-        if (!PhysicsBoxBox(a, b, proxyContact))
-            return false;
-        glm::vec3 normal = PhysicsToGlm(PhysicsShapeCenterWorld(b)) -
-                           PhysicsToGlm(PhysicsShapeCenterWorld(a));
-        const float normalLength = glm::length(normal);
-        normal = normalLength > 0.000001f
-            ? normal / normalLength : glm::vec3(0.0f, 1.0f, 0.0f);
-        const Vector3 supportA = PhysicsColliderSupport(a, PhysicsFromGlm(normal));
-        const Vector3 supportB = PhysicsColliderSupport(b, PhysicsFromGlm(-normal));
-        const float penetration = glm::dot(
-            PhysicsToGlm(supportA) - PhysicsToGlm(supportB), normal);
-        if (penetration <= 0.00001f)
-            return false;
-
-        contact.Normal = PhysicsFromGlm(normal);
-        contact.Penetration = penetration;
-        const Vector3 inverseNormal(-contact.Normal.X,
-                                    -contact.Normal.Y,
-                                    -contact.Normal.Z);
-        const Vector3 featureA = PhysicsColliderSupportFeatureCenter(
-            a, contact.Normal);
-        const Vector3 featureB = PhysicsColliderSupportFeatureCenter(
-            b, inverseNormal);
-        contact.Point = PhysicsFromGlm(
-            (PhysicsToGlm(featureA) + PhysicsToGlm(featureB)) * 0.5f);
-
-        const Entity* staticSurface = nullptr;
-        Vector3 surfaceToBodyNormal;
-        Vector3 bodySupport;
-        if (a.IsStatic && a.Collider == Entity::ColliderShape::Box &&
-            std::abs(normal.y) > 0.80f)
-        {
-            staticSurface = &a;
-            surfaceToBodyNormal = contact.Normal;
-            bodySupport = supportB;
-        }
-        else if (b.IsStatic && b.Collider == Entity::ColliderShape::Box &&
-                 std::abs(normal.y) > 0.80f)
-        {
-            staticSurface = &b;
-            surfaceToBodyNormal = PhysicsFromGlm(-normal);
-            bodySupport = supportA;
-        }
-        if (staticSurface)
-        {
-            const Transform& surfaceTransform =
-                const_cast<Entity&>(*staticSurface).GetTransform();
-            const glm::quat surfaceRotation = glm::normalize(surfaceTransform.Rotation);
-            const glm::vec3 surfaceCenter = PhysicsToGlm(
-                PhysicsShapeCenterWorld(*staticSurface));
-            const glm::vec3 localBodyPoint = glm::inverse(surfaceRotation) *
-                (PhysicsToGlm(bodySupport) - surfaceCenter);
-            const Vector3 surfaceHalf = PhysicsBoxHalfExtents(*staticSurface);
-            const glm::vec3 surfaceUp = surfaceRotation * glm::vec3(0, 1, 0);
-            const float faceSign = glm::dot(
-                surfaceUp, PhysicsToGlm(surfaceToBodyNormal)) >= 0.0f ? 1.0f : -1.0f;
-            const glm::vec3 localPoint(
-                std::clamp(localBodyPoint.x, -surfaceHalf.X, surfaceHalf.X),
-                faceSign * surfaceHalf.Y,
-                std::clamp(localBodyPoint.z, -surfaceHalf.Z, surfaceHalf.Z));
-            contact.Point = PhysicsFromGlm(surfaceCenter + surfaceRotation * localPoint);
-        }
-        return true;
+        // A bounding-box overlap alone cannot prove a convex collision.
+        // Only use the fallback after GJK confirmed intersection and EPA
+        // failed. Its separating axis is a surface axis, not the center delta.
+        if (!intersectionConfirmed) return false;
+        return false;
     }
 
-    static Vector3 PhysicsSupportPoint(const Entity& entity, const Vector3& direction)
+    static bool PhysicsConvexContact(
+        const Entity& a,
+        const Entity& b,
+        PhysicsContact& contact)
     {
-        return PhysicsColliderSupport(entity, direction);
-    }
+        const glm::vec3 centerDelta = PhysicsToGlm(PhysicsShapeCenterWorld(b)) -
+                                      PhysicsToGlm(PhysicsShapeCenterWorld(a));
+        auto support = [&](const glm::vec3& direction)
+        {
+            return PhysicsMinkowskiSupport(a, b, direction);
+        };
+        bool intersectionConfirmed = false;
+        if (PhysicsGjkEpaContact(support, centerDelta, contact, &intersectionConfirmed)) return true;
+        if (!intersectionConfirmed) return false;
 
-    // Calcula o ponto resultante de apoio na face superior de uma plataforma
-    // estática finita. Enquanto o centro de massa está dentro da área, a força
-    // normal passa por ele (sem torque); ao ultrapassar a borda, a resultante
-    // fica no limite da plataforma e a gravidade pode tombar o corpo.
-    static bool PhysicsStaticSupportPoint(
-        const Entity& surface,
-        const Entity& body,
-        const Vector3& contactNormal,
-        Vector3& supportPoint)
-    {
-        if (surface.Collider != Entity::ColliderShape::Box ||
-            body.Collider != Entity::ColliderShape::Box ||
-            std::abs(contactNormal.Y) < 0.80f)
-            return false;
-
-        const Transform& surfaceTransform = const_cast<Entity&>(surface).GetTransform();
-        const glm::quat surfaceRotation = glm::normalize(surfaceTransform.Rotation);
-        const glm::vec3 surfaceUp = surfaceRotation * glm::vec3(0.0f, 1.0f, 0.0f);
-        if (std::abs(glm::dot(surfaceUp, glm::vec3(0.0f, 1.0f, 0.0f))) < 0.995f)
-            return false;
-
-        // Só tratamos a base inteira como área de apoio quando uma face/eixo
-        // do corpo está paralelo ao piso. Um objeto inclinado que toca numa
-        // aresta não pode receber uma força fictícia sob o centro de massa.
-        const Transform& bodyTransform = const_cast<Entity&>(body).GetTransform();
-        const glm::mat3 bodyRotation = glm::mat3_cast(
-            glm::normalize(bodyTransform.Rotation));
-        float bestFaceAlignment = 0.0f;
-        for (int axis = 0; axis < 3; ++axis)
-            bestFaceAlignment = std::max(bestFaceAlignment,
-                std::abs(glm::dot(glm::normalize(bodyRotation[axis]), surfaceUp)));
-        // Só absorve erro angular residual muito pequeno. Tolerâncias largas
-        // deixam um cubo inclinado equilibrado artificialmente sobre uma aresta.
-        if (bestFaceAlignment < 0.9995f)
-            return false;
-
-        const glm::vec3 normal = PhysicsToGlm(contactNormal);
-        const float faceSign = glm::dot(surfaceUp, normal) >= 0.0f ? 1.0f : -1.0f;
-        const glm::vec3 bodyCenter = PhysicsToGlm(
-            const_cast<Entity&>(body).GetTransform().Position);
-        const glm::vec3 surfaceCenter = PhysicsToGlm(PhysicsShapeCenterWorld(surface));
-        const glm::vec3 localCenter = glm::inverse(surfaceRotation) *
-            (bodyCenter - surfaceCenter);
-        const Vector3 half = PhysicsBoxHalfExtents(surface);
-        const float localX = std::clamp(localCenter.x, -half.X, half.X);
-        const float localZ = std::clamp(localCenter.z, -half.Z, half.Z);
-        const glm::vec3 localPoint(localX, faceSign * half.Y, localZ);
-        supportPoint = PhysicsFromGlm(
-            surfaceCenter + surfaceRotation * localPoint);
-        return true;
+        // GJK confirmed overlap but EPA can degenerate on nearly coplanar
+        // contacts. Derive the fallback from the true support shapes and mesh
+        // face directions, never from an enclosing box.
+        return PhysicsSupportAxisFallback(a, b, contact);
     }
 
     static bool PhysicsBoxBox(
@@ -1200,65 +1532,6 @@ namespace
             (supportA.X + supportB.X) * 0.5f,
             (supportA.Y + supportB.Y) * 0.5f,
             (supportA.Z + supportB.Z) * 0.5f);
-        return true;
-    }
-
-    static bool PhysicsFlatBoxSupportContact(
-        const Entity& surface,
-        const Entity& body,
-        Vector3& surfaceToBodyNormal,
-        PhysicsContact& contact)
-    {
-        if (!surface.IsStatic || surface.Collider != Entity::ColliderShape::Box ||
-            body.IsStatic || !PhysicsCanUseFlatSupportContact(body))
-            return false;
-
-        const Transform& surfaceTransform = const_cast<Entity&>(surface).GetTransform();
-        const glm::quat rotation = glm::normalize(surfaceTransform.Rotation);
-        const glm::vec3 up = rotation * glm::vec3(0.0f, 1.0f, 0.0f);
-        if (std::abs(glm::dot(up, glm::vec3(0.0f, 1.0f, 0.0f))) < 0.995f)
-            return false;
-
-        const glm::vec3 center = PhysicsToGlm(PhysicsShapeCenterWorld(surface));
-        const glm::vec3 bodyCenter = PhysicsToGlm(PhysicsShapeCenterWorld(body));
-        const glm::vec3 localBodyCenter = glm::inverse(rotation) * (bodyCenter - center);
-        const float faceSign = localBodyCenter.y >= 0.0f ? 1.0f : -1.0f;
-        const glm::vec3 normal = up * faceSign;
-        const glm::vec3 axisX = rotation * glm::vec3(1.0f, 0.0f, 0.0f);
-        const glm::vec3 axisZ = rotation * glm::vec3(0.0f, 0.0f, 1.0f);
-        const Vector3 half = PhysicsBoxHalfExtents(surface);
-        if (faceSign * localBodyCenter.y < half.Y - 0.02f)
-            return false;
-        const glm::quat inverseRotation = glm::inverse(rotation);
-
-        const glm::vec3 minimumX = inverseRotation * (
-            PhysicsToGlm(PhysicsColliderSupport(body, PhysicsFromGlm(-axisX))) - center);
-        const glm::vec3 maximumX = inverseRotation * (
-            PhysicsToGlm(PhysicsColliderSupport(body, PhysicsFromGlm(axisX))) - center);
-        const glm::vec3 minimumZ = inverseRotation * (
-            PhysicsToGlm(PhysicsColliderSupport(body, PhysicsFromGlm(-axisZ))) - center);
-        const glm::vec3 maximumZ = inverseRotation * (
-            PhysicsToGlm(PhysicsColliderSupport(body, PhysicsFromGlm(axisZ))) - center);
-        if (maximumX.x < -half.X || minimumX.x > half.X ||
-            maximumZ.z < -half.Z || minimumZ.z > half.Z)
-            return false;
-
-        const glm::vec3 bodySupport = PhysicsToGlm(PhysicsColliderSupportFeatureCenter(
-            body, PhysicsFromGlm(-normal)));
-        const glm::vec3 localSupport = inverseRotation * (bodySupport - center);
-        const float faceY = faceSign * half.Y;
-        const float penetration = faceSign * (faceY - localSupport.y);
-        if (penetration <= 0.00001f)
-            return false;
-
-        surfaceToBodyNormal = PhysicsFromGlm(normal);
-        contact.Normal = surfaceToBodyNormal;
-        contact.Penetration = penetration;
-        const glm::vec3 localContact(
-            std::clamp(localSupport.x, -half.X, half.X),
-            faceY,
-            std::clamp(localSupport.z, -half.Z, half.Z));
-        contact.Point = PhysicsFromGlm(center + rotation * localContact);
         return true;
     }
 
@@ -1391,6 +1664,494 @@ namespace
     }
 
 
+    static glm::vec3 PhysicsClosestTrianglePoint(
+        const glm::vec3& p, const glm::vec3& a,
+        const glm::vec3& b, const glm::vec3& c)
+    {
+        const glm::vec3 ab = b - a, ac = c - a, ap = p - a;
+        const float d1 = glm::dot(ab, ap), d2 = glm::dot(ac, ap);
+        if (d1 <= 0 && d2 <= 0) return a;
+        const glm::vec3 bp = p - b;
+        const float d3 = glm::dot(ab, bp), d4 = glm::dot(ac, bp);
+        if (d3 >= 0 && d4 <= d3) return b;
+        const float vc = d1 * d4 - d3 * d2;
+        if (vc <= 0 && d1 >= 0 && d3 <= 0) return a + ab * (d1 / (d1 - d3));
+        const glm::vec3 cp = p - c;
+        const float d5 = glm::dot(ab, cp), d6 = glm::dot(ac, cp);
+        if (d6 >= 0 && d5 <= d6) return c;
+        const float vb = d5 * d2 - d1 * d6;
+        if (vb <= 0 && d2 >= 0 && d6 <= 0) return a + ac * (d2 / (d2 - d6));
+        const float va = d3 * d6 - d5 * d4;
+        if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0)
+            return b + (c - b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6)));
+        const float inv = 1.0f / (va + vb + vc);
+        return a + ab * (vb * inv) + ac * (vc * inv);
+    }
+
+    // Static triangle meshes retain holes and concave surfaces. Test each
+    // triangle against the oriented box in box-local space (triangle/OBB SAT).
+    static bool PhysicsBoxMeshContact(const Entity& box, const Entity& meshEntity,
+                                      PhysicsContact& contact)
+    {
+        const auto& mesh = const_cast<Entity&>(meshEntity).GetMeshComponent().MeshData;
+        if (!mesh || !mesh->HasCpuGeometry() || mesh->GetPrimitiveType() != GL_TRIANGLES)
+            return false;
+        const Transform& bt = const_cast<Entity&>(box).GetTransform();
+        const Transform& mt = const_cast<Entity&>(meshEntity).GetTransform();
+        const glm::quat br = glm::normalize(bt.Rotation), mr = glm::normalize(mt.Rotation);
+        const glm::quat inv = glm::inverse(br);
+        const glm::vec3 center = PhysicsToGlm(PhysicsShapeCenterWorld(box));
+        const glm::vec3 mp = PhysicsToGlm(mt.Position);
+        const glm::vec3 ms(mt.Scale.X, mt.Scale.Y, mt.Scale.Z);
+        const Vector3 h = PhysicsBoxHalfExtents(box);
+        const glm::vec3 half(h.X, h.Y, h.Z);
+        auto local = [&](const Vertex& v)
+        {
+            return inv * (mp + mr * (glm::vec3(v.X, v.Y, v.Z) * ms) - center);
+        };
+        const auto& vertices = mesh->GetVertices();
+        const size_t count = std::min<size_t>(mesh->GetVertexCount(), vertices.size());
+        bool found = false;
+        float deepest = 0.0f;
+        glm::vec3 bestNormal(0.0f), bestPoint(0.0f);
+        const glm::vec3 axes[3] = {{1,0,0}, {0,1,0}, {0,0,1}};
+        for (size_t i = 0; i + 2 < count; i += 3)
+        {
+            const glm::vec3 p[3] = {local(vertices[i]), local(vertices[i+1]), local(vertices[i+2])};
+            bool outside = false;
+            for (int axis = 0; axis < 3; ++axis)
+                if (std::min({p[0][axis], p[1][axis], p[2][axis]}) > half[axis] ||
+                    std::max({p[0][axis], p[1][axis], p[2][axis]}) < -half[axis])
+                { outside = true; break; }
+            if (outside) continue;
+            const glm::vec3 edges[3] = {p[1]-p[0], p[2]-p[1], p[0]-p[2]};
+            const glm::vec3 face = glm::cross(edges[0], edges[1]);
+            if (glm::dot(face, face) < 1e-12f) continue;
+            float minimum = std::numeric_limits<float>::max();
+            glm::vec3 normal(0.0f);
+            auto axisTest = [&](glm::vec3 axis)
+            {
+                const float len2 = glm::dot(axis, axis);
+                if (len2 < 1e-10f) return true;
+                axis /= std::sqrt(len2);
+                const float radius = glm::dot(half, glm::abs(axis));
+                const float x = glm::dot(p[0], axis), y = glm::dot(p[1], axis), z = glm::dot(p[2], axis);
+                const float lo = std::min({x,y,z}), hi = std::max({x,y,z});
+                const float positive = radius + hi, negative = radius - lo;
+                if (positive <= 0.0f || negative <= 0.0f) return false;
+                const float depth = std::min(positive, negative);
+                if (depth < minimum)
+                {
+                    minimum = depth;
+                    normal = negative < positive ? axis : -axis;
+                }
+                return true;
+            };
+            bool overlap = true;
+            for (const auto& axis : axes) if (!axisTest(axis)) { overlap = false; break; }
+            if (!overlap || !axisTest(face)) continue;
+            for (const auto& edge : edges)
+            {
+                for (const auto& axis : axes)
+                    if (!axisTest(glm::cross(edge, axis))) { overlap = false; break; }
+                if (!overlap) break;
+            }
+            if (!overlap || minimum <= deepest) continue;
+            glm::vec3 support(0.0f);
+            for (int j = 0; j < 3; ++j)
+                if (std::abs(normal[j]) > 1e-5f)
+                    support[j] = normal[j] > 0 ? half[j] : -half[j];
+            bestPoint = PhysicsClosestTrianglePoint(support, p[0], p[1], p[2]);
+            bestNormal = normal;
+            deepest = minimum;
+            found = true;
+        }
+        if (!found) return false;
+        contact.Normal = PhysicsFromGlm(br * bestNormal);
+        contact.Point = PhysicsFromGlm(center + br * bestPoint);
+        contact.Penetration = deepest;
+        return true;
+    }
+
+    static bool PhysicsSphereMeshContact(const Entity& sphere, const Entity& meshEntity,
+                                         PhysicsContact& contact)
+    {
+        const auto& mesh = const_cast<Entity&>(meshEntity).GetMeshComponent().MeshData;
+        if (!mesh || !mesh->HasCpuGeometry() || mesh->GetPrimitiveType() != GL_TRIANGLES)
+            return false;
+        const Transform& st = const_cast<Entity&>(sphere).GetTransform();
+        const Transform& mt = const_cast<Entity&>(meshEntity).GetTransform();
+        const glm::quat sr = glm::normalize(st.Rotation), mr = glm::normalize(mt.Rotation);
+        const glm::quat inverse = glm::inverse(sr);
+        const glm::vec3 center = PhysicsToGlm(PhysicsShapeCenterWorld(sphere));
+        const Vector3 h = PhysicsBoxHalfExtents(sphere);
+        const glm::vec3 radii(h.X, h.Y, h.Z);
+        const glm::vec3 mp = PhysicsToGlm(mt.Position), ms(mt.Scale.X, mt.Scale.Y, mt.Scale.Z);
+        auto local = [&](const Vertex& v)
+        {
+            return (inverse * (mp + mr * (glm::vec3(v.X, v.Y, v.Z) * ms) - center)) / radii;
+        };
+        const auto& vertices = mesh->GetVertices();
+        const size_t count = std::min<size_t>(mesh->GetVertexCount(), vertices.size());
+        float bestDepth = 0.0f;
+        for (size_t i = 0; i + 2 < count; i += 3)
+        {
+            const glm::vec3 a = local(vertices[i]), b = local(vertices[i+1]), c = local(vertices[i+2]);
+            glm::vec3 face = glm::cross(b - a, c - a);
+            if (glm::dot(face, face) < 1e-12f) continue;
+            const glm::vec3 closest = PhysicsClosestTrianglePoint(glm::vec3(0), a, b, c);
+            const float distance = glm::length(closest);
+            if (distance >= 1.0f) continue;
+            const glm::vec3 unit = distance > 1e-6f ? closest / distance : glm::normalize(face);
+            // Transform the ellipsoid-space normal by the inverse transpose.
+            const glm::vec3 gradient = unit / radii;
+            const float gradientLength = glm::length(gradient);
+            const float depth = (1.0f - distance) / gradientLength;
+            if (depth <= bestDepth) continue;
+            bestDepth = depth;
+            contact.Normal = PhysicsFromGlm(sr * (gradient / gradientLength));
+            contact.Point = PhysicsFromGlm(center + sr * (closest * radii));
+            contact.Penetration = depth;
+        }
+        return bestDepth > 0.0f;
+    }
+
+    static bool PhysicsBoxSphereContact(const Entity& box, const Entity& sphere,
+                                        PhysicsContact& contact)
+    {
+        const Vector3 sh = PhysicsBoxHalfExtents(sphere);
+        const Transform& bt = const_cast<Entity&>(box).GetTransform();
+        const glm::quat rotation = glm::normalize(bt.Rotation);
+        const glm::vec3 center = PhysicsToGlm(PhysicsShapeCenterWorld(box));
+        const glm::vec3 sphereCenter = PhysicsToGlm(PhysicsShapeCenterWorld(sphere));
+        const glm::vec3 local = glm::inverse(rotation) * (sphereCenter - center);
+        const Vector3 bh = PhysicsBoxHalfExtents(box);
+        const glm::vec3 half(bh.X, bh.Y, bh.Z);
+        glm::vec3 closest = glm::clamp(local, -half, half);
+        glm::vec3 delta = local - closest;
+        float distance = glm::length(delta);
+        if (distance > sh.X) return false;
+        glm::vec3 normal;
+        if (distance > 1e-6f)
+            normal = delta / distance;
+        else
+        {
+            const glm::vec3 remaining = half - glm::abs(local);
+            int axis = remaining.x < remaining.y ? 0 : 1;
+            if (remaining.z < remaining[axis]) axis = 2;
+            normal = glm::vec3(0.0f);
+            normal[axis] = local[axis] >= 0 ? 1.0f : -1.0f;
+            closest = local + normal * remaining[axis];
+            distance = -remaining[axis];
+        }
+        contact.Normal = PhysicsFromGlm(rotation * normal);
+        contact.Point = PhysicsFromGlm(center + rotation * closest);
+        contact.Penetration = std::max(0.0f, sh.X - distance);
+        return true;
+    }
+
+    // Cylinder/box contacts do not depend on GJK finding a nondegenerate
+    // tetrahedron. In particular, a cylinder resting on its cap has a
+    // coplanar support feature that can stall GJK.
+    static bool PhysicsCylinderMeshContact(const Entity& cylinder, const Entity& meshEntity,
+                                            PhysicsContact& contact)
+    {
+        const auto& mesh = const_cast<Entity&>(meshEntity).GetMeshComponent().MeshData;
+        if (!mesh || !mesh->HasCpuGeometry() || mesh->GetPrimitiveType() != GL_TRIANGLES)
+            return false;
+        const Transform& ct = const_cast<Entity&>(cylinder).GetTransform();
+        const Transform& mt = const_cast<Entity&>(meshEntity).GetTransform();
+        const glm::quat cr = glm::normalize(ct.Rotation), mr = glm::normalize(mt.Rotation);
+        const glm::quat inverse = glm::inverse(cr);
+        const glm::vec3 center = PhysicsToGlm(PhysicsShapeCenterWorld(cylinder));
+        const Vector3 h = PhysicsBoxHalfExtents(cylinder);
+        const glm::vec3 half(h.X, h.Y, h.Z);
+        const glm::vec3 mp = PhysicsToGlm(mt.Position), ms(mt.Scale.X, mt.Scale.Y, mt.Scale.Z);
+        auto local = [&](const Vertex& v)
+        {
+            return inverse * (mp + mr * (glm::vec3(v.X, v.Y, v.Z) * ms) - center);
+        };
+        const auto& vertices = mesh->GetVertices();
+        const size_t count = std::min<size_t>(mesh->GetVertexCount(), vertices.size());
+        float deepest = 0.0f;
+        glm::vec3 bestNormal(0), bestPoint(0);
+        for (size_t i = 0; i + 2 < count; i += 3)
+        {
+            const glm::vec3 p[3] = {local(vertices[i]), local(vertices[i+1]), local(vertices[i+2])};
+            bool outside = false;
+            for (int j = 0; j < 3; ++j)
+                if (std::min({p[0][j], p[1][j], p[2][j]}) > half[j] ||
+                    std::max({p[0][j], p[1][j], p[2][j]}) < -half[j])
+                { outside = true; break; }
+            if (outside) continue;
+            const glm::vec3 edges[3] = {p[1]-p[0], p[2]-p[1], p[0]-p[2]};
+            const glm::vec3 face = glm::cross(edges[0], edges[1]);
+            if (glm::dot(face, face) < 1e-12f) continue;
+            float depth = std::numeric_limits<float>::max();
+            glm::vec3 normal(0, 1, 0);
+            auto test = [&](glm::vec3 axis)
+            {
+                const float len2 = glm::dot(axis, axis);
+                if (len2 < 1e-10f) return true;
+                axis /= std::sqrt(len2);
+                const float x = half.x * axis.x, z = half.z * axis.z;
+                const float r = std::sqrt(x*x + z*z) + half.y * std::abs(axis.y);
+                const float a = glm::dot(p[0], axis), b = glm::dot(p[1], axis), c = glm::dot(p[2], axis);
+                const float forward = r - std::min({a,b,c}), backward = r + std::max({a,b,c});
+                if (forward <= 0 || backward <= 0) return false;
+                const float overlap = std::min(forward, backward);
+                if (overlap < depth)
+                { depth = overlap; normal = forward < backward ? axis : -axis; }
+                return true;
+            };
+            bool hit = test(face) && test(glm::vec3(0, 1, 0));
+            for (const auto& edge : edges)
+                if (hit && !test(glm::cross(edge, glm::vec3(0, 1, 0)))) hit = false;
+            constexpr float twoPi = 6.28318530718f;
+            for (int j = 0; j < 32 && hit; ++j)
+            {
+                const float angle = twoPi * static_cast<float>(j) / 32.0f;
+                const float x = std::cos(angle), z = std::sin(angle);
+                const glm::vec3 tangent(-half.x*z, 0, half.z*x);
+                if (!test(glm::vec3(x / half.x, 0, z / half.z))) { hit = false; break; }
+                for (const auto& edge : edges)
+                    if (!test(glm::cross(edge, tangent))) { hit = false; break; }
+            }
+            if (!hit || depth <= deepest) continue;
+            const float radial = std::sqrt(half.x*half.x*normal.x*normal.x +
+                                           half.z*half.z*normal.z*normal.z);
+            glm::vec3 support(0);
+            if (radial > 1e-5f)
+            {
+                support.x = half.x*half.x*normal.x / radial;
+                support.z = half.z*half.z*normal.z / radial;
+            }
+            if (std::abs(normal.y) > 1e-4f) support.y = normal.y > 0 ? half.y : -half.y;
+            bestPoint = PhysicsClosestTrianglePoint(support, p[0], p[1], p[2]);
+            bestNormal = normal;
+            deepest = depth;
+        }
+        if (deepest <= 0) return false;
+        contact.Normal = PhysicsFromGlm(cr * bestNormal);
+        contact.Point = PhysicsFromGlm(center + cr * bestPoint);
+        contact.Penetration = deepest;
+        return true;
+    }
+
+    static bool PhysicsBoxCylinderContact(const Entity& box, const Entity& cylinder,
+                                          PhysicsContact& contact)
+    {
+        const Transform& bt = const_cast<Entity&>(box).GetTransform();
+        const Transform& ct = const_cast<Entity&>(cylinder).GetTransform();
+        const glm::quat br = glm::normalize(bt.Rotation), cr = glm::normalize(ct.Rotation);
+        const glm::mat3 ba = glm::mat3_cast(br), ca = glm::mat3_cast(cr);
+        const glm::vec3 bc = PhysicsToGlm(PhysicsShapeCenterWorld(box));
+        const glm::vec3 cc = PhysicsToGlm(PhysicsShapeCenterWorld(cylinder));
+        const Vector3 bh = PhysicsBoxHalfExtents(box), ch = PhysicsBoxHalfExtents(cylinder);
+        const glm::vec3 half(bh.X, bh.Y, bh.Z), delta = cc - bc;
+        float depth = std::numeric_limits<float>::max();
+        glm::vec3 normal(0, 1, 0);
+        auto test = [&](glm::vec3 axis)
+        {
+            const float len2 = glm::dot(axis, axis);
+            if (len2 < 1e-10f) return true;
+            axis /= std::sqrt(len2);
+            float boxRadius = 0.0f;
+            for (int i = 0; i < 3; ++i) boxRadius += half[i] * std::abs(glm::dot(ba[i], axis));
+            const float x = ch.X * glm::dot(ca[0], axis);
+            const float z = ch.Z * glm::dot(ca[2], axis);
+            const float cylinderRadius = std::sqrt(x*x + z*z) + ch.Y * std::abs(glm::dot(ca[1], axis));
+            const float projection = glm::dot(delta, axis);
+            const float overlap = boxRadius + cylinderRadius - std::abs(projection);
+            if (overlap <= 0.0f) return false;
+            if (overlap < depth)
+            {
+                depth = overlap;
+                normal = projection >= 0.0f ? axis : -axis;
+            }
+            return true;
+        };
+        for (int i = 0; i < 3; ++i)
+            if (!test(ba[i])) return false;
+        if (!test(ca[1])) return false;
+        for (int i = 0; i < 3; ++i)
+            if (!test(glm::cross(ba[i], ca[1]))) return false;
+        // Side and rim axes approximate the curved surface. Projection on
+        // every axis still uses the exact elliptical cylinder support.
+        constexpr int rimSamples = 32;
+        constexpr float twoPi = 6.28318530718f;
+        for (int i = 0; i < rimSamples; ++i)
+        {
+            const float angle = twoPi * static_cast<float>(i) / rimSamples;
+            const float x = std::cos(angle), z = std::sin(angle);
+            const glm::vec3 side = ca * glm::vec3(x / ch.X, 0, z / ch.Z);
+            const glm::vec3 tangent = ca * glm::vec3(-ch.X*z, 0, ch.Z*x);
+            if (!test(side)) return false;
+            for (int j = 0; j < 3; ++j)
+                if (!test(glm::cross(ba[j], tangent))) return false;
+        }
+        // Use the center of a flat cap or side when the support is a face
+        // or line, avoiding an arbitrary rim point and spurious torque.
+        const glm::vec3 toward = glm::transpose(ca) * -normal;
+        const float radial = std::sqrt(ch.X*ch.X*toward.x*toward.x +
+                                       ch.Z*ch.Z*toward.z*toward.z);
+        glm::vec3 local(0.0f);
+        if (radial > 1e-5f)
+        {
+            local.x = ch.X*ch.X*toward.x / radial;
+            local.z = ch.Z*ch.Z*toward.z / radial;
+        }
+        if (std::abs(toward.y) > 1e-4f) local.y = toward.y > 0 ? ch.Y : -ch.Y;
+        const glm::vec3 support = cc + ca * local;
+        glm::vec3 onBox = glm::clamp(glm::transpose(ba) * (support - bc), -half, half);
+        const glm::vec3 localNormal = glm::transpose(ba) * normal;
+        int axis = 0;
+        for (int i = 1; i < 3; ++i)
+            if (std::abs(localNormal[i]) > std::abs(localNormal[axis])) axis = i;
+        if (std::abs(localNormal[axis]) > 0.999f)
+            onBox[axis] = localNormal[axis] > 0 ? half[axis] : -half[axis];
+        contact.Normal = PhysicsFromGlm(normal);
+        contact.Point = PhysicsFromGlm((support + bc + ba * onBox) * 0.5f);
+        contact.Penetration = depth;
+        return true;
+    }
+
+    static bool PhysicsRoundSegment(const Entity& entity, glm::vec3& a, glm::vec3& b, float& radius)
+    {
+        if (entity.Collider != Entity::ColliderShape::Sphere &&
+            entity.Collider != Entity::ColliderShape::Capsule) return false;
+        const Vector3 half = PhysicsBoxHalfExtents(entity);
+        if (std::abs(half.X - half.Z) > 1e-5f) return false;
+        const float capY = entity.Collider == Entity::ColliderShape::Capsule ? half.Y * 0.5f : half.Y;
+        if (std::abs(half.X - capY) > 1e-5f) return false;
+        radius = half.X;
+        const glm::vec3 center = PhysicsToGlm(PhysicsShapeCenterWorld(entity));
+        const glm::quat rotation = glm::normalize(const_cast<Entity&>(entity).GetTransform().Rotation);
+        const glm::vec3 offset = rotation * glm::vec3(0, std::max(0.0f, half.Y - radius), 0);
+        a = center - offset; b = center + offset;
+        return true;
+    }
+
+    // Collide any convex support shape with a static source mesh triangle.
+    // The source triangle is given a microscopic two-sided thickness so GJK
+    // can produce a stable 3D simplex when a body rests exactly on a plane.
+    static bool PhysicsConvexStaticMeshContact(
+        const Entity& body, const Entity& meshEntity, PhysicsContact& contact)
+    {
+        const auto& mesh = const_cast<Entity&>(meshEntity).GetMeshComponent().MeshData;
+        if (!mesh || !mesh->HasCpuGeometry() || mesh->GetPrimitiveType() != GL_TRIANGLES)
+            return false;
+
+        const Transform& bodyTransform = const_cast<Entity&>(body).GetTransform();
+        const Transform& meshTransform = const_cast<Entity&>(meshEntity).GetTransform();
+        const glm::quat meshRotation = glm::normalize(meshTransform.Rotation);
+        const glm::vec3 meshPosition = PhysicsToGlm(meshTransform.Position);
+        const glm::vec3 meshScale(meshTransform.Scale.X, meshTransform.Scale.Y, meshTransform.Scale.Z);
+        const auto& vertices = mesh->GetVertices();
+        const size_t count = std::min<size_t>(mesh->GetVertexCount(), vertices.size());
+
+        glm::vec3 bodyMin, bodyMax;
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            glm::vec3 direction(0.0f);
+            direction[axis] = 1.0f;
+            bodyMax[axis] = PhysicsToGlm(PhysicsColliderSupport(body, PhysicsFromGlm(direction)))[axis];
+            bodyMin[axis] = PhysicsToGlm(PhysicsColliderSupport(body, PhysicsFromGlm(-direction)))[axis];
+        }
+
+        const glm::vec3 bodyCenter = PhysicsToGlm(PhysicsShapeCenterWorld(body));
+        const float halfThickness = 0.0005f;
+        bool found = false;
+        float deepest = 0.0f;
+        PhysicsContact bestContact;
+        for (size_t i = 0; i + 2 < count; i += 3)
+        {
+            glm::vec3 tri[3];
+            for (int j = 0; j < 3; ++j)
+                tri[j] = meshPosition + meshRotation *
+                    (glm::vec3(vertices[i + j].X, vertices[i + j].Y, vertices[i + j].Z) * meshScale);
+            glm::vec3 normal = glm::cross(tri[1] - tri[0], tri[2] - tri[0]);
+            const float normalLength2 = glm::dot(normal, normal);
+            if (normalLength2 < 1e-12f) continue;
+            normal /= std::sqrt(normalLength2);
+
+            glm::vec3 triMin = glm::min(tri[0], glm::min(tri[1], tri[2])) - glm::vec3(halfThickness);
+            glm::vec3 triMax = glm::max(tri[0], glm::max(tri[1], tri[2])) + glm::vec3(halfThickness);
+            if (triMax.x < bodyMin.x || triMin.x > bodyMax.x ||
+                triMax.y < bodyMin.y || triMin.y > bodyMax.y ||
+                triMax.z < bodyMin.z || triMin.z > bodyMax.z)
+                continue;
+
+            const glm::vec3 triCenter = (tri[0] + tri[1] + tri[2]) / 3.0f;
+            auto support = [&](const glm::vec3& direction)
+            {
+                const Vector3 bodySupport = PhysicsColliderSupport(body, PhysicsFromGlm(direction));
+                const glm::vec3 bodyPoint = PhysicsToGlm(bodySupport);
+                const glm::vec3 triangleDirection = -direction;
+                int best = 0;
+                float projection = glm::dot(tri[0], triangleDirection);
+                for (int j = 1; j < 3; ++j)
+                {
+                    const float candidate = glm::dot(tri[j], triangleDirection);
+                    if (candidate > projection) { projection = candidate; best = j; }
+                }
+                const glm::vec3 trianglePoint = tri[best] + normal *
+                    (glm::dot(triangleDirection, normal) >= 0.0f ? halfThickness : -halfThickness);
+                return PhysicsMinkowskiPoint{ bodyPoint - trianglePoint, bodyPoint, trianglePoint };
+            };
+
+            PhysicsContact candidate;
+            bool intersectionConfirmed = false;
+            if (!PhysicsGjkEpaContact(support, triCenter - bodyCenter,
+                                      candidate, &intersectionConfirmed) || !intersectionConfirmed)
+                continue;
+            if (candidate.Penetration > deepest)
+            {
+                deepest = candidate.Penetration;
+                bestContact = candidate;
+                found = true;
+            }
+        }
+        if (!found) return false;
+        contact = bestContact;
+        return true;
+    }
+
+    static bool PhysicsRoundContact(const Entity& a, const Entity& b, PhysicsContact& contact)
+    {
+        glm::vec3 a0, a1, b0, b1;
+        float ra, rb;
+        if (!PhysicsRoundSegment(a, a0, a1, ra) || !PhysicsRoundSegment(b, b0, b1, rb))
+            return false;
+        const glm::vec3 u = a1 - a0, v = b1 - b0, w = a0 - b0;
+        const float aa = glm::dot(u,u), bb = glm::dot(u,v), cc = glm::dot(v,v);
+        const float dd = glm::dot(u,w), ee = glm::dot(v,w);
+        float s = 0.0f, t = 0.0f;
+        if (aa <= 1e-10f && cc <= 1e-10f) {}
+        else if (aa <= 1e-10f) t = std::clamp(ee / cc, 0.0f, 1.0f);
+        else if (cc <= 1e-10f) s = std::clamp(-dd / aa, 0.0f, 1.0f);
+        else
+        {
+            const float denom = aa * cc - bb * bb;
+            if (denom > 1e-10f) s = std::clamp((bb * ee - cc * dd) / denom, 0.0f, 1.0f);
+            t = (bb * s + ee) / cc;
+            if (t < 0.0f) { t = 0.0f; s = std::clamp(-dd / aa, 0.0f, 1.0f); }
+            else if (t > 1.0f) { t = 1.0f; s = std::clamp((bb - dd) / aa, 0.0f, 1.0f); }
+        }
+        const glm::vec3 pa = a0 + u*s, pb = b0 + v*t;
+        const glm::vec3 delta = pb - pa;
+        const float distance = glm::length(delta);
+        if (distance >= ra + rb) return false;
+        glm::vec3 normal = distance > 1e-6f ? delta / distance :
+            PhysicsToGlm(PhysicsShapeCenterWorld(b)) - PhysicsToGlm(PhysicsShapeCenterWorld(a));
+        if (glm::dot(normal, normal) < 1e-10f) normal = glm::vec3(0, 1, 0);
+        else normal = glm::normalize(normal);
+        contact.Normal = PhysicsFromGlm(normal);
+        contact.Penetration = ra + rb - distance;
+        contact.Point = PhysicsFromGlm((pa + normal * ra + pb - normal * rb) * 0.5f);
+        return true;
+    }
+
     static bool PhysicsComputeContact(
         const Entity& a,
         const Entity& b,
@@ -1408,70 +2169,293 @@ namespace
             return true;
         }
 
-        if (PhysicsCanUseFlatSupportContact(a) && b.IsStatic &&
-            PhysicsFlatBoxSupportContact(b, a, contact.Normal, contact))
+        if (a.Collider == Entity::ColliderShape::Box && b.Collider == Entity::ColliderShape::Cylinder)
+            return PhysicsBoxCylinderContact(a, b, contact);
+        if (a.Collider == Entity::ColliderShape::Cylinder && b.Collider == Entity::ColliderShape::Box)
         {
+            if (!PhysicsBoxCylinderContact(b, a, contact)) return false;
             contact.Normal = Vector3(-contact.Normal.X, -contact.Normal.Y, -contact.Normal.Z);
             return true;
         }
-        if (PhysicsCanUseFlatSupportContact(b) && a.IsStatic &&
-            PhysicsFlatBoxSupportContact(a, b, contact.Normal, contact))
-            return true;
 
+        glm::vec3 a0, a1, b0, b1;
+        float ra, rb;
+        if (PhysicsRoundSegment(a, a0, a1, ra) && PhysicsRoundSegment(b, b0, b1, rb))
+            return PhysicsRoundContact(a, b, contact);
+
+        auto roundSphere = [](const Entity& entity)
+        {
+            if (entity.Collider != Entity::ColliderShape::Sphere) return false;
+            const Vector3 h = PhysicsBoxHalfExtents(entity);
+            return std::abs(h.X - h.Y) < 1e-5f && std::abs(h.X - h.Z) < 1e-5f;
+        };
+        if (a.Collider == Entity::ColliderShape::Box && roundSphere(b))
+            return PhysicsBoxSphereContact(a, b, contact);
+        if (roundSphere(a) && b.Collider == Entity::ColliderShape::Box)
+        {
+            if (!PhysicsBoxSphereContact(b, a, contact)) return false;
+            contact.Normal = Vector3(-contact.Normal.X, -contact.Normal.Y, -contact.Normal.Z);
+            return true;
+        }
+        auto staticTriangles = [](const Entity& entity)
+        {
+            if (entity.Collider != Entity::ColliderShape::SmartMesh || !entity.IsStatic)
+                return false;
+            const auto& mesh = const_cast<Entity&>(entity).GetMeshComponent().MeshData;
+            return mesh && mesh->HasCpuGeometry() && mesh->GetPrimitiveType() == GL_TRIANGLES;
+        };
+        if (a.Collider == Entity::ColliderShape::Cylinder && staticTriangles(b))
+            return PhysicsCylinderMeshContact(a, b, contact);
+        if (b.Collider == Entity::ColliderShape::Cylinder && staticTriangles(a))
+        {
+            if (!PhysicsCylinderMeshContact(b, a, contact)) return false;
+            contact.Normal = Vector3(-contact.Normal.X, -contact.Normal.Y, -contact.Normal.Z);
+            return true;
+        }
+        if (a.Collider == Entity::ColliderShape::Sphere && staticTriangles(b))
+            return PhysicsSphereMeshContact(a, b, contact);
+        if (b.Collider == Entity::ColliderShape::Sphere && staticTriangles(a))
+        {
+            if (!PhysicsSphereMeshContact(b, a, contact)) return false;
+            contact.Normal = Vector3(-contact.Normal.X, -contact.Normal.Y, -contact.Normal.Z);
+            return true;
+        }
+        if (a.Collider == Entity::ColliderShape::Box &&
+            staticTriangles(b))
+            return PhysicsBoxMeshContact(a, b, contact);
+        if (b.Collider == Entity::ColliderShape::Box &&
+            staticTriangles(a))
+        {
+            if (!PhysicsBoxMeshContact(b, a, contact)) return false;
+            contact.Normal = Vector3(-contact.Normal.X, -contact.Normal.Y, -contact.Normal.Z);
+            return true;
+        }
+        if (staticTriangles(b))
+            return PhysicsConvexStaticMeshContact(a, b, contact);
+        if (staticTriangles(a))
+        {
+            if (!PhysicsConvexStaticMeshContact(b, a, contact)) return false;
+            contact.Normal = Vector3(-contact.Normal.X, -contact.Normal.Y, -contact.Normal.Z);
+            return true;
+        }
         if (PhysicsUsesBoxProxy(a) && PhysicsUsesBoxProxy(b))
         {
             if (!PhysicsBoxBox(a, b, contact))
                 return false;
 
-            auto projectContactToStaticBox = [&](const Entity& surface,
-                                                 const Entity& body,
-                                                 const Vector3& surfaceToBodyNormal)
-            {
-                const Transform& surfaceTransform =
-                    const_cast<Entity&>(surface).GetTransform();
-                const glm::quat rotation = glm::normalize(surfaceTransform.Rotation);
-                const glm::vec3 center = PhysicsToGlm(PhysicsShapeCenterWorld(surface));
-                const glm::vec3 up = rotation * glm::vec3(0.0f, 1.0f, 0.0f);
-                const glm::vec3 normal = PhysicsToGlm(surfaceToBodyNormal);
-                const float faceSign = glm::dot(up, normal) >= 0.0f ? 1.0f : -1.0f;
-                const Vector3 bodySupport = PhysicsColliderSupport(
-                    body, PhysicsFromGlm(-normal));
-                const glm::vec3 localSupport = glm::inverse(rotation) *
-                    (PhysicsToGlm(bodySupport) - center);
-                const Vector3 half = PhysicsBoxHalfExtents(surface);
-                const glm::vec3 localPoint(
-                    std::clamp(localSupport.x, -half.X, half.X),
-                    faceSign * half.Y,
-                    std::clamp(localSupport.z, -half.Z, half.Z));
-                contact.Point = PhysicsFromGlm(center + rotation * localPoint);
-            };
-
-            // For a tilted box on a horizontal static floor, the support
-            // feature may be one corner. Project that real feature onto the
-            // floor so its lever arm produces the gravity-driven tipping
-            // torque; averaging it with the whole floor face falsely moves
-            // the contact toward the COM and lets the box balance on an edge.
-            if (std::abs(contact.Normal.Y) > 0.80f)
-            {
-                if (a.IsStatic && a.Collider == Entity::ColliderShape::Box &&
-                    !b.IsStatic && b.Collider == Entity::ColliderShape::Box)
-                    projectContactToStaticBox(a, b, contact.Normal);
-                else if (b.IsStatic && b.Collider == Entity::ColliderShape::Box &&
-                         !a.IsStatic && a.Collider == Entity::ColliderShape::Box)
-                {
-                    const Vector3 surfaceToBodyNormal(
-                        -contact.Normal.X, -contact.Normal.Y, -contact.Normal.Z);
-                    projectContactToStaticBox(b, a, surfaceToBodyNormal);
-                }
-            }
             return true;
         }
         return PhysicsConvexContact(a, b, contact);
     }
 
+    // Continuous collision for every supported convex body and static shape.
+    // The previous sweep only considered Box against Box, so Sphere,
+    // ConvexMesh and SmartMesh could tunnel while their CCD checkbox was on.
+    static void PhysicsSweepContinuousBodies(std::vector<Entity>& entities, float dt)
+    {
+        for (Entity& body : entities)
+        {
+            if (!body.Active || body.IsEditorOnly() || body.IsFolder || body.IsModel ||
+                !body.PhysicsEnabled || body.IsStatic || !body.ColliderEnabled ||
+                !body.ContinuousCollision || body.IsTrigger)
+                continue;
+
+            const glm::vec3 motion(body.Velocity.X * dt,
+                                   body.Velocity.Y * dt,
+                                   body.Velocity.Z * dt);
+            const float travel = glm::length(motion);
+            const Vector3 bodyHalfValue = PhysicsBoxHalfExtents(body);
+            const float smallestExtent = std::max(0.01f,
+                std::min({bodyHalfValue.X, bodyHalfValue.Y, bodyHalfValue.Z}) * 2.0f);
+            if (!std::isfinite(travel) || travel <= smallestExtent * 0.5f)
+                continue;
+
+            const glm::vec3 endPosition = PhysicsToGlm(body.GetTransform().Position);
+            const glm::vec3 startPosition = endPosition - motion;
+            const glm::vec3 startCenter = PhysicsToGlm(PhysicsShapeCenterWorld(body)) - motion;
+            const glm::vec3 endCenter = PhysicsToGlm(PhysicsShapeCenterWorld(body));
+            const float bodyRadius = PhysicsSphereRadius(body);
+            const float sampleSpacing = std::max(0.01f, smallestExtent * 0.25f);
+            const int samples = std::clamp(
+                static_cast<int>(std::ceil(travel / sampleSpacing)), 2, 256);
+            float earliestHit = 1.0f;
+
+            for (Entity& wall : entities)
+            {
+                if (&wall == &body || !wall.Active || wall.IsEditorOnly() ||
+                    wall.IsFolder || wall.IsModel || !wall.ColliderEnabled ||
+                    wall.IsTrigger || (!wall.IsStatic && wall.PhysicsEnabled) ||
+                    !PhysicsLayersAllowCollision(body, wall))
+                    continue;
+
+                const glm::vec3 wallCenter = PhysicsToGlm(PhysicsShapeCenterWorld(wall));
+                const glm::vec3 segment = endCenter - startCenter;
+                const float segmentLength2 = glm::dot(segment, segment);
+                const float tClosest = segmentLength2 > 1e-8f
+                    ? std::clamp(glm::dot(wallCenter - startCenter, segment) / segmentLength2, 0.0f, 1.0f)
+                    : 0.0f;
+                const glm::vec3 closestCenter = startCenter + segment * tClosest;
+                if (glm::length(wallCenter - closestCenter) >
+                    bodyRadius + PhysicsSphereRadius(wall) + 0.02f)
+                    continue;
+
+                bool hadClearSample = false;
+                float previousClearT = 0.0f;
+                bool crossed = false;
+                float low = 0.0f, high = 1.0f;
+                for (int sample = 0; sample <= samples; ++sample)
+                {
+                    const float t = static_cast<float>(sample) / static_cast<float>(samples);
+                    body.GetTransform().Position = PhysicsFromGlm(startPosition + motion * t);
+                    PhysicsContact contact;
+                    const bool touching = PhysicsComputeContact(body, wall, contact);
+                    if (!touching)
+                    {
+                        hadClearSample = true;
+                        previousClearT = t;
+                    }
+                    else if (hadClearSample)
+                    {
+                        low = previousClearT;
+                        high = t;
+                        crossed = true;
+                        break;
+                    }
+                }
+                body.GetTransform().Position = PhysicsFromGlm(endPosition);
+                if (!crossed) continue;
+
+                // Refine the first contact interval so fast motion stops at
+                // the surface instead of at the coarse sampling distance.
+                for (int iteration = 0; iteration < 10; ++iteration)
+                {
+                    const float middle = (low + high) * 0.5f;
+                    body.GetTransform().Position = PhysicsFromGlm(startPosition + motion * middle);
+                    PhysicsContact contact;
+                    if (PhysicsComputeContact(body, wall, contact)) high = middle;
+                    else low = middle;
+                }
+                body.GetTransform().Position = PhysicsFromGlm(endPosition);
+                earliestHit = std::min(earliestHit, high);
+            }
+
+            if (earliestHit < 1.0f)
+            {
+                const float margin = std::min(0.001f / travel, 0.001f);
+                const float safeTime = std::max(0.0f, earliestHit - margin);
+                body.GetTransform().Position = PhysicsFromGlm(startPosition + motion * safeTime);
+            }
+        }
+    }
+
+    // Clip the incident box face against the four side planes of the
+    // reference face. Edge/edge contacts retain the SAT contact point.
+    struct PhysicsBoxManifold
+    {
+        std::array<Vector3, 8> Points;
+        size_t Count = 0;
+    };
+
+    static PhysicsBoxManifold PhysicsBuildBoxManifold(
+        const Entity& a, const Entity& b, const PhysicsContact& contact)
+    {
+        PhysicsBoxManifold result;
+        result.Points[0] = contact.Point;
+        result.Count = 1;
+        if (a.Collider != Entity::ColliderShape::Box ||
+            b.Collider != Entity::ColliderShape::Box)
+            return result;
+
+        struct Box
+        {
+            glm::vec3 Center;
+            glm::mat3 Axes;
+            glm::vec3 Half;
+        };
+        auto makeBox = [](const Entity& entity)
+        {
+            const Vector3 half = PhysicsBoxHalfExtents(entity);
+            return Box{ PhysicsToGlm(PhysicsShapeCenterWorld(entity)),
+                glm::mat3_cast(glm::normalize(const_cast<Entity&>(entity).GetTransform().Rotation)),
+                glm::vec3(half.X, half.Y, half.Z) };
+        };
+        const Box boxA = makeBox(a), boxB = makeBox(b);
+        const glm::vec3 normal = PhysicsToGlm(contact.Normal);
+        auto faceAxis = [&](const Box& box, float& alignment)
+        {
+            int index = 0;
+            alignment = 0.0f;
+            for (int i = 0; i < 3; ++i)
+            {
+                const float value = std::abs(glm::dot(box.Axes[i], normal));
+                if (value > alignment) { alignment = value; index = i; }
+            }
+            return index;
+        };
+        float alignA, alignB;
+        const int axisA = faceAxis(boxA, alignA), axisB = faceAxis(boxB, alignB);
+        if (std::max(alignA, alignB) < 0.9999f)
+            return result;
+        const bool referenceA = alignA >= alignB;
+        const Box& ref = referenceA ? boxA : boxB;
+        const Box& inc = referenceA ? boxB : boxA;
+        const int refAxis = referenceA ? axisA : axisB;
+        const glm::vec3 refNormal = referenceA ? normal : -normal;
+        const glm::vec3 refCenter = ref.Center + refNormal * ref.Half[refAxis];
+        int incAxis = 0;
+        for (int i = 1; i < 3; ++i)
+            if (std::abs(glm::dot(inc.Axes[i], refNormal)) >
+                std::abs(glm::dot(inc.Axes[incAxis], refNormal)))
+                incAxis = i;
+        const float sign = glm::dot(inc.Axes[incAxis], refNormal) > 0.0f ? -1.0f : 1.0f;
+        const glm::vec3 incCenter = inc.Center + inc.Axes[incAxis] * (sign * inc.Half[incAxis]);
+        const int u = (incAxis + 1) % 3, v = (incAxis + 2) % 3;
+        const glm::vec3 du = inc.Axes[u] * inc.Half[u], dv = inc.Axes[v] * inc.Half[v];
+        std::array<glm::vec3, 16> polygon{}, clipped{};
+        polygon[0] = incCenter - du - dv;
+        polygon[1] = incCenter + du - dv;
+        polygon[2] = incCenter + du + dv;
+        polygon[3] = incCenter - du + dv;
+        size_t count = 4;
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            if (axis == refAxis) continue;
+            for (float side : {-1.0f, 1.0f})
+            {
+                const glm::vec3 planeNormal = ref.Axes[axis] * side;
+                const float limit = glm::dot(ref.Center, planeNormal) + ref.Half[axis];
+                size_t out = 0;
+                if (!count) return result;
+                glm::vec3 previous = polygon[count - 1];
+                float previousD = glm::dot(previous, planeNormal) - limit;
+                for (size_t i = 0; i < count; ++i)
+                {
+                    const glm::vec3 current = polygon[i];
+                    const float d = glm::dot(current, planeNormal) - limit;
+                    if ((d <= 0.0f) != (previousD <= 0.0f))
+                        clipped[out++] = previous + (current - previous) * (previousD / (previousD - d));
+                    if (d <= 0.0f) clipped[out++] = current;
+                    previous = current;
+                    previousD = d;
+                }
+                polygon = clipped;
+                count = out;
+            }
+        }
+        size_t accepted = 0;
+        for (size_t i = 0; i < count && accepted < result.Points.size(); ++i)
+        {
+            const float separation = glm::dot(polygon[i] - refCenter, refNormal);
+            if (separation <= 0.001f)
+                result.Points[accepted++] = PhysicsFromGlm(polygon[i] - refNormal * (separation * 0.5f));
+        }
+        if (accepted) result.Count = accepted;
+        return result;
+    }
+
     static glm::mat3 PhysicsInverseInertiaWorld(const Entity& entity)
     {
-        if (entity.IsStatic || entity.FreezeRotation)
+        if (entity.IsStatic || !entity.PhysicsEnabled || entity.FreezeRotation)
             return glm::mat3(0.0f);
 
         const float mass = std::max(0.001f, entity.Mass);
@@ -1498,9 +2482,9 @@ namespace
             // Cone maciço, aproximado sobre o pivô geométrico do asset (o
             // centro de massa do cone deslocado é tratado abaixo pelo eixo paralelo).
             const float height = half.Y * 2.0f;
-            inertia[0][0] = mass * (0.15f * half.Z * half.Z + 0.10f * height * height);
+            inertia[0][0] = mass * (0.15f * half.Z * half.Z + (3.0f / 80.0f) * height * height);
             inertia[1][1] = mass * 0.15f * (half.X * half.X + half.Z * half.Z);
-            inertia[2][2] = mass * (0.15f * half.X * half.X + 0.10f * height * height);
+            inertia[2][2] = mass * (0.15f * half.X * half.X + (3.0f / 80.0f) * height * height);
         }
         else
         {
@@ -1512,29 +2496,6 @@ namespace
             inertia[2][2] = mass * (width * width + height * height) / 12.0f;
         }
 
-        if (entity.Collider == Entity::ColliderShape::Mesh ||
-            entity.Collider == Entity::ColliderShape::ConvexMesh)
-        {
-            const auto& mesh = const_cast<Entity&>(entity).GetMeshComponent().MeshData;
-            if (mesh && mesh->HasCpuGeometry())
-            {
-                const Transform& transform = const_cast<Entity&>(entity).GetTransform();
-                const glm::vec3 offset = mesh->GetBoundingCenter() * glm::vec3(
-                    std::abs(transform.Scale.X),
-                    std::abs(transform.Scale.Y),
-                    std::abs(transform.Scale.Z));
-                // Teorema dos eixos paralelos: o collider pode estar deslocado
-                // do pivô/centro de massa usado pelo rigid body.
-                glm::mat3 offsetInertia(0.0f);
-                const float offsetSquared = glm::dot(offset, offset);
-                for (int column = 0; column < 3; ++column)
-                    for (int row = 0; row < 3; ++row)
-                        offsetInertia[column][row] =
-                            (column == row ? offsetSquared : 0.0f) -
-                            offset[column] * offset[row];
-                inertia += mass * offsetInertia;
-            }
-        }
         inertia[0][0] = std::max(inertia[0][0], 0.0001f);
         inertia[1][1] = std::max(inertia[1][1], 0.0001f);
         inertia[2][2] = std::max(inertia[2][2], 0.0001f);
@@ -1552,22 +2513,22 @@ namespace
         const Vector3& normal,
         float restitution,
         float friction,
-        const Vector3& contactPoint)
+        const Vector3& contactPoint, bool sleepA, bool sleepB)
     {
-        const float inverseMassA = a.IsStatic ? 0.0f : 1.0f / std::max(0.001f, a.Mass);
-        const float inverseMassB = b.IsStatic ? 0.0f : 1.0f / std::max(0.001f, b.Mass);
+        const float inverseMassA = (a.IsStatic || !a.PhysicsEnabled || sleepA) ? 0.0f : 1.0f / std::max(0.001f, a.Mass);
+        const float inverseMassB = (b.IsStatic || !b.PhysicsEnabled || sleepB) ? 0.0f : 1.0f / std::max(0.001f, b.Mass);
         const float inverseMassSum = inverseMassA + inverseMassB;
         if (inverseMassSum <= 0.0f)
         {
             return;
         }
 
-        const Vector3 rA = PhysicsSubtract(contactPoint, a.GetTransform().Position);
-        const Vector3 rB = PhysicsSubtract(contactPoint, b.GetTransform().Position);
+        const Vector3 rA = PhysicsSubtract(contactPoint, PhysicsMassCenterWorld(a));
+        const Vector3 rB = PhysicsSubtract(contactPoint, PhysicsMassCenterWorld(b));
         const Vector3 velocityAtA = PhysicsAddScaled(
-            a.Velocity, PhysicsCross(a.AngularVelocity, rA), 1.0f);
+            (a.IsStatic || !a.PhysicsEnabled || sleepA) ? Vector3(0, 0, 0) : a.Velocity, PhysicsCross((a.IsStatic || !a.PhysicsEnabled || sleepA) ? Vector3(0, 0, 0) : a.AngularVelocity, rA), 1.0f);
         const Vector3 velocityAtB = PhysicsAddScaled(
-            b.Velocity, PhysicsCross(b.AngularVelocity, rB), 1.0f);
+            (b.IsStatic || !b.PhysicsEnabled || sleepB) ? Vector3(0, 0, 0) : b.Velocity, PhysicsCross((b.IsStatic || !b.PhysicsEnabled || sleepB) ? Vector3(0, 0, 0) : b.AngularVelocity, rB), 1.0f);
         Vector3 relativeVelocity = PhysicsSubtract(velocityAtB, velocityAtA);
         const float normalVelocity = PhysicsDot(relativeVelocity, normal);
         if (normalVelocity >= 0.0f)
@@ -1579,8 +2540,8 @@ namespace
         const float effectiveRestitution = std::abs(normalVelocity) < 0.75f
             ? 0.0f
             : std::clamp(restitution, 0.0f, 1.0f);
-        const glm::mat3 inverseInertiaA = PhysicsInverseInertiaWorld(a);
-        const glm::mat3 inverseInertiaB = PhysicsInverseInertiaWorld(b);
+        const glm::mat3 inverseInertiaA = sleepA ? glm::mat3(0.0f) : PhysicsInverseInertiaWorld(a);
+        const glm::mat3 inverseInertiaB = sleepB ? glm::mat3(0.0f) : PhysicsInverseInertiaWorld(b);
         const glm::vec3 normalGlm = PhysicsToGlm(normal);
         const glm::vec3 rAGlm = PhysicsToGlm(rA);
         const glm::vec3 rBGlm = PhysicsToGlm(rB);
@@ -1590,7 +2551,7 @@ namespace
         const float normalMass = std::max(0.0001f, inverseMassSum + angularMass);
         const float normalImpulse =
             -(1.0f + effectiveRestitution) * normalVelocity / normalMass;
-        if (!a.IsStatic)
+        if (!a.IsStatic && a.PhysicsEnabled && !sleepA)
         {
             a.Velocity = PhysicsAddScaled(
                 a.Velocity, normal, -normalImpulse * inverseMassA);
@@ -1599,7 +2560,7 @@ namespace
                 PhysicsFromGlm(inverseInertiaA * glm::cross(rAGlm, -normalGlm)),
                 normalImpulse);
         }
-        if (!b.IsStatic)
+        if (!b.IsStatic && b.PhysicsEnabled && !sleepB)
         {
             b.Velocity = PhysicsAddScaled(
                 b.Velocity, normal, normalImpulse * inverseMassB);
@@ -1611,8 +2572,8 @@ namespace
 
         // Coulomb friction removes tangential motion at the contact.
         relativeVelocity = PhysicsSubtract(
-            PhysicsAddScaled(b.Velocity, PhysicsCross(b.AngularVelocity, rB), 1.0f),
-            PhysicsAddScaled(a.Velocity, PhysicsCross(a.AngularVelocity, rA), 1.0f));
+            PhysicsAddScaled((b.IsStatic || !b.PhysicsEnabled || sleepB) ? Vector3(0, 0, 0) : b.Velocity, PhysicsCross((b.IsStatic || !b.PhysicsEnabled || sleepB) ? Vector3(0, 0, 0) : b.AngularVelocity, rB), 1.0f),
+            PhysicsAddScaled((a.IsStatic || !a.PhysicsEnabled || sleepA) ? Vector3(0, 0, 0) : a.Velocity, PhysicsCross((a.IsStatic || !a.PhysicsEnabled || sleepA) ? Vector3(0, 0, 0) : a.AngularVelocity, rA), 1.0f));
         const float updatedNormalVelocity = PhysicsDot(relativeVelocity, normal);
         Vector3 tangent(
             relativeVelocity.X - normal.X * updatedNormalVelocity,
@@ -1639,7 +2600,7 @@ namespace
             maximumTangentImpulse
         );
 
-        if (!a.IsStatic)
+        if (!a.IsStatic && a.PhysicsEnabled && !sleepA)
         {
             a.Velocity = PhysicsAddScaled(
                 a.Velocity, tangent, -tangentImpulse * inverseMassA);
@@ -1648,7 +2609,7 @@ namespace
                 PhysicsFromGlm(inverseInertiaA * glm::cross(rAGlm, -tangentGlm)),
                 tangentImpulse);
         }
-        if (!b.IsStatic)
+        if (!b.IsStatic && b.PhysicsEnabled && !sleepB)
         {
             b.Velocity = PhysicsAddScaled(
                 b.Velocity, tangent, tangentImpulse * inverseMassB);
@@ -1662,6 +2623,7 @@ namespace
 
 void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
 {
+    BeginSleepStep(scene, true);
     auto& entities = scene.GetEntities();
     constexpr float gravity = -9.81f;
     constexpr int solverIterations = 16;
@@ -1683,6 +2645,8 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
         float NormalX = 0.0f, NormalY = 1.0f;
         float Penetration = 0.0f;
         float PointX = 0.0f, PointY = 0.0f;
+        float SecondX = 0.0f, SecondY = 0.0f;
+        bool HasSecond = false;
     };
     struct CollisionEvent2D
     {
@@ -1701,6 +2665,11 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
         if (entity.IsEditorOnly() || entity.IsFolder || entity.IsModel ||
             !entity.Active || !entity.PhysicsEnabled)
             continue;
+        if (!entity.IsStatic && IsSleeping(entity.GetID()))
+        {
+            hasDynamicBody = true;
+            continue;
+        }
         Transform& transform = entity.GetTransform();
         transform.Position.Z = 0.0f;
         entity.Velocity.Z = 0.0f;
@@ -1716,7 +2685,7 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
         hasDynamicBody = true;
 
         if (entity.UseGravity)
-            entity.Velocity.Y = std::max(-35.0f, entity.Velocity.Y + gravity * fixedDeltaTime);
+            entity.Velocity.Y += gravity * fixedDeltaTime;
         const float damping = std::exp(-0.025f * fixedDeltaTime);
         entity.Velocity.X *= damping;
         entity.Velocity.Y *= damping;
@@ -1726,12 +2695,18 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
         {
             entity.AngularVelocity.Z *= std::exp(-0.35f * fixedDeltaTime);
             const float nextAngle = angle + entity.AngularVelocity.Z * fixedDeltaTime;
+            const Vector3 oldCenter = PhysicsMassCenterWorld(entity);
             transform.Rotation = glm::angleAxis(nextAngle, glm::vec3(0.0f, 0.0f, 1.0f));
+            const Vector3 newCenter = PhysicsMassCenterWorld(entity);
+            transform.Position.X += oldCenter.X - newCenter.X;
+            transform.Position.Y += oldCenter.Y - newCenter.Y;
             transform.EulerRotation.Z = glm::degrees(nextAngle);
         }
         else
             entity.AngularVelocity.Z = 0.0f;
     }
+
+    PhysicsSweepStaticBoxes(entities, fixedDeltaTime, true);
 
     if (!hasDynamicBody)
     {
@@ -1757,10 +2732,12 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
             return false;
         const Transform& transform = entity.GetTransform();
         body.EntityIndex = index;
-        body.X = transform.Position.X;
-        body.Y = transform.Position.Y;
-        const float scaleX = std::max(0.001f, std::abs(transform.Scale.X));
-        const float scaleY = std::max(0.001f, std::abs(transform.Scale.Y));
+        const Vector3 shapeCenter = PhysicsShapeCenterWorld(entity);
+        body.X = shapeCenter.X;
+        body.Y = shapeCenter.Y;
+        const Vector3 shapeHalf = PhysicsBoxHalfExtents(entity);
+        const float scaleX = shapeHalf.X * 2.0f;
+        const float scaleY = shapeHalf.Y * 2.0f;
         body.Angle = glm::eulerAngles(glm::normalize(transform.Rotation)).z;
         body.Circle = entity.Collider == Entity::ColliderShape::Sphere;
         body.Dynamic = entity.PhysicsEnabled && !entity.IsStatic;
@@ -1780,13 +2757,140 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
         const float s = std::abs(std::sin(body.Angle));
         const float worldHalfX = body.Circle ? body.Radius : c * body.HalfX + s * body.HalfY;
         body.BroadHalfY = body.Circle ? body.Radius : s * body.HalfX + c * body.HalfY;
-        body.MinX = body.X - worldHalfX;
-        body.MaxX = body.X + worldHalfX;
+        // The solver can move a dynamic body into a neighbour during this
+        // substep. Include its maximum correction in the candidate bounds.
+        const float padding = body.Dynamic ? 0.25f : 0.0f;
+        body.BroadHalfY += padding;
+        body.MinX = body.X - worldHalfX - padding;
+        body.MaxX = body.X + worldHalfX + padding;
         return true;
     };
 
     auto computeContact = [&](const Body2D& a, const Body2D& b, Contact2D& contact) -> bool
     {
+        // Smart Mesh in 2D follows the projected source triangles, including
+        // concave outlines. Other collider choices retain their own shapes.
+        auto hasTriangles = [&](const Body2D& body)
+        {
+            const Entity& entity = entities[body.EntityIndex];
+            if (entity.Collider != Entity::ColliderShape::SmartMesh) return false;
+            const auto& mesh = const_cast<Entity&>(entity).GetMeshComponent().MeshData;
+            return mesh && mesh->HasCpuGeometry() && mesh->GetPrimitiveType() == GL_TRIANGLES;
+        };
+        const bool meshA = hasTriangles(a), meshB = hasTriangles(b);
+        if (meshA || meshB)
+        {
+            struct Polygon { std::array<glm::vec2, 4> P; size_t Count; };
+            auto polygons = [&](const Body2D& body, bool isMesh)
+            {
+                std::vector<Polygon> result;
+                if (isMesh)
+                {
+                    const Entity& entity = entities[body.EntityIndex];
+                    const Transform& t = const_cast<Entity&>(entity).GetTransform();
+                    const auto& mesh = const_cast<Entity&>(entity).GetMeshComponent().MeshData;
+                    const auto& vertices = mesh->GetVertices();
+                    const size_t count = std::min<size_t>(mesh->GetVertexCount(), vertices.size());
+                    const float cs = std::cos(body.Angle), sn = std::sin(body.Angle);
+                    auto project = [&](const Vertex& v)
+                    {
+                        const float x = v.X * t.Scale.X, y = v.Y * t.Scale.Y;
+                        return glm::vec2(t.Position.X + cs*x - sn*y, t.Position.Y + sn*x + cs*y);
+                    };
+                    for (size_t i = 0; i + 2 < count; i += 3)
+                        result.push_back({{project(vertices[i]), project(vertices[i+1]),
+                                           project(vertices[i+2]), glm::vec2(0)}, 3});
+                }
+                else
+                {
+                    const glm::vec2 center(body.X, body.Y);
+                    const glm::vec2 x(std::cos(body.Angle)*body.HalfX, std::sin(body.Angle)*body.HalfX);
+                    const glm::vec2 y(-std::sin(body.Angle)*body.HalfY, std::cos(body.Angle)*body.HalfY);
+                    result.push_back({{center-x-y, center+x-y, center+x+y, center-x+y}, 4});
+                }
+                return result;
+            };
+            const auto pa = polygons(a, meshA), pb = polygons(b, meshB);
+            bool found = false;
+            float deepest = 0.0f;
+            for (const Polygon& p : pa) for (const Polygon& q : pb)
+            {
+                float minimum = std::numeric_limits<float>::max();
+                glm::vec2 normal(0, 1);
+                auto test = [&](glm::vec2 axis)
+                {
+                    const float length = glm::length(axis);
+                    if (length < 1e-6f) return true;
+                    axis /= length;
+                    auto interval = [&](const Polygon& poly, const Body2D& body, float& lo, float& hi)
+                    {
+                        if (body.Circle)
+                        {
+                            const float c = glm::dot(glm::vec2(body.X, body.Y), axis);
+                            lo = c - body.Radius; hi = c + body.Radius;
+                            return;
+                        }
+                        lo = hi = glm::dot(poly.P[0], axis);
+                        for (size_t i = 1; i < poly.Count; ++i)
+                        {
+                            const float d = glm::dot(poly.P[i], axis);
+                            lo = std::min(lo, d); hi = std::max(hi, d);
+                        }
+                    };
+                    float al, ah, bl, bh;
+                    interval(p, a, al, ah); interval(q, b, bl, bh);
+                    const float forward = ah - bl, backward = bh - al;
+                    if (forward <= 0 || backward <= 0) return false;
+                    const float depth = std::min(forward, backward);
+                    if (depth < minimum)
+                    {
+                        minimum = depth;
+                        normal = forward < backward ? axis : -axis;
+                    }
+                    return true;
+                };
+                auto edges = [&](const Polygon& poly, bool circle)
+                {
+                    if (circle) return true;
+                    for (size_t i = 0; i < poly.Count; ++i)
+                    {
+                        const glm::vec2 e = poly.P[(i+1)%poly.Count] - poly.P[i];
+                        if (!test(glm::vec2(-e.y, e.x))) return false;
+                    }
+                    return true;
+                };
+                if (!edges(p, a.Circle) || !edges(q, b.Circle)) continue;
+                if (a.Circle || b.Circle)
+                {
+                    const Polygon& poly = a.Circle ? q : p;
+                    const Body2D& circle = a.Circle ? a : b;
+                    const glm::vec2 center(circle.X, circle.Y);
+                    size_t nearest = 0;
+                    for (size_t i = 1; i < poly.Count; ++i)
+                        if (glm::dot(poly.P[i]-center, poly.P[i]-center) <
+                            glm::dot(poly.P[nearest]-center, poly.P[nearest]-center)) nearest = i;
+                    if (!test(poly.P[nearest] - center)) continue;
+                }
+                if (minimum <= deepest) continue;
+                auto feature = [&](const Polygon& poly, const Body2D& body, glm::vec2 direction)
+                {
+                    if (body.Circle) return glm::vec2(body.X, body.Y) + direction * body.Radius;
+                    float maxDot = -std::numeric_limits<float>::max();
+                    for (size_t i = 0; i < poly.Count; ++i)
+                        maxDot = std::max(maxDot, glm::dot(poly.P[i], direction));
+                    glm::vec2 sum(0); float n = 0;
+                    for (size_t i = 0; i < poly.Count; ++i)
+                        if (maxDot - glm::dot(poly.P[i], direction) < 0.0001f)
+                        { sum += poly.P[i]; n += 1; }
+                    return sum / n;
+                };
+                const glm::vec2 point = (feature(p, a, normal) + feature(q, b, -normal)) * 0.5f;
+                contact.NormalX = normal.x; contact.NormalY = normal.y;
+                contact.Penetration = minimum; contact.PointX = point.x; contact.PointY = point.y;
+                deepest = minimum; found = true;
+            }
+            return found;
+        }
         if (a.Circle && b.Circle)
         {
             const float dx = b.X - a.X, dy = b.Y - a.Y;
@@ -1814,6 +2918,7 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
             const float closestX = std::clamp(localX, -box.HalfX, box.HalfX);
             const float closestY = std::clamp(localY, -box.HalfY, box.HalfY);
             float dx = closestX - localX, dy = closestY - localY;
+            const bool inside = dx * dx + dy * dy <= 1.0e-8f;
             const float distanceSq = dx * dx + dy * dy;
             if (distanceSq > circle.Radius * circle.Radius)
                 return false;
@@ -1836,11 +2941,16 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
                 else if (nearest == toBottom){ dx = 0.0f; dy = -1.0f; }
                 else                        { dx = 0.0f; dy = 1.0f; }
                 penetration = circle.Radius + nearest;
+                // The normal points from the circle toward the box interior
+                // so subtracting it separates an embedded circle outward.
+                dx = -dx;
+                dy = -dy;
             }
             nx = c * dx - s * dy;
             ny = s * dx + c * dy;
-            const float localPointX = localX + dx * (circle.Radius - penetration * 0.5f);
-            const float localPointY = localY + dy * (circle.Radius - penetration * 0.5f);
+            const float pointDistance = inside ? -(penetration * 0.5f) : circle.Radius - penetration * 0.5f;
+            const float localPointX = localX + dx * pointDistance;
+            const float localPointY = localY + dy * pointDistance;
             pointX = box.X + c * localPointX - s * localPointY;
             pointY = box.Y + s * localPointX + c * localPointY;
             return true;
@@ -1940,6 +3050,14 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
         contact.Penetration = bestOverlap;
         contact.PointX = normalX * normalPoint + tangentX * tangentPoint;
         contact.PointY = normalY * normalPoint + tangentY * tangentPoint;
+        if (tangentMax - tangentMin > 0.001f)
+        {
+            contact.PointX = normalX * normalPoint + tangentX * tangentMin;
+            contact.PointY = normalY * normalPoint + tangentY * tangentMin;
+            contact.SecondX = normalX * normalPoint + tangentX * tangentMax;
+            contact.SecondY = normalY * normalPoint + tangentY * tangentMax;
+            contact.HasSecond = true;
+        }
         return true;
     };
 
@@ -1947,9 +3065,9 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
     {
         if (entity.IsStatic || entity.FreezeRotation)
             return 0.0f;
-        const Transform& transform = const_cast<Entity&>(entity).GetTransform();
-        const float width = std::abs(transform.Scale.X);
-        const float height = std::abs(transform.Scale.Y);
+        const Vector3 half = PhysicsBoxHalfExtents(entity);
+        const float width = half.X * 2.0f;
+        const float height = half.Y * 2.0f;
         const float mass = std::max(0.001f, entity.Mass);
         const float inertia = entity.Collider == Entity::ColliderShape::Sphere
             ? 0.5f * mass * std::pow(std::max(width, height) * 0.5f, 2.0f)
@@ -2013,10 +3131,8 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
             staticBodyIndices.push_back(i);
     }
 
-    // Track cumulative dynamic-dynamic positional correction per entity in this step
-    // so dense overlapping piles separate smoothly without tunneling past walls.
-    std::vector<float> dynamicDispSq(entities.size(), 0.0f);
-    constexpr float maxDynamicStepDisplacement = 0.12f;
+    // Position corrections share a per-body budget across all contacts.
+    std::vector<float> correctionUsed(entities.size(), 0.0f);
 
     for (int iteration = 0; iteration < solverIterations; ++iteration)
     {
@@ -2036,14 +3152,31 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
                 Body2D& broadB = bodies[pair.second];
                 Entity& a = entities[broadA.EntityIndex];
                 Entity& b = entities[broadB.EntityIndex];
+                if (iteration > 0 && (a.IsTrigger || b.IsTrigger)) continue;
+                if (iteration > 0 &&
+                    (IsSleeping(a.GetID()) || !broadA.Dynamic) &&
+                    (IsSleeping(b.GetID()) || !broadB.Dynamic))
+                    continue;
                 if (!PhysicsLayersAllowCollision(a, b))
                     continue;
                 Contact2D contact;
-                if (!computeContact(broadA, broadB, contact))
-                    continue;
-
                 const uint64_t idA = a.GetID(), idB = b.GetID();
                 const uint64_t pairKey = PhysicsPairKey(idA, idB);
+                Vector3 cachedNormal, cachedPoint;
+                float cachedDepth = 0;
+                if (GetRestingContact(a, b, pairKey, cachedNormal, cachedPoint, cachedDepth))
+                {
+                    contact.NormalX = cachedNormal.X; contact.NormalY = cachedNormal.Y;
+                    contact.PointX = cachedPoint.X; contact.PointY = cachedPoint.Y;
+                    contact.Penetration = cachedDepth;
+                }
+                else
+                {
+                    if (!computeContact(broadA, broadB, contact)) continue;
+                    CacheRestingContact(a, b, pairKey,
+                        Vector3(contact.NormalX, contact.NormalY, 0),
+                        Vector3(contact.PointX, contact.PointY, 0), contact.Penetration);
+                }
                 currentContacts.emplace(pairKey, std::make_pair(idA, idB));
                 if (collisionEvents.find(pairKey) == collisionEvents.end())
                 {
@@ -2062,53 +3195,32 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
                 if (a.IsTrigger || b.IsTrigger)
                     continue;
 
-                const float inverseMassA = broadA.Dynamic ? 1.0f / std::max(0.001f, a.Mass) : 0.0f;
-                const float inverseMassB = broadB.Dynamic ? 1.0f / std::max(0.001f, b.Mass) : 0.0f;
+                UpdateSleepingContact(a, b, Vector3(contact.NormalX, contact.NormalY, 0), contact.Penetration);
+                const bool solveA = broadA.Dynamic && !IsSleeping(a.GetID());
+                const bool solveB = broadB.Dynamic && !IsSleeping(b.GetID());
+                const float inverseMassA = solveA ? 1.0f / std::max(0.001f, a.Mass) : 0.0f;
+                const float inverseMassB = solveB ? 1.0f / std::max(0.001f, b.Mass) : 0.0f;
                 const float inverseMassSum = inverseMassA + inverseMassB;
                 if (inverseMassSum <= 0.0f)
                     continue;
 
-                const float rAx = contact.PointX - a.GetTransform().Position.X;
-                const float rAy = contact.PointY - a.GetTransform().Position.Y;
-                const float rBx = contact.PointX - b.GetTransform().Position.X;
-                const float rBy = contact.PointY - b.GetTransform().Position.Y;
-                const float invInertiaA = inverseInertia(a);
-                const float invInertiaB = inverseInertia(b);
-                auto isFaceSupported = [&](const Body2D& body,
-                                           const Body2D& surface,
-                                           const Entity& bodyEntity,
-                                           const Entity& surfaceEntity)
+                const int pointCount = contact.HasSecond ? 2 : 1;
+                for (int pointIndex = 0; pointIndex < pointCount; ++pointIndex)
                 {
-                    if (!body.Dynamic || !surfaceEntity.IsStatic ||
-                        bodyEntity.Collider != Entity::ColliderShape::Box ||
-                        surfaceEntity.Collider != Entity::ColliderShape::Box)
-                        return false;
-                    const float bodyAxisYx = -std::sin(body.Angle);
-                    const float bodyAxisYy = std::cos(body.Angle);
-                    if (std::abs(bodyAxisYx * contact.NormalX +
-                                 bodyAxisYy * contact.NormalY) < 0.9995f)
-                        return false;
-                    const float surfaceAxisXx = std::cos(surface.Angle);
-                    const float surfaceAxisXy = std::sin(surface.Angle);
-                    const float centerOffset =
-                        (body.X - surface.X) * surfaceAxisXx +
-                        (body.Y - surface.Y) * surfaceAxisXy;
-                    const float surfaceHalfX = surface.HalfX;
-                    return std::abs(centerOffset) <= surfaceHalfX + 0.001f;
-                };
-                // A face-on box resting inside a finite static face has a
-                // contact manifold, not a single friction point. Apply the
-                // tangential resultant through the COM while it remains over
-                // the support polygon; once it crosses an edge, real torque
-                // is restored and the body tips.
-                const bool supportedA = isFaceSupported(broadA, broadB, a, b);
-                const bool supportedB = isFaceSupported(broadB, broadA, b, a);
+                    const float pointX = pointIndex == 0 ? contact.PointX : contact.SecondX;
+                    const float pointY = pointIndex == 0 ? contact.PointY : contact.SecondY;
+                const float rAx = pointX - broadA.X;
+                const float rAy = pointY - broadA.Y;
+                const float rBx = pointX - broadB.X;
+                const float rBy = pointY - broadB.Y;
+                const float invInertiaA = solveA ? inverseInertia(a) : 0.0f;
+                const float invInertiaB = solveB ? inverseInertia(b) : 0.0f;
                 auto relativeAtContact = [&]()
                 {
-                    const float velocityAx = a.Velocity.X - a.AngularVelocity.Z * rAy;
-                    const float velocityAy = a.Velocity.Y + a.AngularVelocity.Z * rAx;
-                    const float velocityBx = b.Velocity.X - b.AngularVelocity.Z * rBy;
-                    const float velocityBy = b.Velocity.Y + b.AngularVelocity.Z * rBx;
+                    const float velocityAx = solveA ? a.Velocity.X - a.AngularVelocity.Z * rAy : 0.0f;
+                    const float velocityAy = solveA ? a.Velocity.Y + a.AngularVelocity.Z * rAx : 0.0f;
+                    const float velocityBx = solveB ? b.Velocity.X - b.AngularVelocity.Z * rBy : 0.0f;
+                    const float velocityBy = solveB ? b.Velocity.Y + b.AngularVelocity.Z * rBx : 0.0f;
                     return std::pair<float, float>(velocityBx - velocityAx,
                                                    velocityBy - velocityAy);
                 };
@@ -2128,13 +3240,13 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
                         armA * armA * invInertiaA + armB * armB * invInertiaB;
                     normalImpulse = -(1.0f + restitution) * normalSpeed /
                                     std::max(0.0001f, effectiveMass);
-                    if (broadA.Dynamic)
+                    if (solveA)
                     {
                         a.Velocity.X -= contact.NormalX * normalImpulse * inverseMassA;
                         a.Velocity.Y -= contact.NormalY * normalImpulse * inverseMassA;
                         a.AngularVelocity.Z -= armA * normalImpulse * invInertiaA;
                     }
-                    if (broadB.Dynamic)
+                    if (solveB)
                     {
                         b.Velocity.X += contact.NormalX * normalImpulse * inverseMassB;
                         b.Velocity.Y += contact.NormalY * normalImpulse * inverseMassB;
@@ -2156,8 +3268,8 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
                     const float friction = std::sqrt(
                         std::clamp(a.Friction, 0.0f, 1.0f) *
                         std::clamp(b.Friction, 0.0f, 1.0f));
-                    const float tangentArmA = supportedA ? 0.0f : cross2(rAx, rAy, tx, ty);
-                    const float tangentArmB = supportedB ? 0.0f : cross2(rBx, rBy, tx, ty);
+                    const float tangentArmA = cross2(rAx, rAy, tx, ty);
+                    const float tangentArmB = cross2(rBx, rBy, tx, ty);
                     const float tangentMass = inverseMassSum +
                         tangentArmA * tangentArmA * invInertiaA +
                         tangentArmB * tangentArmB * invInertiaB;
@@ -2165,13 +3277,13 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
                         -(relative.first * tx + relative.second * ty) /
                             std::max(0.0001f, tangentMass),
                         -normalImpulse * friction, normalImpulse * friction);
-                    if (broadA.Dynamic)
+                    if (solveA)
                     {
                         a.Velocity.X -= tx * tangentImpulse * inverseMassA;
                         a.Velocity.Y -= ty * tangentImpulse * inverseMassA;
                         a.AngularVelocity.Z -= tangentArmA * tangentImpulse * invInertiaA;
                     }
-                    if (broadB.Dynamic)
+                    if (solveB)
                     {
                         b.Velocity.X += tx * tangentImpulse * inverseMassB;
                         b.Velocity.Y += ty * tangentImpulse * inverseMassB;
@@ -2179,60 +3291,30 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
                     }
                 }
 
-                constexpr float penetrationSlop = 0.001f;
-                const bool bothDynamic = broadA.Dynamic && broadB.Dynamic;
-                const float correctionPercent = bothDynamic ? 0.35f : 0.45f;
-                float correction = std::max(0.0f, contact.Penetration - penetrationSlop) *
-                    correctionPercent / inverseMassSum;
-                if (bothDynamic)
-                {
-                    const float maxMassFactor = std::max(inverseMassA, inverseMassB);
-                    if (maxMassFactor > 0.0f)
-                        correction = std::min(correction, 0.025f / maxMassFactor);
                 }
-                if (broadA.Dynamic)
+
+                constexpr float penetrationSlop = 0.001f;
+                const float correction = std::max(0.0f, contact.Penetration - penetrationSlop) *
+                    0.35f / inverseMassSum;
+                if (solveA)
                 {
-                    float dx = -contact.NormalX * correction * inverseMassA;
-                    float dy = -contact.NormalY * correction * inverseMassA;
-                    if (bothDynamic)
-                    {
-                        const float used = std::sqrt(dynamicDispSq[broadA.EntityIndex]);
-                        const float remaining = std::max(0.0f, maxDynamicStepDisplacement - used);
-                        const float stepLen = std::sqrt(dx * dx + dy * dy);
-                        if (stepLen > remaining && stepLen > 1.0e-6f)
-                        {
-                            const float s = remaining / stepLen;
-                            dx *= s; dy *= s;
-                        }
-                        dynamicDispSq[broadA.EntityIndex] = (used + std::sqrt(dx * dx + dy * dy)) *
-                                                            (used + std::sqrt(dx * dx + dy * dy));
-                    }
+                    const float distance = PhysicsLimitPositionCorrection(
+                        a, correction * inverseMassA, correctionUsed[broadA.EntityIndex], true);
+                    const float dx = -contact.NormalX * distance, dy = -contact.NormalY * distance;
                     a.GetTransform().Position.X += dx;
                     a.GetTransform().Position.Y += dy;
-                    broadA.X = a.GetTransform().Position.X;
-                    broadA.Y = a.GetTransform().Position.Y;
+                    broadA.X += dx;
+                    broadA.Y += dy;
                 }
-                if (broadB.Dynamic)
+                if (solveB)
                 {
-                    float dx = contact.NormalX * correction * inverseMassB;
-                    float dy = contact.NormalY * correction * inverseMassB;
-                    if (bothDynamic)
-                    {
-                        const float used = std::sqrt(dynamicDispSq[broadB.EntityIndex]);
-                        const float remaining = std::max(0.0f, maxDynamicStepDisplacement - used);
-                        const float stepLen = std::sqrt(dx * dx + dy * dy);
-                        if (stepLen > remaining && stepLen > 1.0e-6f)
-                        {
-                            const float s = remaining / stepLen;
-                            dx *= s; dy *= s;
-                        }
-                        dynamicDispSq[broadB.EntityIndex] = (used + std::sqrt(dx * dx + dy * dy)) *
-                                                            (used + std::sqrt(dx * dx + dy * dy));
-                    }
+                    const float distance = PhysicsLimitPositionCorrection(
+                        b, correction * inverseMassB, correctionUsed[broadB.EntityIndex], true);
+                    const float dx = contact.NormalX * distance, dy = contact.NormalY * distance;
                     b.GetTransform().Position.X += dx;
                     b.GetTransform().Position.Y += dy;
-                    broadB.X = b.GetTransform().Position.X;
-                    broadB.Y = b.GetTransform().Position.Y;
+                    broadB.X += dx;
+                    broadB.Y += dy;
                 }
         }
     }
@@ -2256,7 +3338,7 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
                 Entity& wallEntity = entities[wall.EntityIndex];
                 if (wallEntity.IsTrigger || !PhysicsLayersAllowCollision(dyn, wallEntity))
                     continue;
-                if (std::abs(wall.X - body.X) > wall.Radius + body.Radius ||
+                if (wall.MaxX < body.MinX || wall.MinX > body.MaxX ||
                     std::abs(wall.Y - body.Y) > wall.BroadHalfY + body.BroadHalfY)
                     continue;
                 Contact2D wallContact;
@@ -2265,11 +3347,12 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
                 constexpr float containmentThreshold = 0.03f;
                 if (wallContact.Penetration > containmentThreshold)
                 {
-                    const float wallCorrection = wallContact.Penetration - 0.01f;
+                    const float wallCorrection = PhysicsLimitPositionCorrection(
+                        dyn, wallContact.Penetration - 0.01f, correctionUsed[body.EntityIndex], true);
                     dyn.GetTransform().Position.X -= wallContact.NormalX * wallCorrection;
                     dyn.GetTransform().Position.Y -= wallContact.NormalY * wallCorrection;
-                    body.X = dyn.GetTransform().Position.X;
-                    body.Y = dyn.GetTransform().Position.Y;
+                    Body2D corrected;
+                    if (buildBody(body.EntityIndex, corrected)) body = corrected;
                     const float vn = dyn.Velocity.X * wallContact.NormalX +
                                      dyn.Velocity.Y * wallContact.NormalY;
                     if (vn > 0.0f)
@@ -2305,6 +3388,7 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
         EmitCollisionEvent(entityIDs.second, entityIDs.first, exitEvent);
     }
     m_ContactPairs = std::move(currentContacts);
+    EndSleepStep(scene, fixedDeltaTime);
 }
 
 void PhysicsWorld::Step(Scene& scene, bool world2D, float fixedDeltaTime)
@@ -2315,34 +3399,25 @@ void PhysicsWorld::Step(Scene& scene, bool world2D, float fixedDeltaTime)
         return;
     }
 
+    BeginSleepStep(scene, false);
     auto& entities = scene.GetEntities();
     std::unordered_map<uint64_t, std::pair<uint64_t, uint64_t>> currentContacts;
     currentContacts.reserve(std::max(m_ContactPairs.size(), entities.size() * 2));
     constexpr float gravity = -9.81f;
     constexpr int solverIterations = 10;
-    constexpr float maximumAngularSpeed = 40.0f;
-    constexpr float angularDampingPerSecond = 4.0f;
-    constexpr float terminalFallSpeed = 25.0f;
+    constexpr float angularDampingPerSecond = 0.35f;
 
     for (Entity& entity : entities)
     {
-        if (entity.IsEditorOnly() || !entity.PhysicsEnabled || entity.IsStatic)
+        if (entity.IsEditorOnly() || entity.IsFolder || entity.IsModel || !entity.Active || !entity.PhysicsEnabled || entity.IsStatic)
         {
             continue;
         }
 
+        if (IsSleeping(entity.GetID())) continue;
+
         if (entity.UseGravity)
-        {
-            // Arrasto quadrático do ar. Em velocidades baixas quase não altera
-            // a gravidade terrestre; em quedas longas sua força cresce até
-            // equilibrar g próximo à velocidade terminal configurada.
-            const float dragCoefficient = -gravity /
-                (terminalFallSpeed * terminalFallSpeed);
-            const float airDragAcceleration = -dragCoefficient *
-                entity.Velocity.Y * std::abs(entity.Velocity.Y);
-            entity.Velocity.Y +=
-                (gravity + airDragAcceleration) * fixedDeltaTime;
-        }
+            entity.Velocity.Y += gravity * fixedDeltaTime;
 
         // Amortecimento linear natural (arrasto do ar)
         constexpr float defaultLinearDamping = 0.05f;
@@ -2351,36 +3426,14 @@ void PhysicsWorld::Step(Scene& scene, bool world2D, float fixedDeltaTime)
         entity.Velocity.Y *= linDampFactor;
         entity.Velocity.Z *= linDampFactor;
 
-        // Clamp de velocidade linear para evitar tunneling catastrófico
-        constexpr float maximumLinearSpeed = 120.0f;
-        const float currentSpeedSq = PhysicsLengthSquared(entity.Velocity);
-        if (currentSpeedSq > maximumLinearSpeed * maximumLinearSpeed)
-        {
-            const float speedScale = maximumLinearSpeed / std::sqrt(currentSpeedSq);
-            entity.Velocity.X *= speedScale;
-            entity.Velocity.Y *= speedScale;
-            entity.Velocity.Z *= speedScale;
-        }
-
-        // Contatos fora do centro aplicam torque. Amortecimento angular configurável
-        // protege contra giro perpétuo e acúmulo de energia em contatos sucessivos.
         if (!entity.FreezeRotation)
         {
-            const float totalAngularDampRate = angularDampingPerSecond + 0.5f;
-            const float angularDamping = std::exp(-totalAngularDampRate * fixedDeltaTime);
+            const float angularDamping = std::exp(-angularDampingPerSecond * fixedDeltaTime);
             entity.AngularVelocity.X *= angularDamping;
             entity.AngularVelocity.Y *= angularDamping;
             entity.AngularVelocity.Z *= angularDamping;
 
-            const float angularSpeed = std::sqrt(
-                PhysicsLengthSquared(entity.AngularVelocity));
-            if (angularSpeed > maximumAngularSpeed)
-            {
-                const float scale = maximumAngularSpeed / angularSpeed;
-                entity.AngularVelocity.X *= scale;
-                entity.AngularVelocity.Y *= scale;
-                entity.AngularVelocity.Z *= scale;
-            }
+
         }
 
         Transform& transform = entity.GetTransform();
@@ -2393,6 +3446,7 @@ void PhysicsWorld::Step(Scene& scene, bool world2D, float fixedDeltaTime)
         if (!entity.FreezeRotation &&
             PhysicsLengthSquared(entity.AngularVelocity) > 0.000001f)
         {
+            const Vector3 oldMassCenter = PhysicsMassCenterWorld(entity);
             const float angularSpeed = std::sqrt(
                 PhysicsLengthSquared(entity.AngularVelocity));
             const glm::vec3 angularAxis(
@@ -2402,10 +3456,15 @@ void PhysicsWorld::Step(Scene& scene, bool world2D, float fixedDeltaTime)
             const glm::quat deltaRotation = glm::angleAxis(
                 angularSpeed * fixedDeltaTime, angularAxis);
             transform.Rotation = glm::normalize(deltaRotation * transform.Rotation);
+            const Vector3 newMassCenter = PhysicsMassCenterWorld(entity);
+            transform.Position = PhysicsAddScaled(transform.Position,
+                PhysicsSubtract(oldMassCenter, newMassCenter), 1.0f);
             const glm::vec3 euler = glm::degrees(glm::eulerAngles(transform.Rotation));
             transform.EulerRotation = Vector3(euler.x, euler.y, euler.z);
         }
     }
+
+    PhysicsSweepContinuousBodies(entities, fixedDeltaTime);
 
     std::vector<PhysicsBroadphaseBody> broadphaseBodies;
     std::vector<PhysicsCandidatePair> candidatePairs;
@@ -2419,23 +3478,41 @@ void PhysicsWorld::Step(Scene& scene, bool world2D, float fixedDeltaTime)
     {
         const Entity& entity = entities[entityIndex];
         if (entity.IsEditorOnly() || !entity.Active ||
-            !entity.PhysicsEnabled || !entity.ColliderEnabled)
+            !entity.ColliderEnabled || entity.IsFolder || entity.IsModel)
             continue;
 
         const Vector3 half = PhysicsBoxHalfExtents(entity);
         const float boxRadius = std::sqrt(
             half.X * half.X + half.Y * half.Y + half.Z * half.Z);
-        const float radius = world2D
+        float radius = world2D
             ? std::max({ half.X, half.Y, PhysicsSphereRadius(entity) })
             : std::max(boxRadius, PhysicsSphereRadius(entity));
-        const glm::vec3 center = PhysicsToGlm(PhysicsShapeCenterWorld(entity));
+        glm::vec3 center = PhysicsToGlm(PhysicsShapeCenterWorld(entity));
+        if (entity.HasTerrain())
+        {
+            const TerrainComponent& terrain = const_cast<Entity&>(entity).GetTerrainComponent();
+            const Transform& t = const_cast<Entity&>(entity).GetTransform();
+            const float x = std::abs(t.Scale.X) * terrain.Size * 0.5f;
+            const float z = std::abs(t.Scale.Z) * terrain.Size * 0.5f;
+            // Height samples are local to the terrain origin, including
+            // negative heights. Use the mesh bounds when available.
+            float height = std::abs(t.Scale.Y * terrain.HeightScale);
+            const auto& mesh = const_cast<Entity&>(entity).GetMeshComponent().MeshData;
+            if (mesh && mesh->HasCpuGeometry())
+                height = std::max(height, std::abs(t.Scale.Y) *
+                    (std::abs(mesh->GetBoundingCenter().y) + mesh->GetBoundingHalfExtents().y));
+            center = PhysicsToGlm(t.Position);
+            radius = std::sqrt(x*x + height*height + z*z);
+        }
+        if (entity.PhysicsEnabled && !entity.IsStatic)
+            radius += 0.25f;
         broadphaseBodies.push_back({
             entityIndex,
             center,
             radius,
             center.x - radius,
             center.x + radius,
-            entity.IsStatic
+            entity.IsStatic || !entity.PhysicsEnabled
         });
     }
 
@@ -2486,12 +3563,22 @@ void PhysicsWorld::Step(Scene& scene, bool world2D, float fixedDeltaTime)
             return a.A != b.A ? a.A < b.A : a.B < b.B;
         });
 
+    std::vector<float> correctionUsed(entities.size(), 0.0f);
     for (int iteration = 0; iteration < solverIterations; ++iteration)
     {
         for (const PhysicsCandidatePair& pair : candidatePairs)
         {
                 if (pair.A >= entities.size() || pair.B >= entities.size())
                     continue;
+                if (iteration > 0)
+                {
+                    const Entity& a = entities[pair.A];
+                    const Entity& b = entities[pair.B];
+                    if (a.IsTrigger || b.IsTrigger) continue;
+                    if ((a.IsStatic || !a.PhysicsEnabled || IsSleeping(a.GetID())) &&
+                        (b.IsStatic || !b.PhysicsEnabled || IsSleeping(b.GetID())))
+                        continue;
+                }
                 PhysicsContact contact;
                 uint64_t entityAID = 0;
                 uint64_t entityBID = 0;
@@ -2504,8 +3591,12 @@ void PhysicsWorld::Step(Scene& scene, bool world2D, float fixedDeltaTime)
                     Entity& b = entities[pair.B];
                     if (!PhysicsLayersAllowCollision(a, b))
                         continue;
-                    if (!PhysicsComputeContact(a, b, contact))
-                        continue;
+                    const uint64_t key = PhysicsPairKey(a.GetID(), b.GetID());
+                    if (!GetRestingContact(a, b, key, contact.Normal, contact.Point, contact.Penetration))
+                    {
+                        if (!PhysicsComputeContact(a, b, contact)) continue;
+                        CacheRestingContact(a, b, key, contact.Normal, contact.Point, contact.Penetration);
+                    }
 
                     entityAID = a.GetID();
                     entityBID = b.GetID();
@@ -2521,153 +3612,62 @@ void PhysicsWorld::Step(Scene& scene, bool world2D, float fixedDeltaTime)
                             : (wasPreviouslyTouching ? 1 : 0);
                         const Vector3 relativeVelocity = PhysicsSubtract(b.Velocity, a.Velocity);
                         const float closingSpeed = std::max(0.0f, -PhysicsDot(relativeVelocity, contact.Normal));
-                        const float inverseMassA = a.IsStatic ? 0.0f : 1.0f / std::max(0.001f, a.Mass);
-                        const float inverseMassB = b.IsStatic ? 0.0f : 1.0f / std::max(0.001f, b.Mass);
-                        const float inverseMassSum = inverseMassA + inverseMassB;
-                        pendingImpulse = inverseMassSum > 0.0f
-                            ? closingSpeed / inverseMassSum
-                            : 0.0f;
+                        const float invA = (a.IsStatic || !a.PhysicsEnabled) ? 0.0f : 1.0f / std::max(0.001f, a.Mass);
+                        const float invB = (b.IsStatic || !b.PhysicsEnabled) ? 0.0f : 1.0f / std::max(0.001f, b.Mass);
+                        pendingImpulse = invA + invB > 0.0f ? closingSpeed / (invA + invB) : 0.0f;
                     }
                     eventContactPoint = contact.Point;
                 }
                 const Vector3 eventContactNormal = contact.Normal;
-
-                // Preserve collision callback timing while reacquiring entities
-                // afterward: a script may instantiate an object and reallocate
-                // the scene's entity vector during the callback.
                 if (pendingCollisionEvent >= 0)
                 {
-                    EmitCollisionEvent(
-                        entityAID, entityBID, pendingCollisionEvent,
+                    EmitCollisionEvent(entityAID, entityBID, pendingCollisionEvent,
                         eventContactPoint.X, eventContactPoint.Y, eventContactPoint.Z,
-                        -eventContactNormal.X, -eventContactNormal.Y, -eventContactNormal.Z,
-                        pendingImpulse);
-                    EmitCollisionEvent(
-                        entityBID, entityAID, pendingCollisionEvent,
+                        -eventContactNormal.X, -eventContactNormal.Y, -eventContactNormal.Z, pendingImpulse);
+                    EmitCollisionEvent(entityBID, entityAID, pendingCollisionEvent,
                         eventContactPoint.X, eventContactPoint.Y, eventContactPoint.Z,
-                        eventContactNormal.X, eventContactNormal.Y, eventContactNormal.Z,
-                        pendingImpulse);
+                        eventContactNormal.X, eventContactNormal.Y, eventContactNormal.Z, pendingImpulse);
                 }
-
                 if (pair.A >= entities.size() || pair.B >= entities.size() ||
-                    entities[pair.A].GetID() != entityAID ||
-                    entities[pair.B].GetID() != entityBID)
+                    entities[pair.A].GetID() != entityAID || entities[pair.B].GetID() != entityBID)
                     continue;
                 Entity& a = entities[pair.A];
                 Entity& b = entities[pair.B];
-
-                if (pendingTrigger || a.IsTrigger || b.IsTrigger)
-                    continue;
-
-                const float inverseMassA = a.IsStatic ? 0.0f : 1.0f / std::max(0.001f, a.Mass);
-                const float inverseMassB = b.IsStatic ? 0.0f : 1.0f / std::max(0.001f, b.Mass);
+                if (pendingTrigger || a.IsTrigger || b.IsTrigger) continue;
+                UpdateSleepingContact(a, b, contact.Normal, contact.Penetration);
+                const bool sleepA = IsSleeping(a.GetID()), sleepB = IsSleeping(b.GetID());
+                const bool dynamicA = a.PhysicsEnabled && !a.IsStatic && !sleepA;
+                const bool dynamicB = b.PhysicsEnabled && !b.IsStatic && !sleepB;
+                const float inverseMassA = dynamicA ? 1.0f / std::max(0.001f, a.Mass) : 0.0f;
+                const float inverseMassB = dynamicB ? 1.0f / std::max(0.001f, b.Mass) : 0.0f;
                 const float inverseMassSum = inverseMassA + inverseMassB;
-                if (inverseMassSum > 0.0f)
-                {
-                    constexpr float penetrationSlop = 0.004f;
-                    constexpr float correctionPercent = 0.35f;
-                    const float correction =
-                        std::max(0.0f, contact.Penetration - penetrationSlop) *
-                        correctionPercent / inverseMassSum;
+                if (inverseMassSum <= 0.0f) continue;
 
-                    if (!a.IsStatic)
-                    {
-                        a.GetTransform().Position = PhysicsAddScaled(
-                            a.GetTransform().Position,
-                            contact.Normal,
-                            -correction * inverseMassA
-                        );
-                    }
-                    if (!b.IsStatic)
-                    {
-                        b.GetTransform().Position = PhysicsAddScaled(
-                            b.GetTransform().Position,
-                            contact.Normal,
-                            correction * inverseMassB
-                        );
-                    }
-                }
+                const float friction = std::sqrt(std::clamp(a.Friction, 0.0f, 1.0f) *
+                                                 std::clamp(b.Friction, 0.0f, 1.0f));
+                const PhysicsBoxManifold manifold = PhysicsBuildBoxManifold(a, b, contact);
+                for (size_t point = 0; point < manifold.Count; ++point)
+                    PhysicsApplyImpulse(a, b, contact.Normal,
+                        iteration == 0 ? std::min(a.Restitution, b.Restitution) : 0.0f,
+                        friction, manifold.Points[point], sleepA, sleepB);
 
-                const float combinedFriction = std::sqrt(
-                    std::clamp(a.Friction, 0.0f, 1.0f) *
-                    std::clamp(b.Friction, 0.0f, 1.0f)
-                );
-                // Em plataformas horizontais, use a resultante da área de
-                // apoio: no interior ela passa sob o centro de massa; na borda
-                // fica limitada ao contorno real da superfície.
-                bool centerOfMassInsideSupport = true;
-                bool hasHorizontalStaticSupport = false;
-                if ((a.IsStatic != b.IsStatic) &&
-                    std::abs(contact.Normal.Y) > 0.80f)
+                // Correct overlap once per pair, independently of manifold size.
+                constexpr float penetrationSlop = 0.001f;
+                constexpr float correctionPercent = 0.35f;
+                const float correction = std::max(0.0f, contact.Penetration - penetrationSlop) *
+                                         correctionPercent / inverseMassSum;
+                if (pair.A >= correctionUsed.size() || pair.B >= correctionUsed.size()) continue;
+                if (dynamicA)
                 {
-                    Entity& dynamicBody = a.IsStatic ? b : a;
-                    Entity& staticSurface = a.IsStatic ? a : b;
-                    const Vector3 surfaceToBodyNormal = a.IsStatic
-                        ? contact.Normal
-                        : Vector3(-contact.Normal.X, -contact.Normal.Y, -contact.Normal.Z);
-                    Vector3 supportPoint;
-                    if (PhysicsStaticSupportPoint(
-                            staticSurface, dynamicBody, surfaceToBodyNormal, supportPoint))
-                    {
-                        contact.Point = supportPoint;
-                        hasHorizontalStaticSupport = true;
-                        const Vector3& center = dynamicBody.GetTransform().Position;
-                        constexpr float supportTolerance = 0.001f;
-                        centerOfMassInsideSupport =
-                            std::abs(center.X - supportPoint.X) <= supportTolerance &&
-                            std::abs(center.Z - supportPoint.Z) <= supportTolerance;
-                    }
+                    const float distance = PhysicsLimitPositionCorrection(
+                        a, correction * inverseMassA, correctionUsed[pair.A], false);
+                    a.GetTransform().Position = PhysicsAddScaled(a.GetTransform().Position, contact.Normal, -distance);
                 }
-                PhysicsApplyImpulse(
-                    a,
-                    b,
-                    contact.Normal,
-                    iteration == 0
-                        ? std::min(a.Restitution, b.Restitution)
-                        : 0.0f,
-                    combinedFriction,
-                    contact.Point
-                );
-                // Resistência ao rolamento: uma única ponta de contato pode
-                // gerar torque num cubo apoiado, mas esse torque não deve ser
-                // reaplicado indefinidamente quando o corpo já está em repouso.
-                // Só estabiliza repouso sobre piso quase horizontal. Rampa,
-                // deslizamento e saída de borda precisam conservar a velocidade
-                // tangencial para que o corpo possa entrar em voo balístico.
-                if ((a.IsStatic || b.IsStatic) &&
-                    hasHorizontalStaticSupport &&
-                    centerOfMassInsideSupport)
+                if (dynamicB)
                 {
-                    const Vector3 relativeVelocity = PhysicsSubtract(
-                        b.Velocity, a.Velocity);
-                    const float normalSpeed = std::abs(
-                        PhysicsDot(relativeVelocity, contact.Normal));
-                    if (normalSpeed < 0.15f)
-                    {
-                        const float rollingDamping = std::exp(
-                            -24.0f * fixedDeltaTime /
-                            static_cast<float>(solverIterations));
-                        auto dampBody = [&](Entity& body)
-                        {
-                            if (body.IsStatic || body.FreezeRotation)
-                                return;
-                            body.AngularVelocity.X *= rollingDamping;
-                            body.AngularVelocity.Y *= rollingDamping;
-                            body.AngularVelocity.Z *= rollingDamping;
-                            if (std::abs(body.Velocity.Y) < 0.08f &&
-                                std::abs(body.Velocity.X) < 0.08f &&
-                                std::abs(body.Velocity.Z) < 0.08f)
-                                body.Velocity = Vector3(0.0f, 0.0f, 0.0f);
-                            if (std::abs(body.AngularVelocity.X) < 0.02f)
-                                body.AngularVelocity.X = 0.0f;
-                            if (std::abs(body.AngularVelocity.Y) < 0.02f)
-                                body.AngularVelocity.Y = 0.0f;
-                            if (std::abs(body.AngularVelocity.Z) < 0.02f)
-                                body.AngularVelocity.Z = 0.0f;
-                        };
-                        dampBody(a);
-                        dampBody(b);
-                    }
+                    const float distance = PhysicsLimitPositionCorrection(
+                        b, correction * inverseMassB, correctionUsed[pair.B], false);
+                    b.GetTransform().Position = PhysicsAddScaled(b.GetTransform().Position, contact.Normal, distance);
                 }
 
         }
@@ -2689,6 +3689,7 @@ void PhysicsWorld::Step(Scene& scene, bool world2D, float fixedDeltaTime)
             entityIDs.second, entityIDs.first, exitEvent);
     }
     m_ContactPairs = std::move(currentContacts);
+    EndSleepStep(scene, fixedDeltaTime);
 }
 
 namespace
@@ -2813,9 +3814,12 @@ bool PhysicsWorld::Raycast(Scene& scene, const Vector3& rayOrigin,
         float candidateDistance = closestDistance;
         glm::vec3 candidateNormal(0.0f);
         bool candidateHit = false;
+        bool meshSurfaceHit = false;
 
         const auto& mesh = entity.GetMeshComponent().MeshData;
-        if (entity.Collider == Entity::ColliderShape::ConvexMesh && mesh && mesh->HasCpuGeometry())
+        if ((entity.Collider == Entity::ColliderShape::ConvexMesh ||
+             entity.Collider == Entity::ColliderShape::SmartMesh) &&
+            mesh && mesh->HasCpuGeometry() && mesh->GetPrimitiveType() == GL_TRIANGLES)
         {
             const auto& vertices = mesh->GetVertices();
             for (size_t i = 0; i + 2 < vertices.size(); i += 3)
@@ -2837,6 +3841,7 @@ bool PhysicsWorld::Raycast(Scene& scene, const Vector3& rayOrigin,
                     candidateDistance = t;
                     candidateNormal = n;
                     candidateHit = true;
+                    meshSurfaceHit = true;
                 }
             }
         }
@@ -2984,10 +3989,12 @@ bool PhysicsWorld::Raycast(Scene& scene, const Vector3& rayOrigin,
         }
 
         if (!candidateHit || candidateDistance >= closestDistance) continue;
-        glm::vec3 worldNormal = rotation * (candidateNormal / glm::vec3(
-            std::copysign(std::max(scale.x, 1e-6f), transform.Scale.X),
-            std::copysign(std::max(scale.y, 1e-6f), transform.Scale.Y),
-            std::copysign(std::max(scale.z, 1e-6f), transform.Scale.Z)));
+        glm::vec3 worldNormal = meshSurfaceHit
+            ? rotation * candidateNormal
+            : rotation * (candidateNormal / glm::vec3(
+                std::copysign(std::max(scale.x, 1e-6f), transform.Scale.X),
+                std::copysign(std::max(scale.y, 1e-6f), transform.Scale.Y),
+                std::copysign(std::max(scale.z, 1e-6f), transform.Scale.Z)));
         if (glm::length(worldNormal) < 1e-6f) continue;
         worldNormal = glm::normalize(worldNormal);
         const glm::vec3 worldPoint = worldOrigin + normalizedWorldDirection * candidateDistance;
@@ -3056,26 +4063,16 @@ int PhysicsWorld::RunRegressionTests()
     check(fallingSphere.Velocity.Y < -8.0f && fallingSphere.Velocity.Y > -11.0f,
           "aceleracao gravitacional proxima de -9.81 m/s^2");
 
-    // A resistência aerodinâmica deve crescer com a velocidade: queda longa
-    // converge suavemente para uma velocidade terminal, sem clamp brusco.
+    // Sem arrasto quadrático implícito, a queda livre segue a gravidade.
     m_Scene.Clear();
     Entity& longFall = m_Scene.CreateEntity();
     configureBody(longFall, Vector3(0.0f, 1000.0f, 0.0f), false,
                   Entity::ColliderShape::Sphere);
     longFall.ColliderEnabled = false;
-    float previousFallSpeed = 0.0f;
-    bool fallSpeedChangedSmoothly = true;
     for (int i = 0; i < 600; ++i)
-    {
-        previousFallSpeed = longFall.Velocity.Y;
         SimulatePhysicsStep(step);
-        fallSpeedChangedSmoothly = fallSpeedChangedSmoothly &&
-            std::abs(longFall.Velocity.Y - previousFallSpeed) < 0.5f;
-    }
-    check(longFall.Velocity.Y < -20.0f && longFall.Velocity.Y > -36.0f,
-          "queda longa se aproxima de velocidade terminal moderada");
-    check(fallSpeedChangedSmoothly,
-          "resistencia do ar reduz a aceleracao progressivamente sem salto de velocidade");
+    check(longFall.Velocity.Y < -70.0f,
+          "queda longa preserva aceleracao gravitacional sem limite artificial");
 
     // Um corpo lançado preserva velocidade horizontal, sobe e depois retorna
     // em arco sob ação contínua da gravidade.

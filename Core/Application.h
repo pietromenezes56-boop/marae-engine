@@ -44,7 +44,6 @@ struct ProjectConfig
     std::string     ScenePath;    // arquivo .scene inicial (pode ser vazio)
     GraphicsQuality Quality = GraphicsQuality::Balanced;
     ProjectWorldType WorldType = ProjectWorldType::World3D;
-    bool HardwareRiskAccepted = false;
     GraphicsAPI Graphics = GraphicsAPI::OpenGL;
     bool PersistEditorSettings = true;
     bool RuntimeGame = false;
@@ -195,9 +194,8 @@ public:
     float& GetShadowIntensity();
     float& GetAmbientLight();
     GraphicsQuality GetGraphicsQuality() const { return m_GraphicsQuality; }
-    bool IsGraphicsSafetyFallbackActive() const { return m_GraphicsSafetyFallbackActive; }
-    // userInitiated: escolha explicita do usuario na UI. Nesse caso o preset
-    // pedido e aplicado de verdade, liberando o fallback de seguranca da GPU.
+    bool IsGraphicsAutoAdjusted() const { return m_GraphicsAutoAdjusted; }
+    GraphicsQuality GetConfiguredGraphicsQuality() const { return m_ProjectConfig.Quality; }
     void SetGraphicsQuality(GraphicsQuality quality, bool userInitiated = false);
     void ToggleSettings();
     void SetShowTimeline(bool show);
@@ -482,12 +480,15 @@ private:
     bool m_ShowAxis = true;
     bool m_ShowUIInEditor = true;
     float m_GridRenderDistance = 500.0f;
-    float m_ShadowIntensity = 0.5f;
-    float m_AmbientLight = 0.35f;
+    float m_ShadowIntensity = 1.0f;
+    float m_AmbientLight = 1.0f;
     GraphicsQuality m_GraphicsQuality = GraphicsQuality::Balanced;
-    // Quando a GPU exige um perfil temporariamente mais leve, preserve a
-    // qualidade escolhida e não grave o fallback como preferência do projeto.
-    bool m_GraphicsSafetyFallbackActive = false;
+    // O perfil pode cair temporariamente após um gargalo sustentado. A escolha
+    // salva do projeto permanece em m_ProjectConfig.Quality.
+    bool m_GraphicsAutoAdjusted = false;
+    double m_GraphicsLowFpsSeconds = 0.0;
+    double m_GraphicsAutoCooldownSeconds = 0.0;
+    double m_GraphicsAutoLastCheckTime = 0.0;
     bool m_ShowGridBeforePlay = true;
     bool m_ShowAxisBeforePlay = true;
     bool m_PlayEditorVisualsSnapshotValid = false;

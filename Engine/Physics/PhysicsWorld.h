@@ -11,10 +11,14 @@
 #include <cstdint>
 #include <functional>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
+#include <vector>
+#include <glm/gtc/quaternion.hpp>
 #include "../../Math/Vector3.h"
 
 class Scene;
+class Entity;
 
 class PhysicsWorld
 {
@@ -61,6 +65,47 @@ public:
     static int RunRegressionTests();
 
 private:
+    struct SleepPose
+    {
+        uint64_t ID = 0;
+        Vector3 Position, Scale;
+        glm::quat Rotation{1, 0, 0, 0};
+        int Collider = 0, Layer = 0;
+        uint32_t Mask = 0;
+        uint64_t MeshRevision = 0;
+        const void* MeshIdentity = nullptr;
+        float Mass = 0, Friction = 0, Restitution = 0;
+        bool Active = false, ColliderEnabled = false, PhysicsEnabled = false;
+        bool Static = false, Trigger = false, Gravity = false, Frozen = false;
+    };
+    struct SleepState
+    {
+        float QuietTime = 0;
+        bool Sleeping = false;
+        SleepPose Pose;
+        std::vector<SleepPose> Supports;
+    };
+    struct RestingContact
+    {
+        SleepPose A, B;
+        Vector3 Normal, Point;
+        float Penetration = 0;
+    };
+    static SleepPose CaptureSleepPose(const Entity& entity);
+    static bool SameSleepPose(const SleepPose& a, const SleepPose& b);
+    void BeginSleepStep(Scene& scene, bool world2D);
+    void EndSleepStep(Scene& scene, float dt);
+    bool IsSleeping(uint64_t id) const;
+    void WakeBody(uint64_t id);
+    void UpdateSleepingContact(Entity& a, Entity& b, const Vector3& normal, float penetration);
+    bool GetRestingContact(const Entity& a, const Entity& b, uint64_t key,
+                           Vector3& normal, Vector3& point, float& penetration) const;
+    void CacheRestingContact(const Entity& a, const Entity& b, uint64_t key,
+                             const Vector3& normal, const Vector3& point, float penetration);
+    std::unordered_map<uint64_t, SleepState> m_SleepStates;
+    std::unordered_set<uint64_t> m_SupportedBodies;
+    std::unordered_map<uint64_t, RestingContact> m_RestingContacts;
+    bool m_SleepWorld2D = false;
     void EmitCollisionEvent(uint64_t entityA, uint64_t entityB, int eventType,
                             float cx = 0.0f, float cy = 0.0f, float cz = 0.0f,
                             float nx = 0.0f, float ny = 0.0f, float nz = 0.0f,

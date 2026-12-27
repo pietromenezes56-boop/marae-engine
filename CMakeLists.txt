@@ -51,6 +51,7 @@ set(MARAE_SOURCES
     Editor/InspectorPanel/InspectorPanel.cpp
     Editor/MenuBar/MenuBar.cpp
     Editor/Modeling/MeshPainter.cpp
+    Editor/Modeling/SculptBrush.cpp
     Editor/Modeling/MeshTopology.cpp
     Editor/Modeling/ModelingOperations.cpp
     Editor/Modeling/ModelingToolset.cpp
@@ -164,6 +165,8 @@ set(MARAE_SOURCES
     ThirdParty/Liodas/src/optional/liodas_opt_meta.c
     ThirdParty/Liodas/src/optional/liodas_opt_random.c
     ThirdParty/Liodas/src/optional/liodas_opt_scene.c
+    ThirdParty/Liodas/src/optional/liodas_opt_math.c
+    ThirdParty/Liodas/src/optional/liodas_opt_gamedev.c
     ThirdParty/Liodas/src/vm/liodas_compiler.c
     ThirdParty/Liodas/src/vm/liodas_core.c
     ThirdParty/Liodas/src/vm/liodas_debug.c

@@ -23,8 +23,6 @@ namespace
     // um erro de borda seria perceptível.
     constexpr float kMaxFootprintFraction = 0.40f;
 
-    // Slot de buffer por thread, para rasterização paralela sem corrida.
-    thread_local unsigned int g_RasterSlot = std::numeric_limits<unsigned int>::max();
 }
 
 void OcclusionCuller::SetResolution(int width, int height)
@@ -91,7 +89,7 @@ void OcclusionCuller::AddOccluderMesh(const std::vector<Vertex>& vertices,
             const glm::vec4 clip = m_ViewProjection * world;
             // vértices atrás do plano próximo são descartados: reduz a pegada
             // do oclusor (nunca aumenta), o que mantém o resultado seguro.
-            if (clip.w <= 0.0001f)
+            if (clip.w <= 0.0001f || clip.z <= -clip.w || clip.z >= clip.w)
             {
                 valid = false;
                 break;
@@ -102,8 +100,9 @@ void OcclusionCuller::AddOccluderMesh(const std::vector<Vertex>& vertices,
             const float ndcZ = clip.z * invW;
             tri.x[v] = (ndcX * 0.5f + 0.5f) * static_cast<float>(m_Width);
             tri.y[v] = (0.5f - ndcY * 0.5f) * static_cast<float>(m_Height);
-            tri.depthNum[v] = ndcZ * invW;
-            tri.depthDen[v] = invW;
+            // NDC depth is already linear in screen-space barycentric coordinates.
+            tri.depthNum[v] = ndcZ;
+            tri.depthDen[v] = 1.0f;
         }
         if (!valid)
             continue;
@@ -135,7 +134,8 @@ void OcclusionCuller::RasterizeTriangle(const ScreenTriangle& tri, std::vector<f
     const float x1 = tri.x[1], y1 = tri.y[1];
     const float x2 = tri.x[2], y2 = tri.y[2];
     const float denom = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2);
-    if (std::abs(denom) < 1e-6f)
+    // Screen Y is inverted. Back faces are not drawn by the 3D renderer.
+    if (denom >= -1e-6f)
         return;
     const float invDenom = 1.0f / denom;
 
@@ -144,18 +144,26 @@ void OcclusionCuller::RasterizeTriangle(const ScreenTriangle& tri, std::vector<f
         const float pixY = static_cast<float>(py) + 0.5f;
         for (int px = minX; px <= maxX; ++px)
         {
-            const float pixX = static_cast<float>(px) + 0.5f;
-            const float l0 = ((y1 - y2) * (pixX - x2) + (x2 - x1) * (pixY - y2)) * invDenom;
-            const float l1 = ((y2 - y0) * (pixX - x2) + (x0 - x2) * (pixY - y2)) * invDenom;
-            const float l2 = 1.0f - l0 - l1;
-            if (l0 < 0.0f || l1 < 0.0f || l2 < 0.0f)
-                continue;
-
-            const float den = l0 * tri.depthDen[0] + l1 * tri.depthDen[1] + l2 * tri.depthDen[2];
-            if (den <= 1e-9f)
-                continue;
-            const float num = l0 * tri.depthNum[0] + l1 * tri.depthNum[1] + l2 * tri.depthNum[2];
-            const float depth = num / den;
+            // Only mark cells fully covered by this triangle. Store the farthest
+            // corner depth so a partial edge can never hide visible geometry.
+            float depth = -1.0f;
+            bool covered = true;
+            for (int corner = 0; corner < 4; ++corner)
+            {
+                const float cx = static_cast<float>(px + (corner & 1));
+                const float cy = pixY - 0.5f + static_cast<float>((corner >> 1) & 1);
+                const float l0 = ((y1 - y2) * (cx - x2) + (x2 - x1) * (cy - y2)) * invDenom;
+                const float l1 = ((y2 - y0) * (cx - x2) + (x0 - x2) * (cy - y2)) * invDenom;
+                const float l2 = 1.0f - l0 - l1;
+                if (l0 < 0.00001f || l1 < 0.00001f || l2 < 0.00001f)
+                {
+                    covered = false;
+                    break;
+                }
+                depth = std::max(depth, l0 * tri.depthNum[0] +
+                    l1 * tri.depthNum[1] + l2 * tri.depthNum[2]);
+            }
+            if (!covered) continue;
 
             float& slot = target[static_cast<size_t>(py) * static_cast<size_t>(m_Width) + static_cast<size_t>(px)];
             if (depth < slot)
@@ -182,16 +190,13 @@ void OcclusionCuller::EndOccluders()
         std::fill(m_ThreadDepth[static_cast<size_t>(i)].begin(),
                   m_ThreadDepth[static_cast<size_t>(i)].end(), kNoOccluder);
 
-    std::atomic<unsigned int> slotCounter{ 0 };
     const size_t triangleCount = m_Triangles.size();
-    jobs.ParallelFor(triangleCount, 64,
-        [this, &slotCounter](size_t index)
+    // Each job owns one buffer, independent of which worker executes it.
+    jobs.ParallelFor(static_cast<size_t>(slotCount), 1,
+        [this, slotCount, triangleCount](size_t slot)
         {
-            if (g_RasterSlot == std::numeric_limits<unsigned int>::max())
-                g_RasterSlot = slotCounter.fetch_add(1, std::memory_order_relaxed);
-            if (g_RasterSlot >= m_ThreadDepth.size())
-                return;
-            RasterizeTriangle(m_Triangles[index], m_ThreadDepth[g_RasterSlot]);
+            for (size_t index = slot; index < triangleCount; index += static_cast<size_t>(slotCount))
+                RasterizeTriangle(m_Triangles[index], m_ThreadDepth[slot]);
         });
 
     // Mescla os buffers por thread tomando a profundidade mais próxima (mínimo).
@@ -256,22 +261,18 @@ bool OcclusionCuller::IsSphereOccluded(const glm::vec3& center, float radius) co
     if (spanX * spanY > kMaxFootprintFraction * bufferArea)
         return false;
 
-    const int samplesX = std::clamp(static_cast<int>(spanX / 8.0f), 3, 12);
-    const int samplesY = std::clamp(static_cast<int>(spanY / 8.0f), 3, 12);
-
-    for (int iy = 0; iy < samplesY; ++iy)
+    // Test every covered cell, including the boundary. Sparse samples can miss
+    // a window or gap and incorrectly remove a visible object.
+    const int minX = static_cast<int>(std::floor(minSx));
+    const int maxX = static_cast<int>(std::ceil(maxSx));
+    const int minY = static_cast<int>(std::floor(minSy));
+    const int maxY = static_cast<int>(std::ceil(maxSy));
+    if (minX < 0 || minY < 0 || maxX >= m_Width || maxY >= m_Height)
+        return false;
+    for (int py = minY; py <= maxY; ++py)
     {
-        const float sy = minSy + (static_cast<float>(iy) + 0.5f) / static_cast<float>(samplesY) * spanY;
-        const int py = static_cast<int>(sy);
-        if (py < 0 || py >= m_Height)
-            return false;
-        for (int ix = 0; ix < samplesX; ++ix)
+        for (int px = minX; px <= maxX; ++px)
         {
-            const float sx = minSx + (static_cast<float>(ix) + 0.5f) / static_cast<float>(samplesX) * spanX;
-            const int px = static_cast<int>(sx);
-            if (px < 0 || px >= m_Width)
-                return false;
-
             const float occluderDepth =
                 m_Depth[static_cast<size_t>(py) * static_cast<size_t>(m_Width) + static_cast<size_t>(px)];
             if (occluderDepth >= kNoOccluder - 1e-6f)
@@ -340,12 +341,27 @@ int OcclusionCuller::RunRegressionTests()
         culler.EndOccluders();
 
         check(culler.GetRasterizedTriangles() == 2, "OcclusionCuller rasteriza os 2 triangulos do quad");
-        check(culler.IsSphereOccluded(glm::vec3(0.0f, 0.0f, -1.0f), 0.2f),
+        check(culler.IsSphereOccluded(glm::vec3(-0.6f, 0.6f, -1.0f), 0.1f),
               "Esfera atras do oclusor e considerada ocluida");
+        check(!culler.IsSphereOccluded(glm::vec3(0.0f, 0.0f, -1.0f), 0.2f),
+              "Borda sem cobertura completa permanece visivel");
         check(!culler.IsSphereOccluded(glm::vec3(0.0f, 0.0f, 1.0f), 0.2f),
               "Esfera na frente do oclusor permanece visivel");
         check(!culler.IsSphereOccluded(glm::vec3(1.9f, 0.0f, -1.0f), 0.05f),
               "Esfera fora da pegada do oclusor permanece visivel");
+
+        const glm::mat4 perspective = glm::perspective(glm::radians(60.0f), 1.0f, 0.1f, 30.0f);
+        for (int frame = 0; frame < 4; ++frame)
+        {
+            const glm::vec3 eye(0.05f * static_cast<float>(frame), 0.0f, 5.0f);
+            culler.BeginFrame(perspective * glm::lookAt(eye, glm::vec3(0.0f), glm::vec3(0, 1, 0)));
+            culler.AddOccluderMesh(quad, glm::mat4(1.0f), 100);
+            culler.EndOccluders();
+            check(!culler.IsSphereOccluded(glm::vec3(-0.6f, 0.6f, 1.0f), 0.1f),
+                  "Objeto na frente permanece visivel com camera em movimento");
+            check(!culler.IsSphereOccluded(glm::vec3(1.9f, 0.0f, -1.0f), 0.05f),
+                  "Objeto fora do oclusor permanece visivel com camera em movimento");
+        }
     }
 
     return failures;

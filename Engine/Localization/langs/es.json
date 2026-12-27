@@ -310,7 +310,6 @@
   "ai.configure_hint": "Seleccione el proveedor y configúrelo. Ctrl+Intro envía.",
   "ai.thinking": "Pensando en el contexto de la escena y del proyecto...",
   "settings.quality_hint": "Muy bajo: sombras ligeras | Bajo: sombras básicas | Medio: coste medio | Alto: alta calidad | Súper alto: máxima calidad",
-  "settings.graphics_safety_fallback": "Protección de GPU activa: modo Rendimiento temporal; las sombras básicas siguen activas.",
   "code.no_errors": "Sin errores",
   "code.no_issues": "No se encontraron problemas.",
   "code.problems": "Problemas",

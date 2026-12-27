@@ -186,6 +186,7 @@
     <ClCompile Include="Editor\Modeling\MeshTopology.cpp" />
     <ClCompile Include="Editor\Modeling\ModelingToolset.cpp" />
     <ClCompile Include="Editor\Modeling\MeshPainter.cpp" />
+    <ClCompile Include="Editor\Modeling\SculptBrush.cpp" />
     <ClCompile Include="Editor\Panels\AIPanel\AIPanel.cpp" />
     <ClCompile Include="Editor\Panels\AIPanel\AIHttp.cpp" />
     <ClCompile Include="Editor\Panels\AIPanel\NexoLocal.cpp" />
@@ -305,6 +306,8 @@
     <ClCompile Include="ThirdParty\Liodas\src\optional\liodas_opt_meta.c" />
     <ClCompile Include="ThirdParty\Liodas\src\optional\liodas_opt_random.c" />
     <ClCompile Include="ThirdParty\Liodas\src\optional\liodas_opt_scene.c" />
+    <ClCompile Include="ThirdParty\Liodas\src\optional\liodas_opt_math.c" />
+    <ClCompile Include="ThirdParty\Liodas\src\optional\liodas_opt_gamedev.c" />
     <ClCompile Include="ThirdParty\imgui-master\imgui-master\backends\imgui_impl_glfw.cpp" />
     <ClCompile Include="ThirdParty\imgui-master\imgui-master\backends\imgui_impl_opengl3.cpp" />
     <ClCompile Include="ThirdParty\imgui-master\imgui-master\backends\imgui_impl_vulkan.cpp">
@@ -343,6 +346,7 @@
     <ClInclude Include="Editor\Modeling\ModelingSelection.h" />
     <ClInclude Include="Editor\Modeling\ModelingToolset.h" />
     <ClInclude Include="Editor\Modeling\MeshPainter.h" />
+    <ClInclude Include="Editor\Modeling\SculptBrush.h" />
     <ClInclude Include="Editor\Panels\AIPanel\AIPanel.h" />
     <ClInclude Include="Editor\Panels\AIPanel\AIHttp.h" />
     <ClInclude Include="Editor\MenuBar\MenuBar.h" />

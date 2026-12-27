@@ -1,0 +1,1336 @@
+// gamedev.liodas — a self-contained gameplay toolkit written in pure Liodas.
+//
+//   import "gamedev" for PhysicsWorld2D, Quadtree, AStar, Fsm, Tween, ...
+//
+// Covers 2D physics, spatial partitioning, grid pathfinding, steering
+// behaviours, finite state machines, tweening/easing, procedural noise,
+// an event bus, object pools, cooldowns, a follow camera, tile maps,
+// CPU particles and lightweight JSON snapshots. Everything runs headless
+// in software, so it is usable from the CLI, the VM and any host.
+
+// ---------------------------------------------------------------------------
+// Aabb — axis-aligned bounding box in 2D.
+// ---------------------------------------------------------------------------
+
+class Aabb {
+  construct new(minX = 0, minY = 0, maxX = 0, maxY = 0) {
+    _minX = minX
+    _minY = minY
+    _maxX = maxX
+    _maxY = maxY
+  }
+
+  minX { _minX }
+  minY { _minY }
+  maxX { _maxX }
+  maxY { _maxY }
+
+  static fromCenter(cx, cy, w, h) {
+    return Aabb.new(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+  }
+
+  centerX { (_minX + _maxX) / 2 }
+  centerY { (_minY + _maxY) / 2 }
+  width { _maxX - _minX }
+  height { _maxY - _minY }
+  area { width * height }
+
+  contains(x, y) {
+    return x >= _minX && x <= _maxX && y >= _minY && y <= _maxY
+  }
+
+  containsBox(o) {
+    return o.minX >= _minX && o.maxX <= _maxX && o.minY >= _minY && o.maxY <= _maxY
+  }
+
+  intersects(o) {
+    if (_maxX < o.minX) return false
+    if (o.maxX < _minX) return false
+    if (_maxY < o.minY) return false
+    if (o.maxY < _minY) return false
+    return true
+  }
+
+  expanded(m) { Aabb.new(_minX - m, _minY - m, _maxX + m, _maxY + m) }
+  translated(dx, dy) { Aabb.new(_minX + dx, _minY + dy, _maxX + dx, _maxY + dy) }
+
+  static overlap(a, b) {
+    if (!a.intersects(b)) return null
+    var x0 = a.minX
+    if (b.minX > x0) x0 = b.minX
+    var y0 = a.minY
+    if (b.minY > y0) y0 = b.minY
+    var x1 = a.maxX
+    if (b.maxX < x1) x1 = b.maxX
+    var y1 = a.maxY
+    if (b.maxY < y1) y1 = b.maxY
+    return Aabb.new(x0, y0, x1, y1)
+  }
+
+  toString { "Aabb(%(_minX), %(_minY), %(_maxX), %(_maxY))" }
+}
+
+// ---------------------------------------------------------------------------
+// Circle — 2D circle collision helpers.
+// ---------------------------------------------------------------------------
+
+class Circle {
+  construct new(x = 0, y = 0, radius = 1) {
+    _x = x
+    _y = y
+    _r = radius
+  }
+
+  x { _x }
+  y { _y }
+  radius { _r }
+
+  static intersects(a, b) {
+    var dx = a.x - b.x
+    var dy = a.y - b.y
+    var rr = a.radius + b.radius
+    return dx * dx + dy * dy <= rr * rr
+  }
+
+  static intersectsAabb(c, box) {
+    var px = c.x
+    if (px < box.minX) px = box.minX
+    if (px > box.maxX) px = box.maxX
+    var py = c.y
+    if (py < box.minY) py = box.minY
+    if (py > box.maxY) py = box.maxY
+    var dx = c.x - px
+    var dy = c.y - py
+    return dx * dx + dy * dy <= c.radius * c.radius
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Body / PhysicsWorld2D — simple circle physics with impulse resolution.
+// ---------------------------------------------------------------------------
+
+class Body {
+  construct new(x = 0, y = 0, radius = 0.5, mass = 1) {
+    _x = x
+    _y = y
+    _vx = 0
+    _vy = 0
+    _r = radius
+    _mass = mass
+    _invMass = 0
+    if (mass > 0) _invMass = 1 / mass
+    _restitution = 0.2
+    _drag = 0
+    _isStatic = mass <= 0
+  }
+
+  x { _x }
+  y { _y }
+  vx { _vx }
+  vy { _vy }
+  radius { _r }
+  mass { _mass }
+  invMass { _invMass }
+  restitution { _restitution }
+  isStatic { _isStatic }
+  speed { (_vx * _vx + _vy * _vy).sqrt }
+
+  x=(v) { _x = v }
+  y=(v) { _y = v }
+  vx=(v) { _vx = v }
+  vy=(v) { _vy = v }
+  radius=(v) { _r = v }
+  restitution=(v) { _restitution = v }
+  drag=(v) { _drag = v }
+  isStatic=(v) { _isStatic = v }
+
+  applyImpulse(ix, iy) {
+    if (_isStatic) return
+    _vx = _vx + ix * _invMass
+    _vy = _vy + iy * _invMass
+  }
+
+  integrate_(dt, gx, gy) {
+    if (_isStatic) return
+    _vx = _vx + gx * dt
+    _vy = _vy + gy * dt
+    if (_drag > 0) {
+      var f = 1 - _drag * dt
+      if (f < 0) f = 0
+      _vx = _vx * f
+      _vy = _vy * f
+    }
+    _x = _x + _vx * dt
+    _y = _y + _vy * dt
+  }
+
+  toString { "Body(%(_x), %(_y) r=%(_r))" }
+}
+
+class PhysicsWorld2D {
+  construct new(gravityX = 0, gravityY = -9.8) {
+    _gx = gravityX
+    _gy = gravityY
+    _bodies = []
+    _minX = null
+    _maxX = null
+    _minY = null
+    _maxY = null
+  }
+
+  gravityX { _gx }
+  gravityY { _gy }
+  gravityX=(v) { _gx = v }
+  gravityY=(v) { _gy = v }
+  bodies { _bodies }
+  count { _bodies.count }
+
+  add(b) {
+    _bodies.add(b)
+    return b
+  }
+  remove(b) { _bodies.remove(b) }
+
+  setBounds(minX, minY, maxX, maxY) {
+    _minX = minX
+    _minY = minY
+    _maxX = maxX
+    _maxY = maxY
+  }
+
+  step(dt) {
+    for (b in _bodies) {
+      b.integrate_(dt, _gx, _gy)
+    }
+    var n = _bodies.count
+    var i = 0
+    while (i < n) {
+      var j = i + 1
+      while (j < n) {
+        PhysicsWorld2D.resolve_(_bodies[i], _bodies[j])
+        j = j + 1
+      }
+      i = i + 1
+    }
+    PhysicsWorld2D.bounds_(_bodies, _minX, _minY, _maxX, _maxY)
+  }
+
+  static resolve_(a, b) {
+    if (a.isStatic && b.isStatic) return
+    var dx = b.x - a.x
+    var dy = b.y - a.y
+    var minD = a.radius + b.radius
+    var d2 = dx * dx + dy * dy
+    if (d2 >= minD * minD) return
+    var d = d2.sqrt
+    if (d == 0) {
+      d = 0.0001
+      dx = 0.0001
+    }
+    var nx = dx / d
+    var ny = dy / d
+    var overlap = minD - d
+    var invSum = a.invMass + b.invMass
+    if (invSum == 0) return
+    a.x = a.x - nx * overlap * (a.invMass / invSum)
+    a.y = a.y - ny * overlap * (a.invMass / invSum)
+    b.x = b.x + nx * overlap * (b.invMass / invSum)
+    b.y = b.y + ny * overlap * (b.invMass / invSum)
+    var vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny
+    if (vn > 0) return
+    var e = a.restitution
+    if (b.restitution < e) e = b.restitution
+    var jn = 0 - (1 + e) * vn / invSum
+    var ix = jn * nx
+    var iy = jn * ny
+    a.applyImpulse(0 - ix, 0 - iy)
+    b.applyImpulse(ix, iy)
+  }
+
+  static bounds_(bodies, minX, minY, maxX, maxY) {
+    if (minX == null) return
+    for (b in bodies) {
+      if (b.isStatic) continue
+      if (b.x - b.radius < minX) {
+        b.x = minX + b.radius
+        if (b.vx < 0) b.vx = 0 - b.vx * b.restitution
+      }
+      if (b.x + b.radius > maxX) {
+        b.x = maxX - b.radius
+        if (b.vx > 0) b.vx = 0 - b.vx * b.restitution
+      }
+      if (b.y - b.radius < minY) {
+        b.y = minY + b.radius
+        if (b.vy < 0) b.vy = 0 - b.vy * b.restitution
+      }
+      if (b.y + b.radius > maxY) {
+        b.y = maxY - b.radius
+        if (b.vy > 0) b.vy = 0 - b.vy * b.restitution
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// SpatialHash — uniform-grid broadphase.
+// ---------------------------------------------------------------------------
+
+class SpatialHash {
+  construct new(cellSize = 1) {
+    _cell = cellSize
+    _map = {}
+  }
+
+  clear() { _map = {} }
+  key(cx, cy) { "%(cx):%(cy)" }
+
+  insert(minX, minY, maxX, maxY, item) {
+    var c0 = (minX / _cell).floor
+    var c1 = (maxX / _cell).floor
+    var r0 = (minY / _cell).floor
+    var r1 = (maxY / _cell).floor
+    var cx = c0
+    while (cx <= c1) {
+      var cy = r0
+      while (cy <= r1) {
+        var k = key(cx, cy)
+        if (!(k in _map)) _map[k] = []
+        _map[k].add(item)
+        cy = cy + 1
+      }
+      cx = cx + 1
+    }
+  }
+
+  query(minX, minY, maxX, maxY) {
+    var out = []
+    var seen = {}
+    var c0 = (minX / _cell).floor
+    var c1 = (maxX / _cell).floor
+    var r0 = (minY / _cell).floor
+    var r1 = (maxY / _cell).floor
+    var cx = c0
+    while (cx <= c1) {
+      var cy = r0
+      while (cy <= r1) {
+        var k = key(cx, cy)
+        if (k in _map) {
+          for (it in _map[k]) {
+            var id = it.toString
+            if (!(id in seen)) {
+              seen[id] = true
+              out.add(it)
+            }
+          }
+        }
+        cy = cy + 1
+      }
+      cx = cx + 1
+    }
+    return out
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Quadtree — recursive spatial index for point/range queries.
+// ---------------------------------------------------------------------------
+
+class Quadtree {
+  construct new(x, y, w, h, capacity = 4) {
+    _x = x
+    _y = y
+    _w = w
+    _h = h
+    _cap = capacity
+    _pts = []
+    _kids = null
+  }
+
+  count {
+    var n = _pts.count
+    if (_kids != null) {
+      for (k in _kids) {
+        n = n + k.count
+      }
+    }
+    return n
+  }
+
+  contains_(x, y) {
+    return x >= _x && x <= _x + _w && y >= _y && y <= _y + _h
+  }
+
+  intersects_(x, y, w, h) {
+    if (x + w < _x) return false
+    if (_x + _w < x) return false
+    if (y + h < _y) return false
+    if (_y + _h < y) return false
+    return true
+  }
+
+  insert(x, y, item) {
+    if (!contains_(x, y)) return false
+    if (_kids == null && _pts.count < _cap) {
+      _pts.add([x, y, item])
+      return true
+    }
+    if (_kids == null) {
+      subdivide_()
+    }
+    for (k in _kids) {
+      if (k.insert(x, y, item)) return true
+    }
+    return false
+  }
+
+  subdivide_() {
+    var hw = _w / 2
+    var hh = _h / 2
+    _kids = [
+      Quadtree.new(_x, _y, hw, hh, _cap),
+      Quadtree.new(_x + hw, _y, hw, hh, _cap),
+      Quadtree.new(_x, _y + hh, hw, hh, _cap),
+      Quadtree.new(_x + hw, _y + hh, hw, hh, _cap)
+    ]
+    var existing = _pts
+    _pts = []
+    for (p in existing) {
+      for (k in _kids) {
+        if (k.insert(p[0], p[1], p[2])) break
+      }
+    }
+  }
+
+  query(x, y, w, h) {
+    var out = []
+    queryInto_(x, y, w, h, out)
+    return out
+  }
+
+  queryInto_(x, y, w, h, out) {
+    if (!intersects_(x, y, w, h)) return
+    for (p in _pts) {
+      if (p[0] >= x && p[0] <= x + w && p[1] >= y && p[1] <= y + h) {
+        out.add(p[2])
+      }
+    }
+    if (_kids != null) {
+      for (k in _kids) {
+        k.queryInto_(x, y, w, h, out)
+      }
+    }
+  }
+
+  clear() {
+    _pts = []
+    _kids = null
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Grid / AStar — tile grid and A* pathfinding.
+// ---------------------------------------------------------------------------
+
+class Grid {
+  construct new(width, height) {
+    _w = width
+    _h = height
+    _cells = []
+    var i = 0
+    while (i < width * height) {
+      _cells.add(true)
+      i = i + 1
+    }
+  }
+
+  width { _w }
+  height { _h }
+  index(x, y) { y * _w + x }
+  inside(x, y) { x >= 0 && y >= 0 && x < _w && y < _h }
+  isWalkable(x, y) { inside(x, y) && _cells[index(x, y)] }
+
+  setWalkable(x, y, v) {
+    if (inside(x, y)) _cells[index(x, y)] = v
+  }
+
+  static fromRows(rows, walkable = ".") {
+    var h = rows.count
+    var w = 0
+    for (r in rows) {
+      if (r.count > w) w = r.count
+    }
+    var g = Grid.new(w, h)
+    var y = 0
+    for (r in rows) {
+      var x = 0
+      while (x < r.count) {
+        g.setWalkable(x, y, r[x] == walkable)
+        x = x + 1
+      }
+      y = y + 1
+    }
+    return g
+  }
+}
+
+class AStar {
+  static find(grid, sx, sy, gx, gy, diag = false) {
+    if (!grid.isWalkable(sx, sy)) return null
+    if (!grid.isWalkable(gx, gy)) return null
+    var start = grid.index(sx, sy)
+    var open = [[sx, sy]]
+    var came = {}
+    var g = {}
+    var f = {}
+    g[start] = 0
+    f[start] = AStar.heuristic_(sx, sy, gx, gy, diag)
+    var closed = {}
+    while (open.count > 0) {
+      var bi = 0
+      var bf = f[grid.index(open[0][0], open[0][1])]
+      var i = 1
+      while (i < open.count) {
+        var n = open[i]
+        var nf = f[grid.index(n[0], n[1])]
+        if (nf < bf) {
+          bf = nf
+          bi = i
+        }
+        i = i + 1
+      }
+      var cur = open[bi]
+      open.removeAt(bi)
+      var cx = cur[0]
+      var cy = cur[1]
+      var ck = grid.index(cx, cy)
+      if (cx == gx && cy == gy) return AStar.reconstruct_(grid, came, ck)
+      closed[ck] = true
+      for (nb in AStar.neighbors_(grid, cx, cy, diag)) {
+        var nx = nb[0]
+        var ny = nb[1]
+        var nk = grid.index(nx, ny)
+        if (nk in closed) continue
+        var cost = 1
+        if (nx != cx && ny != cy) cost = 1.41421356
+        var tentative = g[ck] + cost
+        if (!(nk in g) || tentative < g[nk]) {
+          came[nk] = ck
+          g[nk] = tentative
+          f[nk] = tentative + AStar.heuristic_(nx, ny, gx, gy, diag)
+          var inOpen = false
+          for (o in open) {
+            if (o[0] == nx && o[1] == ny) inOpen = true
+          }
+          if (!inOpen) open.add([nx, ny])
+        }
+      }
+    }
+    return null
+  }
+
+  static heuristic_(x, y, gx, gy, diag) {
+    var dx = (x - gx).abs
+    var dy = (y - gy).abs
+    if (diag) {
+      var m = dx
+      if (dy < m) m = dy
+      return (dx + dy) + (1.41421356 - 2) * m
+    }
+    return dx + dy
+  }
+
+  static neighbors_(grid, x, y, diag) {
+    var out = []
+    var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+    if (diag) {
+      dirs.add([1, 1])
+      dirs.add([1, -1])
+      dirs.add([-1, 1])
+      dirs.add([-1, -1])
+    }
+    for (d in dirs) {
+      var nx = x + d[0]
+      var ny = y + d[1]
+      if (grid.isWalkable(nx, ny)) out.add([nx, ny])
+    }
+    return out
+  }
+
+  static reconstruct_(grid, came, key) {
+    var path = [key]
+    while (key in came) {
+      key = came[key]
+      path.add(key)
+    }
+    var out = []
+    var i = path.count - 1
+    while (i >= 0) {
+      var k = path[i]
+      out.add([k % grid.width, (k / grid.width).floor])
+      i = i - 1
+    }
+    return out
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Steering — AI movement primitives returning [x, y] velocity tuples.
+// ---------------------------------------------------------------------------
+
+class Steering {
+  static seek(px, py, tx, ty, maxSpeed) {
+    var dx = tx - px
+    var dy = ty - py
+    var d = (dx * dx + dy * dy).sqrt
+    if (d == 0) return [0, 0]
+    return [dx / d * maxSpeed, dy / d * maxSpeed]
+  }
+
+  static flee(px, py, tx, ty, maxSpeed) {
+    var s = Steering.seek(px, py, tx, ty, maxSpeed)
+    return [0 - s[0], 0 - s[1]]
+  }
+
+  static arrive(px, py, tx, ty, maxSpeed, slowRadius) {
+    var dx = tx - px
+    var dy = ty - py
+    var d = (dx * dx + dy * dy).sqrt
+    if (d == 0) return [0, 0]
+    var speed = maxSpeed
+    if (d < slowRadius) speed = maxSpeed * d / slowRadius
+    return [dx / d * speed, dy / d * speed]
+  }
+
+  static limit(v, max) {
+    var d = (v[0] * v[0] + v[1] * v[1]).sqrt
+    if (d <= max || d == 0) return [v[0], v[1]]
+    return [v[0] / d * max, v[1] / d * max]
+  }
+
+  static wander(px, py, angle, radius, jitter, seed) {
+    var j = (seed % 100) / 100 * jitter
+    var a = angle + j - jitter / 2
+    return [px + a.cos * radius, py + a.sin * radius]
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Fsm — finite state machine with timed transitions.
+// ---------------------------------------------------------------------------
+
+class Fsm {
+  construct new(owner = null) {
+    _owner = owner
+    _states = {}
+    _trans = []
+    _cur = null
+    _time = 0
+  }
+
+  state { _cur }
+  time { _time }
+  has(name) { name in _states }
+
+  addState(name, onEnter = null, onUpdate = null, onExit = null) {
+    _states[name] = {"enter": onEnter, "update": onUpdate, "exit": onExit}
+  }
+
+  addTransition(from, to, cond) {
+    _trans.add([from, to, cond])
+  }
+
+  setState(name) {
+    if (!(name in _states)) return false
+    if (_cur != null) {
+      var ex = _states[_cur]["exit"]
+      if (ex != null) ex.call(_owner)
+    }
+    _cur = name
+    _time = 0
+    var en = _states[name]["enter"]
+    if (en != null) en.call(_owner)
+    return true
+  }
+
+  update(dt) {
+    if (_cur == null) return
+    _time = _time + dt
+    var i = 0
+    while (i < _trans.count) {
+      var tr = _trans[i]
+      if (tr[0] == _cur || tr[0] == "*") {
+        if (tr[2].call(_owner)) {
+          setState(tr[1])
+          return
+        }
+      }
+      i = i + 1
+    }
+    var up = _states[_cur]["update"]
+    if (up != null) up.call(_owner, dt)
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Easing / Tween.
+// ---------------------------------------------------------------------------
+
+class Easing {
+  static linear(t) { t }
+  static inQuad(t) { t * t }
+  static outQuad(t) { 1 - (1 - t) * (1 - t) }
+  static inOutQuad(t) {
+    if (t < 0.5) return 2 * t * t
+    var u = 1 - t
+    return 1 - 2 * u * u
+  }
+  static inCubic(t) { t * t * t }
+  static outCubic(t) {
+    var u = 1 - t
+    return 1 - u * u * u
+  }
+  static inOutCubic(t) {
+    if (t < 0.5) return 4 * t * t * t
+    var u = 0 - 2 * t + 2
+    return 1 - u * u * u / 2
+  }
+  static outBack(t) {
+    var c1 = 1.70158
+    var u = t - 1
+    return 1 + (c1 + 1) * u * u * u + c1 * u * u
+  }
+  static outBounce(t) {
+    var n1 = 7.5625
+    var d1 = 2.75
+    if (t < 1 / d1) return n1 * t * t
+    if (t < 2 / d1) {
+      var u = t - 1.5 / d1
+      return n1 * u * u + 0.75
+    }
+    if (t < 2.5 / d1) {
+      var u = t - 2.25 / d1
+      return n1 * u * u + 0.9375
+    }
+    var u = t - 2.625 / d1
+    return n1 * u * u + 0.984375
+  }
+  static outElastic(t) {
+    if (t == 0 || t == 1) return t
+    var c4 = 6.283185307179586 / 3
+    var base = 2
+    return base.pow(0 - 10 * t) * ((t * 10 - 0.75) * c4).sin + 1
+  }
+}
+
+class Tween {
+  construct new(from, to, duration, ease = null) {
+    _from = from
+    _to = to
+    _dur = duration
+    _ease = ease
+    _t = 0
+    _done = false
+    _delay = 0
+  }
+
+  delay=(d) { _delay = d }
+  duration { _dur }
+  done { _done }
+  elapsed { _t }
+
+  progress {
+    if (_dur <= 0) return 1
+    var p = _t / _dur
+    if (p > 1) return 1
+    return p
+  }
+
+  reset() {
+    _t = 0
+    _done = false
+  }
+
+  update(dt) {
+    if (_done) return
+    if (_delay > 0) {
+      _delay = _delay - dt
+      if (_delay > 0) return
+      dt = 0 - _delay
+    }
+    _t = _t + dt
+    if (_t >= _dur) {
+      _t = _dur
+      _done = true
+    }
+  }
+
+  value {
+    var k = progress
+    if (_ease != null) k = _ease.call(k)
+    return _from + (_to - _from) * k
+  }
+}
+
+// ---------------------------------------------------------------------------
+// ValueNoise — deterministic smooth noise + fractal brownian motion.
+// ---------------------------------------------------------------------------
+
+class ValueNoise {
+  construct new(seed = 12345) {
+    _seed = seed
+  }
+
+  hash2_(x, y) {
+    var h = x * 127.1 + y * 311.7 + _seed * 74.7
+    var s = h.sin * 43758.5453
+    return s - s.floor
+  }
+
+  noise1(x) {
+    var i = x.floor
+    var f = x - i
+    var u = f * f * (3 - 2 * f)
+    var a = hash2_(i, 0)
+    var b = hash2_(i + 1, 0)
+    return a + (b - a) * u
+  }
+
+  noise2(x, y) {
+    var ix = x.floor
+    var iy = y.floor
+    var fx = x - ix
+    var fy = y - iy
+    var ux = fx * fx * (3 - 2 * fx)
+    var uy = fy * fy * (3 - 2 * fy)
+    var a = hash2_(ix, iy)
+    var b = hash2_(ix + 1, iy)
+    var c = hash2_(ix, iy + 1)
+    var d = hash2_(ix + 1, iy + 1)
+    var top = a + (b - a) * ux
+    var bot = c + (d - c) * ux
+    return top + (bot - top) * uy
+  }
+
+  fbm(x, y, octaves = 4, lacunarity = 2, gain = 0.5) {
+    var total = 0
+    var amp = 1
+    var freq = 1
+    var norm = 0
+    var i = 0
+    while (i < octaves) {
+      total = total + noise2(x * freq, y * freq) * amp
+      norm = norm + amp
+      amp = amp * gain
+      freq = freq * lacunarity
+      i = i + 1
+    }
+    if (norm == 0) return 0
+    return total / norm
+  }
+}
+
+// ---------------------------------------------------------------------------
+// EventBus — decoupled publish/subscribe.
+// ---------------------------------------------------------------------------
+
+class EventBus {
+  construct new() {
+    _handlers = {}
+  }
+
+  on(event, handler) {
+    if (!(event in _handlers)) _handlers[event] = []
+    _handlers[event].add(handler)
+    return handler
+  }
+
+  off(event, handler) {
+    if (!(event in _handlers)) return false
+    return _handlers[event].remove(handler)
+  }
+
+  emit(event, arg = null) {
+    if (!(event in _handlers)) return 0
+    var n = 0
+    for (h in _handlers[event]) {
+      h.call(arg)
+      n = n + 1
+    }
+    return n
+  }
+
+  count(event) {
+    if (!(event in _handlers)) return 0
+    return _handlers[event].count
+  }
+
+  clear() { _handlers = {} }
+}
+
+// ---------------------------------------------------------------------------
+// Pool — generic object pool.
+// ---------------------------------------------------------------------------
+
+class Pool {
+  construct new(factory, reset = null) {
+    _factory = factory
+    _reset = reset
+    _free = []
+  }
+
+  size { _free.count }
+
+  acquire() {
+    if (_free.count > 0) return _free.pop
+    return _factory.call()
+  }
+
+  release(o) {
+    if (_reset != null) _reset.call(o)
+    _free.add(o)
+  }
+
+  clear() { _free = [] }
+}
+
+// ---------------------------------------------------------------------------
+// Cooldown — pausable gameplay timer.
+// ---------------------------------------------------------------------------
+
+class Cooldown {
+  construct new(duration = 1) {
+    _dur = duration
+    _left = 0
+  }
+
+  duration { _dur }
+  remaining { _left }
+  ready { _left <= 0 }
+
+  progress {
+    if (_dur <= 0) return 1
+    var p = 1 - _left / _dur
+    if (p < 0) return 0
+    return p
+  }
+
+  start() { _left = _dur }
+  startWith(t) { _left = t }
+
+  update(dt) {
+    if (_left > 0) {
+      _left = _left - dt
+      if (_left < 0) _left = 0
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Camera2D — follow camera with deadzone, bounds and screen shake.
+// ---------------------------------------------------------------------------
+
+class Camera2D {
+  construct new(viewportW = 320, viewportH = 240) {
+    _vw = viewportW
+    _vh = viewportH
+    _x = 0
+    _y = 0
+    _tx = 0
+    _ty = 0
+    _smooth = 0.15
+    _deadzone = 0
+    _shakeA = 0
+    _shakeT = 0
+    _ox = 0
+    _oy = 0
+    _rng = 12345
+    _hasBounds = false
+    _minX = 0
+    _minY = 0
+    _maxX = 0
+    _maxY = 0
+  }
+
+  x { _x }
+  y { _y }
+  offsetX { _ox }
+  offsetY { _oy }
+  viewportWidth { _vw }
+  viewportHeight { _vh }
+
+  setSmooth(k) { _smooth = k }
+  setDeadzone(r) { _deadzone = r }
+  snapTo(x, y) {
+    _x = x
+    _y = y
+    _tx = x
+    _ty = y
+  }
+  follow(x, y) {
+    _tx = x
+    _ty = y
+  }
+  shake(amount, duration) {
+    _shakeA = amount
+    _shakeT = duration
+  }
+  setBounds(minX, minY, maxX, maxY) {
+    _hasBounds = true
+    _minX = minX
+    _minY = minY
+    _maxX = maxX
+    _maxY = maxY
+  }
+
+  update(dt) {
+    var dx = _tx - _x
+    var dy = _ty - _y
+    if (_deadzone > 0) {
+      var d = (dx * dx + dy * dy).sqrt
+      if (d < _deadzone) {
+        dx = 0
+        dy = 0
+      }
+    }
+    _x = _x + dx * _smooth
+    _y = _y + dy * _smooth
+    if (_hasBounds) {
+      var hw = _vw / 2
+      var hh = _vh / 2
+      if (_x - hw < _minX) _x = _minX + hw
+      if (_x + hw > _maxX) _x = _maxX - hw
+      if (_y - hh < _minY) _y = _minY + hh
+      if (_y + hh > _maxY) _y = _maxY - hh
+    }
+    if (_shakeT > 0) {
+      _shakeT = _shakeT - dt
+      var a = 0
+      if (_shakeT > 0) a = _shakeA * _shakeT
+      _ox = (rand_() * 2 - 1) * a
+      _oy = (rand_() * 2 - 1) * a
+    } else {
+      _ox = 0
+      _oy = 0
+    }
+  }
+
+  worldToScreen(wx, wy) {
+    return [wx - _x + _vw / 2 + _ox, wy - _y + _vh / 2 + _oy]
+  }
+
+  screenToWorld(sx, sy) {
+    return [sx + _x - _vw / 2 - _ox, sy + _y - _vh / 2 - _oy]
+  }
+
+  rand_() {
+    _rng = (_rng * 1103515245 + 12345) % 2147483648
+    return _rng / 2147483648
+  }
+}
+
+// ---------------------------------------------------------------------------
+// TileMap — character-grid tile map with walkability.
+// ---------------------------------------------------------------------------
+
+class TileMap {
+  construct new(rows, walkable = ["."]) {
+    _rows = rows
+    _walk = walkable
+    _h = rows.count
+    _w = 0
+    for (r in rows) {
+      if (r.count > _w) _w = r.count
+    }
+  }
+
+  width { _w }
+  height { _h }
+  rows { _rows }
+
+  inside(x, y) { x >= 0 && y >= 0 && y < _h && x < _rows[y].count }
+
+  at(x, y) {
+    if (!inside(x, y)) return null
+    return _rows[y][x]
+  }
+
+  isWalkable(x, y) {
+    var c = at(x, y)
+    if (c == null) return false
+    return _walk.contains(c)
+  }
+
+  setRow(y, row) { _rows[y] = row }
+
+  toGrid() {
+    var g = Grid.new(_w, _h)
+    var y = 0
+    while (y < _h) {
+      var x = 0
+      while (x < _w) {
+        g.setWalkable(x, y, isWalkable(x, y))
+        x = x + 1
+      }
+      y = y + 1
+    }
+    return g
+  }
+}
+
+// ---------------------------------------------------------------------------
+// ParticleSystem2D — pooled CPU particle emitter.
+// ---------------------------------------------------------------------------
+
+class ParticleSystem2D {
+  construct new(max = 256) {
+    _max = max
+    _ps = []
+    _rng = 99991
+  }
+
+  count { _ps.count }
+  max { _max }
+  particles { _ps }
+  isEmpty { _ps.count == 0 }
+
+  rand_() {
+    _rng = (_rng * 1103515245 + 12345) % 2147483648
+    return _rng / 2147483648
+  }
+
+  emit(x, y, n, speed = 1, spread = 6.283185307179586, life = 1, angle = 0) {
+    var i = 0
+    while (i < n) {
+      if (_ps.count >= _max) return
+      var a = angle + (rand_() - 0.5) * spread
+      var s = speed * rand_()
+      _ps.add({
+        "x": x, "y": y,
+        "vx": a.cos * s, "vy": a.sin * s,
+        "life": life, "age": 0, "size": 1
+      })
+      i = i + 1
+    }
+  }
+
+  update(dt, gravity = 0, drag = 0) {
+    var alive = []
+    for (p in _ps) {
+      p["age"] = p["age"] + dt
+      if (p["age"] >= p["life"]) continue
+      p["vy"] = p["vy"] + gravity * dt
+      if (drag > 0) {
+        var f = 1 - drag * dt
+        if (f < 0) f = 0
+        p["vx"] = p["vx"] * f
+        p["vy"] = p["vy"] * f
+      }
+      p["x"] = p["x"] + p["vx"] * dt
+      p["y"] = p["y"] + p["vy"] * dt
+      alive.add(p)
+    }
+    _ps = alive
+  }
+
+  clear() { _ps = [] }
+}
+
+// ---------------------------------------------------------------------------
+// Snapshot — compact JSON encode/decode for saving game state.
+// ---------------------------------------------------------------------------
+
+class Snapshot {
+  static encode(value) {
+    if (value == null) return "null"
+    if (value is Bool) {
+      if (value) return "true"
+      return "false"
+    }
+    if (value is Num) return "%(value)"
+    if (value is String) return Snapshot.escape_(value)
+    if (value is List) {
+      var parts = []
+      for (v in value) {
+        parts.add(Snapshot.encode(v))
+      }
+      return "[" + parts.join(",") + "]"
+    }
+    if (value is Map) {
+      var parts = []
+      for (k in value.keys) {
+        parts.add(Snapshot.escape_(k.toString) + ":" + Snapshot.encode(value[k]))
+      }
+      return "{" + parts.join(",") + "}"
+    }
+    return "null"
+  }
+
+  static escape_(s) {
+    var out = "\""
+    var i = 0
+    while (i < s.count) {
+      var c = s[i]
+      var rep = c
+      if (c == "\"") rep = "\\\""
+      if (c == "\\") rep = "\\\\"
+      if (c == "\n") rep = "\\n"
+      if (c == "\t") rep = "\\t"
+      if (c == "\r") rep = "\\r"
+      out = out + rep
+      i = i + 1
+    }
+    return out + "\""
+  }
+
+  static decode(text) {
+    var p = SnapshotParser.new(text)
+    p.skip_()
+    return p.value_()
+  }
+}
+
+// Internal recursive-descent JSON parser used by Snapshot.decode.
+class SnapshotParser {
+  construct new(text) {
+    _t = text
+    _i = 0
+  }
+
+  skip_() {
+    var n = _t.count
+    while (_i < n) {
+      var c = _t[_i]
+      if (" \n\t\r".contains(c)) {
+        _i = _i + 1
+      } else {
+        break
+      }
+    }
+  }
+
+  peek_() {
+    if (_i >= _t.count) return ""
+    return _t[_i]
+  }
+
+  value_() {
+    skip_()
+    var c = peek_()
+    if (c == "{") return obj_()
+    if (c == "[") return arr_()
+    if (c == "\"") return string_()
+    if (c == "t") {
+      _i = _i + 4
+      return true
+    }
+    if (c == "f") {
+      _i = _i + 5
+      return false
+    }
+    if (c == "n") {
+      _i = _i + 4
+      return null
+    }
+    return num_()
+  }
+
+  num_() {
+    skip_()
+    var out = ""
+    var n = _t.count
+    while (_i < n) {
+      var c = _t[_i]
+      if ("0123456789-+.eE".contains(c)) {
+        out = out + c
+        _i = _i + 1
+      } else {
+        break
+      }
+    }
+    return Num.fromString(out)
+  }
+
+  string_() {
+    _i = _i + 1
+    var out = ""
+    var n = _t.count
+    while (_i < n) {
+      var c = _t[_i]
+      if (c == "\"") {
+        _i = _i + 1
+        return out
+      }
+      if (c == "\\") {
+        _i = _i + 1
+        var e = _t[_i]
+        if (e == "n") out = out + "\n"
+        if (e == "t") out = out + "\t"
+        if (e == "r") out = out + "\r"
+        if (e == "\"") out = out + "\""
+        if (e == "\\") out = out + "\\"
+        _i = _i + 1
+      } else {
+        out = out + c
+        _i = _i + 1
+      }
+    }
+    return out
+  }
+
+  arr_() {
+    _i = _i + 1
+    var out = []
+    skip_()
+    if (peek_() == "]") {
+      _i = _i + 1
+      return out
+    }
+    var done = false
+    while (!done) {
+      out.add(value_())
+      skip_()
+      var c = peek_()
+      if (c == ",") {
+        _i = _i + 1
+      } else {
+        if (c == "]") {
+          _i = _i + 1
+        }
+        done = true
+      }
+    }
+    return out
+  }
+
+  obj_() {
+    _i = _i + 1
+    var out = {}
+    skip_()
+    if (peek_() == "}") {
+      _i = _i + 1
+      return out
+    }
+    var done = false
+    while (!done) {
+      skip_()
+      var key = string_()
+      skip_()
+      if (peek_() == ":") {
+        _i = _i + 1
+      }
+      var val = value_()
+      out[key] = val
+      skip_()
+      var c = peek_()
+      if (c == ",") {
+        _i = _i + 1
+      } else {
+        if (c == "}") {
+          _i = _i + 1
+        }
+        done = true
+      }
+    }
+    return out
+  }
+}

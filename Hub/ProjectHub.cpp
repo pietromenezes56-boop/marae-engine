@@ -1223,7 +1223,7 @@ void ProjectHub::OpenProject(const ProjectInfo& project)
 //     ImGui::EndPopup();
 // }
 
-void ProjectHub::LaunchProject(const ProjectInfo& project, bool hardwareRiskAccepted)
+void ProjectHub::LaunchProject(const ProjectInfo& project)
 {
     const ProjectInfo reg = ProjectManager::RegisterProject(project);
     if (reg.Path.empty()) return;
@@ -1234,7 +1234,6 @@ void ProjectHub::LaunchProject(const ProjectInfo& project, bool hardwareRiskAcce
     m_Result.ScenePath    = reg.ScenePath;
     m_Result.Quality      = reg.Quality;
     m_Result.WorldType    = reg.WorldType;
-    m_Result.HardwareRiskAccepted = hardwareRiskAccepted;
     m_Running = false;
     glfwSetWindowShouldClose(m_Window, GLFW_TRUE);
 }

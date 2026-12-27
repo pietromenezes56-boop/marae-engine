@@ -18,7 +18,6 @@ struct HubResult
     std::string ScenePath;            // arquivo .scene inicial
     GraphicsQuality Quality = GraphicsQuality::Balanced;
     ProjectWorldType WorldType = ProjectWorldType::World3D;
-    bool HardwareRiskAccepted = false;
 };
 
 // ---------------------------------------------------------------------------
@@ -58,7 +57,7 @@ private:
     void ApplyTheme();
     void LoadFonts(float dpiScale);
     void OpenProject(const ProjectInfo& project);
-    void LaunchProject(const ProjectInfo& project, bool hardwareRiskAccepted = false);
+    void LaunchProject(const ProjectInfo& project);
     // Hardware check desativado - modal não mais exibido
     // void RenderHardwareWarningModal();
 

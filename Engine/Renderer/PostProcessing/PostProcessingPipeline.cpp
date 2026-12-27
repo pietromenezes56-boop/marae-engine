@@ -1,8 +1,20 @@
 #include "PostProcessingPipeline.h"
+#include <algorithm>
+
+void PostProcessingPipeline::SetVolumeShadows(const GLuint* maps,
+    const glm::mat4* matrices, const float* farPlanes, int count)
+{
+    m_VolumeShadowCount = std::clamp(count, 0, 4);
+    for (int i = 0; i < m_VolumeShadowCount; ++i)
+    {
+        m_VolumeShadowMaps[i] = maps[i];
+        m_VolumeShadowMatrices[i] = matrices[i];
+        m_VolumeShadowFarPlanes[i] = farPlanes[i];
+    }
+}
 #include "../../../Renderer/FullscreenQuad/FullscreenQuad.h"
 #include <glad/glad.h>
 #include <iostream>
-#include <algorithm>
 #include <cmath>
 #include <glm/gtc/matrix_inverse.hpp>
 
@@ -364,6 +376,8 @@ void PostProcessingPipeline::Execute(const BlendedSettings& settings,
     m_Shader.SetViewportSize(vw, vh);
     m_Shader.SetElapsedTime(m_ElapsedTime);
     m_Shader.SetFogCamera(glm::inverse(projection), glm::inverse(view), projection, cameraPosition);
+    m_Shader.SetVolumeShadows(m_VolumeShadowMatrices.data(),
+                              m_VolumeShadowFarPlanes.data(), m_VolumeShadowCount);
     m_Shader.SetTemporalHistoryValid(false);
     m_Shader.SetTemporalHistoryUVOffset(m_TAAHistoryUVOffset);
     m_Shader.SetAdvancedEffectQuality(static_cast<int>(m_Quality));
@@ -385,6 +399,10 @@ void PostProcessingPipeline::Execute(const BlendedSettings& settings,
         sunScreenPos = glm::vec2(ndc.x, ndc.y) * 0.5f + 0.5f;
     }
     m_Shader.SetGodRaysSunScreen(sunScreenPos, sunInFront);
+    // Direcao (mundo) em que a luz solar viaja: alimenta o scattering volumetrico
+    // world-space e o lens flare.
+    m_Shader.SetSunDirectionWorld(sunDir);
+    m_Shader.SetSunRadiance(m_SunRadiance);
 
     // Calcula altitude do sol: dot com vetor "cima" negado (SunDirection aponta para baixo)
     // SunDirection = direcao em que o sol ilumina (aponta DA fonte para a cena).
@@ -394,8 +412,7 @@ void PostProcessingPipeline::Execute(const BlendedSettings& settings,
         // O sol fica na direcao oposta a SunDirection (que aponta para a cena)
         const glm::vec3 sunUp = -sunDir; // vetor apontando para a fonte luminosa
         float sunAltitude = glm::clamp(sunUp.y, 0.0f, 1.0f); // componente Y normalizada
-        BlendedSettings& mutableSettings = const_cast<BlendedSettings&>(compositeSettings);
-        mutableSettings.Global.GodRaysSunAltitude = sunAltitude;
+        compositeSettings.Global.GodRaysSunAltitude = sunAltitude;
     }
 
     m_Shader.SetGlobalLighting(compositeSettings.Global);
@@ -438,6 +455,11 @@ void PostProcessingPipeline::Execute(const BlendedSettings& settings,
 
     glActiveTexture(GL_TEXTURE3);
     glBindTexture(GL_TEXTURE_2D, m_SceneDepth);
+    for (int i = 0; i < 4; ++i)
+    {
+        glActiveTexture(GL_TEXTURE6 + i);
+        glBindTexture(GL_TEXTURE_2D, i < m_VolumeShadowCount ? m_VolumeShadowMaps[i] : 0);
+    }
 
     glActiveTexture(GL_TEXTURE0);
     DrawFullscreen();
@@ -446,6 +468,11 @@ void PostProcessingPipeline::Execute(const BlendedSettings& settings,
     for (int i = 0; i < 4; ++i)
     {
         glActiveTexture(GL_TEXTURE0 + i);
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
+    for (int i = 0; i < 4; ++i)
+    {
+        glActiveTexture(GL_TEXTURE6 + i);
         glBindTexture(GL_TEXTURE_2D, 0);
     }
 

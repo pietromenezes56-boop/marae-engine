@@ -10,6 +10,9 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/gtx/matrix_decompose.hpp>
+#include <algorithm>
+#include <cmath>
+#include <limits>
 #include <regex>
 #include <string>
 #include <unordered_map>
@@ -91,9 +94,19 @@ int SceneCommands::DuplicateEntity(
     Scene& scene,
     int index)
 {
-    EntitySelectionSnapshot snapshot = CaptureSelection(scene, { index });
-    const std::vector<int> roots = PasteSelection(scene, snapshot);
+    const std::vector<int> roots = DuplicateSelection(scene, { index });
     return roots.empty() ? index : roots.front();
+}
+
+std::vector<int> SceneCommands::DuplicateSelection(
+    Scene& scene, const std::vector<int>& indices, std::vector<uint64_t>* createdIDs)
+{
+    scene.UpdateTransforms();
+    EntitySelectionSnapshot snapshot = CaptureSelection(scene, indices);
+    // Ctrl+D creates an exact duplicate at the source transform. Moving the
+    // copy here made meshes, models, and grouped selections appear in a
+    // different place immediately after duplication.
+    return PasteSelection(scene, snapshot, createdIDs);
 }
 
 SceneCommands::EntitySelectionSnapshot SceneCommands::CaptureSelection(

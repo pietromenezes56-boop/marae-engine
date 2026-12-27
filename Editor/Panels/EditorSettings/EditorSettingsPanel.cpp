@@ -58,10 +58,10 @@ void EditorSettingsPanel::Draw(Application& app)
         if (ImGui::Combo(L("settings.graphics"), &qualityIndex, qualityNames, 5))
             app.SetGraphicsQuality(qualityValues[std::clamp(qualityIndex, 0, 4)], true);
         ImGui::TextWrapped(UI("%s"), L("settings.quality_hint"));
-        if (app.IsGraphicsSafetyFallbackActive())
+        if (app.IsGraphicsAutoAdjusted())
         {
-            ImGui::TextColored(ImVec4(1.0f, 0.72f, 0.25f, 1.0f), "%s",
-                L("settings.graphics_safety_fallback"));
+            ImGui::TextColored(ImVec4(0.45f, 0.85f, 1.0f, 1.0f),
+                UI("Perfil gráfico reduzido temporariamente após FPS abaixo de 18 por 5 segundos. O perfil salvo do projeto permanece inalterado."));
         }
         ImGui::Checkbox(L("settings.show_grid"), &app.GetShowGrid());
         ImGui::Checkbox(L("settings.show_axis"), &app.GetShowAxis());

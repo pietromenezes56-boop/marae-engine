@@ -12,6 +12,24 @@ public:
     bool Create();
     void Use();
 
+    static constexpr int MAX_GLASS_VOLUMES = 16;
+    struct GlassVolume
+    {
+        glm::mat4 InverseModel{1.0f};
+        glm::vec3 Center{0.0f};
+        glm::vec3 HalfExtent{0.0f};
+        glm::vec3 Transmission{1.0f};
+    };
+    void SetGlassVolumes(const std::vector<GlassVolume>& volumes);
+
+    static constexpr int MAX_CONTACT_BOXES = 8;
+    struct ContactBox
+    {
+        glm::mat4 WorldToBox{1.0f};
+        glm::vec4 ToleranceAndPriority{0.0f};
+    };
+    void SetContactBoxes(const ContactBox* boxes, int count);
+
     void SetOffset(float x, float y, float z);
 
     void SetModelMatrix(
@@ -165,6 +183,7 @@ public:
         float intensity,
         float blur
     );
+    void SetMirrorCubeReflection(bool enabled, int reflectionTextureUnit);
     void SetMirrorMode(int mode);
     void SetMirrorViewProjection(const glm::mat4& viewProjection);
     void SetReflectionClipPlane(bool enabled, const glm::vec4& plane);
@@ -267,6 +286,13 @@ public:
     unsigned int GetShadowProgramID() const;
 
 private:
+    int m_LocContactCount = -1;
+    int m_LocContactMatrices[MAX_CONTACT_BOXES]{};
+    int m_LocContactInfo[MAX_CONTACT_BOXES]{};
+    int m_CachedContactCount = -1;
+    struct GlassVolumeLocations { int InverseModel = -1, Center = -1, HalfExtent = -1, Transmission = -1; };
+    int m_LocGlassVolumeCount = -1;
+    GlassVolumeLocations m_LocGlassVolumes[MAX_GLASS_VOLUMES];
     unsigned int m_ProgramID;
     unsigned int m_ShadowProgramID = 0;
 
@@ -378,6 +404,8 @@ private:
     int m_LocMirrorBlur          = -1;
     int m_LocMirrorMode          = -1;
     int m_LocMirrorViewProjection = -1;
+    int m_LocMirrorCubeTexture = -1;
+    int m_LocMirrorCubeEnabled = -1;
     int m_LocReflectionClipEnabled = -1;
     int m_LocReflectionClipPlane = -1;
     int m_LocReflectionDoubleSided = -1;

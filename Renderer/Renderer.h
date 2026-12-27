@@ -89,8 +89,8 @@ private:
     GraphicsAPI m_ActiveGraphicsAPI = GraphicsAPI::OpenGL;
     // PostProcessingPipeline m_PostPipeline;
     GLuint m_WhiteTextureID = 0;
-    float m_ShadowIntensity = 0.5f;
-    float m_AmbientLight = 0.4f;
+    float m_ShadowIntensity = 1.0f;
+    float m_AmbientLight = 1.0f;
     GraphicsQuality m_Quality = GraphicsQuality::Balanced;
     int m_LastWidth = 1280;
     int m_LastHeight = 720;

@@ -1485,7 +1485,7 @@ static void Native_ComponentSetInt(uint64_t entityId, int componentType, int pro
     switch (static_cast<ComponentType>(componentType))
     {
     case ComponentType::Physics:
-        if (property == 0 && value >= 0 && value <= 6)
+        if (property == 0 && value >= 0 && value <= 7)
             e->Collider = static_cast<Entity::ColliderShape>(value);
         else if (property == 1)
             e->PhysicsLayer = std::clamp(value, 0, 31);

@@ -7,6 +7,7 @@
 
 class Application;
 class Entity;
+struct Vertex;
 
 class InspectorPanel
 {
@@ -37,6 +38,8 @@ public:
     // Persiste qualquer alteração de vértices feita por ferramentas externas
     // ao Inspector, como o gizmo de faces da viewport.
     static void SaveModelingMesh(Application& app, Entity& entity);
+    static void CommitSculptStroke(Application& app, Entity& entity,
+                                   const std::vector<Vertex>& before);
 
     enum class MiniFaceShape { Squares = 0, Rectangles = 1, Triangles = 2 };
     enum class MiniFaceOrientation { Grid = 0, Vertical = 1, Horizontal = 2 };

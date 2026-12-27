@@ -5,6 +5,7 @@
 #include "CommonStructs.h"
 #include "../../../Math/Vector3.h"
 #include <cstdint>
+#include <array>
 #include <glm/glm.hpp>
 
 class PostProcessingPipeline
@@ -38,6 +39,9 @@ public:
 
     void SetLUTTexture(GLuint texID);
     void SetElapsedTime(float t) { m_ElapsedTime = t; }
+    void SetVolumeShadows(const GLuint* maps, const glm::mat4* matrices,
+                          const float* farPlanes, int count);
+    void SetSunRadiance(const glm::vec3& radiance) { m_SunRadiance = radiance; }
 
     void Execute(const BlendedSettings& settings,
                  const glm::mat4& view,
@@ -66,6 +70,11 @@ private:
     int m_Height = 0;
     QualityLevel m_Quality = QualityLevel::High;
     float m_ElapsedTime = 0.0f;
+    std::array<GLuint, 4> m_VolumeShadowMaps{};
+    std::array<glm::mat4, 4> m_VolumeShadowMatrices{};
+    std::array<float, 4> m_VolumeShadowFarPlanes{};
+    int m_VolumeShadowCount = 0;
+    glm::vec3 m_SunRadiance = glm::vec3(1.0f);
 
     GLuint m_SceneFBO    = 0;
     GLuint m_SceneHDR    = 0;

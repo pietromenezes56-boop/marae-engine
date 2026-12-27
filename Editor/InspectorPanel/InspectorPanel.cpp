@@ -29,6 +29,7 @@
 #include "../Modeling/ModelingSelection.h"
 #include "../Modeling/ModelingToolset.h"
 #include "../Modeling/MeshPainter.h"
+#include "../Modeling/SculptBrush.h"
 #include "../UI/EditorIcons.h"
 #include "../../Engine/Assets/ModelImporter/ModelImporter.h"
 #include "../../Scene/Components/AnimationComponent.h"
@@ -1431,11 +1432,21 @@ namespace
         app.MarkDirty();
     }
 
+    bool IsGeneratedPrimitiveMesh(const Entity& entity)
+    {
+        const auto& component = const_cast<Entity&>(entity).GetMeshComponent();
+        if (component.MeshPath.empty())
+            return true;
+        const std::filesystem::path expected = std::filesystem::path("Library") /
+            "Generated" / ("Modeling_" + std::to_string(entity.GetID()) + ".obj");
+        return std::filesystem::path(component.MeshPath).lexically_normal() == expected;
+    }
+
     void SetObjectRadialSegments(Application& app, Entity& entity, int sectors)
     {
         sectors = std::clamp(sectors, 3, 128);
         auto& comp = entity.GetMeshComponent();
-        if (!comp.MeshData || !comp.MeshData->IsValid() || !comp.MeshPath.empty())
+        if (!comp.MeshData || !comp.MeshData->IsValid() || !IsGeneratedPrimitiveMesh(entity))
             return;
 
         std::string primitive = comp.PrimitiveType;
@@ -1478,10 +1489,10 @@ namespace
 
     bool SupportsRadialResolution(Entity& entity)
     {
-        // Esse comando recria a primitiva base; ele não deve sobrescrever uma
-        // malha importada nem um mesh que já foi editado/gerado localmente.
+        // A malha gerada pela primeira aplicação continua sendo uma primitiva
+        // recriável. Assets externos continuam fora desse fluxo.
         const auto& component = entity.GetMeshComponent();
-        if (!component.MeshPath.empty())
+        if (!IsGeneratedPrimitiveMesh(entity))
             return false;
         std::string primitive = component.PrimitiveType;
         std::transform(primitive.begin(), primitive.end(), primitive.begin(),
@@ -1785,6 +1796,7 @@ void InspectorPanel::SetModelingMode(bool enabled)
         // O pincel só faz sentido sobre o canvas do modo Modelador. Ao voltar
         // ao Inspector, encerra também qualquer traço ou régua pendente.
         MeshPainter::SetBrushActive(false);
+        SculptBrush::Get().Options().Active = false;
         s_ModelingSelection.clear();
         s_ModelingEntityID = 0;
     }
@@ -2822,26 +2834,33 @@ void InspectorPanel::DrawPhysicsInspector(
         UI("Convex Mesh (envoltória convexa)"), UI("Smart Mesh (colisão inteligente)")
     };
     const char* colliderShapes2D[] = {
-        "Caixa 2D", "Círculo 2D"
+        UI("Box 2D"), UI("Circle 2D"), UI("Smart Mesh 2D")
     };
     const char** colliderShapes = app.Is2DWorldMode() ? colliderShapes2D : colliderShapes3D;
-    const int colliderShapeCount = app.Is2DWorldMode() ? 2 : 8;
+    const int colliderShapeCount = app.Is2DWorldMode() ? 3 : 8;
     int colliderShape = static_cast<int>(entity.Collider);
+    if (app.Is2DWorldMode())
+        colliderShape = entity.Collider == Entity::ColliderShape::Sphere ? 1 :
+                        entity.Collider == Entity::ColliderShape::Box ? 0 : 2;
     if (ImGui::Combo(L("physics.collider"), &colliderShape, colliderShapes, colliderShapeCount))
     {
-        entity.Collider = static_cast<Entity::ColliderShape>(
-            std::clamp(colliderShape, 0, app.Is2DWorldMode() ? 1 : 7));
+        entity.Collider = app.Is2DWorldMode()
+            ? (colliderShape == 1 ? Entity::ColliderShape::Sphere :
+               colliderShape == 2 ? Entity::ColliderShape::SmartMesh : Entity::ColliderShape::Box)
+            : static_cast<Entity::ColliderShape>(std::clamp(colliderShape, 0, 7));
         ForEachInspectorBatchEntity([&](Entity& target) { target.Collider = entity.Collider; });
         app.MarkDirty();
     }
+    if (app.Is2DWorldMode() && entity.Collider == Entity::ColliderShape::SmartMesh)
+        ImGui::TextWrapped(UI("Smart Mesh 2D uses the projected triangles of the source mesh."));
     if (!app.Is2DWorldMode() && entity.Collider == Entity::ColliderShape::Mesh)
         ImGui::TextWrapped(UI("Mesh Bounds usa a caixa alinhada à malha; use Convex Mesh para seguir uma forma convexa. Cavidades de meshes côncavos não são colisores físicos.") );
     else if (!app.Is2DWorldMode() && entity.Collider == Entity::ColliderShape::ConvexMesh)
-        ImGui::TextWrapped(UI("A envoltória convexa acompanha meshes convexos. Cavidades e reentrâncias são preenchidas; para cenários use Mesh Bounds ou collider composto.") );
+        ImGui::TextWrapped(UI("Uses the source vertices as a convex hull. Concavities are filled. The blue wireframe shows the source triangles and does not add box colliders."));
     else if (!app.Is2DWorldMode() && entity.Collider == Entity::ColliderShape::SmartMesh)
         ImGui::TextWrapped(UI(entity.IsStatic
-            ? "Smart Mesh estático usa os triângulos reais da malha, incluindo concavidades."
-            : "Smart Mesh dinâmico usa a envoltória convexa para manter a resposta física estável; marque o objeto como estático para respeitar cavidades e reentrâncias."));
+            ? "Static Smart Mesh collides against the source triangles, preserving holes and concave surfaces."
+            : "Dynamic Smart Mesh uses the source vertices as a convex hull. Low and high polygon meshes therefore have different faceted collision shapes. Concave dynamic shapes need multiple colliders."));
 
     if (!app.Is2DWorldMode())
     {
@@ -3390,6 +3409,25 @@ void InspectorPanel::SaveModelingMesh(Application& app, Entity& entity)
     MeshComponent& component = entity.GetMeshComponent();
     if (component.MeshData && component.MeshData->IsValid())
         SaveGeneratedMeshAsset(app, entity, *component.MeshData);
+}
+
+void InspectorPanel::CommitSculptStroke(Application& app, Entity& entity,
+                                        const std::vector<Vertex>& before)
+{
+    const auto& mesh = entity.GetMeshComponent().MeshData;
+    if (!mesh || before.empty()) return;
+    SaveGeneratedMeshAsset(app, entity, *mesh);
+    TransformCommand command;
+    command.Type = CommandType::Transform;
+    command.EntityID = entity.GetID();
+    command.EntityIndex = app.GetSelectedEntityIndex();
+    command.Before = entity.GetTransform();
+    command.After = entity.GetTransform();
+    command.HasMeshData = true;
+    command.MeshBefore = before;
+    command.MeshAfter = mesh->GetVertices();
+    app.GetUndoRedoManager().Push(command);
+    app.MarkDirty();
 }
 
 void InspectorPanel::Draw(Application& app)
@@ -5183,9 +5221,10 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
 
     const Mesh* currentMesh = component.MeshData.get();
     const uint64_t currentRevision = currentMesh->GetRevision();
-    if (s_ModelingStatsEntityID != entity.GetID() ||
-        s_ModelingStatsMesh != currentMesh ||
-        s_ModelingStatsRevision != currentRevision)
+    if ((!SculptBrush::Get().IsStroking() || s_ModelingStatsEntityID != entity.GetID()) &&
+        (s_ModelingStatsEntityID != entity.GetID() ||
+         s_ModelingStatsMesh != currentMesh ||
+         s_ModelingStatsRevision != currentRevision))
     {
         s_ModelingStatsTopology = MeshTopology::FromVertices(currentMesh->GetVertices());
         s_ModelingStatsEdgeCount = s_ModelingStatsTopology.GetEdges().size();
@@ -5245,6 +5284,58 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
             if (changed)
                 app.MarkDirty();
         }
+    }
+
+    auto& sculpt = SculptBrush::Get().Options();
+    static uint64_t sculptPreparedEntityID = 0;
+    if (!sculpt.Active)
+        sculptPreparedEntityID = 0;
+    if (sculpt.Active && sculptPreparedEntityID != entity.GetID())
+    {
+        sculptPreparedEntityID = entity.GetID();
+        // Prepare sparse primitives on demand so ordinary scene cubes remain lightweight.
+        const size_t count = component.MeshData->GetVertexCount();
+        size_t projected = count;
+        int levels = 0;
+        while (projected < 2304 && projected <= kMaxModelingVertices / 4 && levels < sculpt.InitialLevels)
+        {
+            projected *= 4;
+            ++levels;
+        }
+        if (levels > 0)
+        {
+            auto prepared = ModelingOperations::IncreaseResolution(component.MeshData->GetVertices(), levels);
+            if (!prepared.empty())
+                ApplyEntityMeshDirect(app, entity, std::move(prepared), "Sculpt::Prepare");
+        }
+    }
+    if (SectionCatalog(MaraeUI::EditorIcon::Image,
+            "Sculpt Brush##ModelSculpt", "Deform the selected mesh with a surface brush."))
+    {
+        ImGui::TextWrapped("Hold the left mouse button on the mesh to sculpt. Hold Ctrl to invert.");
+        if (ImGui::Checkbox("Enable sculpt brush##SculptActive", &sculpt.Active) && sculpt.Active)
+            MeshPainter::SetBrushActive(false);
+        const char* tools[] = { "Draw", "Inflate", "Smooth", "Flatten", "Pinch", "Crease" };
+        int tool = static_cast<int>(sculpt.Mode);
+        if (ImGui::Combo("Tool##SculptTool", &tool, tools, 6))
+            sculpt.Mode = static_cast<SculptBrush::Tool>(tool);
+        ImGui::SliderFloat("Radius (world units)##Sculpt", &sculpt.Radius, 0.01f, 5.0f, "%.2f");
+        ImGui::SliderFloat("Strength##Sculpt", &sculpt.Strength, 0.01f, 2.0f, "%.2f");
+        ImGui::SliderFloat("Hardness##Sculpt", &sculpt.Hardness, 0.0f, 0.95f, "%.2f");
+        ImGui::Checkbox("Invert##Sculpt", &sculpt.Invert);
+        ImGui::Checkbox("Front-facing surface only##Sculpt", &sculpt.FrontOnly);
+        ImGui::SliderInt("Automatic subdivision limit##Sculpt", &sculpt.InitialLevels, 1, 3);
+        ImGui::TextDisabled("%u render vertices", component.MeshData->GetVertexCount());
+        const bool canIncrease = component.MeshData->GetVertexCount() <= kMaxModelingVertices / 4;
+        if (!canIncrease) ImGui::BeginDisabled();
+        if (ImGui::Button("Subdivide for finer sculpting##Sculpt", ImVec2(-1.0f, 0.0f)))
+        {
+            auto result = ModelingOperations::Subdivide(component.MeshData->GetVertices());
+            if (!result.empty())
+                ApplyEntityMeshDirect(app, entity, std::move(result), "Sculpt::Subdivide");
+        }
+        if (!canIncrease) ImGui::EndDisabled();
+        ImGui::TextDisabled("Subdivision increases detail and memory use. Limit: 250,000 vertices.");
     }
 
     ImGui::TextUnformatted(UI("Seleção"));
@@ -5423,6 +5514,7 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
         if (ImGui::Checkbox(UI("Modo Pincel (Desenho 3D na Viewport)##BrushToggle"), &brushActive))
         {
             MeshPainter::SetBrushActive(brushActive);
+            if (brushActive) SculptBrush::Get().Options().Active = false;
             if (brushActive)
             {
                 MeshPainter::GetOrCreateCanvas(entity);
@@ -5959,7 +6051,7 @@ void InspectorPanel::DrawModelingInspector(Application& app, Entity& entity)
         {
             ImGui::Separator();
             ImGui::TextUnformatted(UI("Resolução radial da primitiva"));
-            ImGui::TextWrapped(UI("Disponível somente antes de editar a malha; a aplicação recria a primitiva base e é reversível pelo Undo."));
+            ImGui::TextWrapped(UI("Pode reaplicar setores quantas vezes quiser. A operação recria a primitiva base e substitui deformações anteriores. Use Undo para voltar."));
             ImGui::SliderInt(UI("Setores##ModelRadialResolution"),
                              &s_ModelingRadialSectors, 3, 128);
             if (ImGui::Button(UI("Aplicar setores radiais##ModelRadialResolution"),
@@ -6199,12 +6291,10 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
                     densityLimitedShadowDistance, requestedCascadeCount)
                 : 0;
             const char* graphicsProfileNames[] = {
-                "Baixo", "Médio", "Alto", "Muito baixo", "Super alto" };
+                "Performance", "Equilibrado", "Alta qualidade", "Ultra Performance", "Ultra" };
             const int graphicsProfileIndex = std::clamp(
                 static_cast<int>(app.GetGraphicsQuality()), 0, 4);
-            const char* effectiveProfileName = app.IsGraphicsSafetyFallbackActive()
-                ? UI("Performance (fallback de segurança)")
-                : UI(graphicsProfileNames[graphicsProfileIndex]);
+            const char* effectiveProfileName = UI(graphicsProfileNames[graphicsProfileIndex]);
             ImGui::TextDisabled(UI("Perfil gráfico efetivo: %s"), effectiveProfileName);
             ImGui::TextDisabled(UI("Cascatas efetivas: %d/%d | Shadow map alocado: %u px"),
                 effectiveCascadeCount, Shader::MAX_SHADOW_CASCADES,
@@ -6215,7 +6305,7 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
                     densityLimitedShadowDistance);
             }
             if (rendererCascadeBudget < lightingCascadeCaps[lightingQualityIndex] ||
-                ultraPerformanceProfile || app.IsGraphicsSafetyFallbackActive())
+                ultraPerformanceProfile)
             {
                 ImGui::TextWrapped(UI("O perfil gráfico limita o orçamento real das sombras. A qualidade Ultra desta seção não remove esse limite."));
             }
@@ -6237,7 +6327,7 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
                 static constexpr const char* kDirectionalResLabels[] = { "256", "512", "1024", "2048", "4096", "8192 (limited to 4096)" };
                 int dirIdx = 1;
                 int bestDiff = std::abs(lighting.Settings.ShadowMapResolution - kDirectionalResOptions[dirIdx]);
-                for (int i = 0; i < 6; ++i)
+                for (int i = 0; i < static_cast<int>(std::size(kDirectionalResOptions)); ++i)
                 {
                     const int diff = std::abs(lighting.Settings.ShadowMapResolution - kDirectionalResOptions[i]);
                     if (diff < bestDiff) { bestDiff = diff; dirIdx = i; }
@@ -6258,7 +6348,7 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
                 static constexpr const char* kLocalResLabels[] = { "128", "256", "512", "1024", "2048", "4096" };
                 int localIdx = 1;
                 int bestDiff = std::abs(lighting.Settings.PointShadowMapResolution - kLocalResOptions[localIdx]);
-                for (int i = 0; i < 6; ++i)
+                for (int i = 0; i < static_cast<int>(std::size(kLocalResOptions)); ++i)
                 {
                     const int diff = std::abs(lighting.Settings.PointShadowMapResolution - kLocalResOptions[i]);
                     if (diff < bestDiff) { bestDiff = diff; localIdx = i; }
@@ -6314,14 +6404,24 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
         }
     }
 
-    if (SectionCatalog(MaraeUI::EditorIcon::Star, UI("Raios Solares e Brilho (God Rays & Glare)"),
-            UI("Volumetria de luz solar, brilho e dispersão da lente.")))
+    if (SectionCatalog(MaraeUI::EditorIcon::Star, UI("Raios Solares e Volumetria (God Rays, Light Shafts & Lens Flare)"),
+            UI("Volumetria de luz solar, feixes por frestas, dispersão atmosférica e reflexos na lente.")))
     {
+        if (app.IsGraphicsAutoAdjusted())
+        {
+            ImGui::TextColored(ImVec4(0.45f, 0.85f, 1.0f, 1.0f),
+                UI("Perfil gráfico reduzido temporariamente após FPS baixo. Efeitos continuam ativos; o perfil salvo do projeto será restaurado na próxima abertura."));
+        }
+        else if (app.GetGraphicsQuality() == GraphicsQuality::UltraPerformance)
+        {
+            ImGui::TextDisabled(UI("No perfil Ultra Performance, efeitos ativados usam o orçamento de qualidade baixo."));
+        }
         ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "Raios Solares (Crepuscular / God Rays)");
         if (ImGui::Checkbox(UI("Ativar Raios Solares"), &global.Lighting.GodRaysEnabled)) touch();
         if (global.Lighting.GodRaysEnabled)
         {
             if (ImGui::SliderFloat(UI("Intensidade dos Raios"), &global.Lighting.GodRaysIntensity, 0.0f, 2.5f, "%.2f")) touch();
+            if (ImGui::SliderFloat(UI("Exposição dos Raios (EV)"), &global.Lighting.GodRaysExposure, -4.0f, 4.0f, "%.2f")) touch();
             if (ImGui::SliderFloat(UI("Densidade"), &global.Lighting.GodRaysDensity, 0.1f, 1.5f, "%.2f")) touch();
             if (ImGui::SliderFloat(UI("Decaimento"), &global.Lighting.GodRaysDecay, 0.5f, 0.99f, "%.2f")) touch();
             if (ImGui::SliderFloat(UI("Peso / Brilho"), &global.Lighting.GodRaysWeight, 0.05f, 1.0f, "%.2f")) touch();
@@ -6354,7 +6454,7 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
                 touch();
 
             ImGui::Spacing();
-            ImGui::TextDisabled(UI("Raios de luz volumétricos projetados a partir da posição em tela do sol."));
+            ImGui::TextDisabled(UI("Feixes integrados no espaço 3D usando as sombras do sol."));
         }
 
         ImGui::Separator();
@@ -6367,6 +6467,66 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
             if (ImGui::SliderFloat(UI("Limiar HDR (Threshold)"), &global.Lighting.GlareRaysThreshold, 0.5f, 3.0f, "%.2f")) touch();
             ImGui::TextDisabled(UI("Creates diffraction streaks on Neon materials and intense artificial lights."));
         }
+
+        ImGui::Separator();
+        ImGui::TextColored(ImVec4(0.6f, 0.85f, 1.0f, 1.0f), UI("Light Shafts (Feixes por Frestas)"));
+        if (ImGui::Checkbox(UI("Ativar Light Shafts##LightShaftsEnabled"), &global.Lighting.LightShaftsEnabled)) touch();
+        if (global.Lighting.LightShaftsEnabled)
+        {
+            if (ImGui::SliderFloat(UI("Intensidade dos Feixes##LSIntensity"), &global.Lighting.LightShaftsIntensity, 0.0f, 2.5f, "%.2f")) touch();
+            if (ImGui::SliderFloat(UI("Peso / Alcance##LSWeight"), &global.Lighting.LightShaftsWeight, 0.05f, 1.5f, "%.2f")) touch();
+            if (ImGui::SliderFloat(UI("Decaimento##LSDecay"), &global.Lighting.LightShaftsDecay, 0.5f, 0.999f, "%.3f")) touch();
+            if (ImGui::SliderFloat(UI("Suavidade##LSSoftness"), &global.Lighting.LightShaftsSoftness, 0.0f, 1.0f, "%.2f")) touch();
+            ImGui::TextDisabled(UI("Feixes que vazam pelas bordas da geometria em screen space."));
+        }
+
+        ImGui::Separator();
+        ImGui::TextColored(ImVec4(0.7f, 1.0f, 0.8f, 1.0f), UI("Iluminação Volumétrica (Dispersão Atmosférica)"));
+        if (ImGui::Checkbox(UI("Ativar Volumétrico##VolumetricLightEnabled"), &global.Lighting.VolumetricLightEnabled)) touch();
+        if (global.Lighting.VolumetricLightEnabled)
+        {
+            if (ImGui::SliderFloat(UI("Intensidade Volumétrica##VLIntensity"), &global.Lighting.VolumetricLightIntensity, 0.0f, 4.0f, "%.2f")) touch();
+            if (ImGui::SliderFloat(UI("Densidade##VLDensity"), &global.Lighting.VolumetricLightDensity, 0.0f, 0.5f, "%.3f")) touch();
+            if (ImGui::SliderFloat(UI("Anisotropia (Mie)##VLAnisotropy"), &global.Lighting.VolumetricLightAnisotropy, 0.0f, 0.95f, "%.2f")) touch();
+            ImGui::SameLine();
+            ImGui::TextDisabled("(?)");
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip(UI("0 = dispersão uniforme\nperto de 1 = fortemente direcional\n(feixes vivos ao olhar na direção do sol)"));
+            if (ImGui::SliderFloat(UI("Distância Máxima##VLMaxDistance"), &global.Lighting.VolumetricLightMaxDistance, 5.0f, 400.0f, "%.0f")) touch();
+            float volTint[3] = { global.Lighting.VolumetricLightTint.X, global.Lighting.VolumetricLightTint.Y, global.Lighting.VolumetricLightTint.Z };
+            if (ImGui::ColorEdit3(UI("Cor da Dispersão##VLTint"), volTint))
+            {
+                global.Lighting.VolumetricLightTint = Vector3(volTint[0], volTint[1], volTint[2]);
+                touch();
+            }
+            ImGui::TextDisabled(UI("Integra a dispersão ao longo do raio de visão; objetos bloqueiam a luz."));
+        }
+
+        ImGui::Separator();
+        ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.6f, 1.0f), UI("Lens Flare (Reflexos na Lente)"));
+        if (ImGui::Checkbox(UI("Ativar Lens Flare##LensFlareEnabled"), &global.Lighting.LensFlareEnabled)) touch();
+        if (global.Lighting.LensFlareEnabled)
+        {
+            if (ImGui::SliderFloat(UI("Intensidade do Flare##LFIntensity"), &global.Lighting.LensFlareIntensity, 0.0f, 2.5f, "%.2f")) touch();
+            if (ImGui::SliderInt(UI("Número de Ghosts##LFGhostCount"), &global.Lighting.LensFlareGhostCount, 0, 12)) touch();
+            if (ImGui::SliderFloat(UI("Espaçamento dos Ghosts##LFGhostSpacing"), &global.Lighting.LensFlareGhostSpacing, 0.05f, 1.5f, "%.2f")) touch();
+            if (ImGui::SliderFloat(UI("Comprimento da Estria##LFStreakLength"), &global.Lighting.LensFlareStreakLength, 0.0f, 2.0f, "%.2f")) touch();
+            if (ImGui::SliderFloat(UI("Largura do Halo##LFHaloWidth"), &global.Lighting.LensFlareHaloWidth, 0.02f, 1.0f, "%.2f")) touch();
+            if (ImGui::SliderFloat(UI("Limiar (Threshold)##LFThreshold"), &global.Lighting.LensFlareThreshold, 0.1f, 5.0f, "%.2f")) touch();
+            float flareTint[3] = { global.Lighting.LensFlareTint.X, global.Lighting.LensFlareTint.Y, global.Lighting.LensFlareTint.Z };
+            if (ImGui::ColorEdit3(UI("Cor do Flare##LFTint"), flareTint))
+            {
+                global.Lighting.LensFlareTint = Vector3(flareTint[0], flareTint[1], flareTint[2]);
+                touch();
+            }
+            ImGui::TextDisabled(UI("Halo, estria anamórfica e ghosts espelhados pela posição do sol."));
+        }
+
+        ImGui::Separator();
+        ImGui::TextColored(ImVec4(0.85f, 0.85f, 1.0f, 1.0f), UI("Qualidade dos Efeitos de Luz"));
+        const char* lightQualityItems[] = { UI("Baixa"), UI("Média"), UI("Alta"), UI("Ultra") };
+        if (ImGui::Combo(UI("Qualidade##LightEffectsQuality"), &global.Lighting.LightEffectsQuality, lightQualityItems, 4)) touch();
+        ImGui::TextDisabled(UI("Ajusta a contagem de amostras do volumétrico e dos feixes (fidelidade x desempenho)."));
     }
 
     if (SectionCatalog(MaraeUI::EditorIcon::Image, UI("Correção de cor da tela"),

@@ -73,10 +73,28 @@ public:
         uint64_t mirrorEntityID = 0
     );
 
+    // Captura omnidirecional para cubos espelhados: cada face amostra a
+    // direção correta do cubemap em vez de reutilizar uma única projeção plana.
+    void RenderCubeReflection(
+        Scene& scene,
+        Shader& shader,
+        LightingManager& lighting,
+        const glm::vec3& capturePosition,
+        const glm::mat4& cameraView,
+        int reflectionResolution,
+        class SkyRenderer* skyRenderer = nullptr,
+        const LightingSettings* skyLightingSettings = nullptr,
+        unsigned int whiteTextureID = 0,
+        uint64_t mirrorEntityID = 0
+    );
+
     // Textura GPU gerada pelo último RenderReflection()
     unsigned int GetReflectionTextureID() const;
+    unsigned int GetCubeReflectionTextureID() const { return m_CubeReflectionTexture; }
+    uint64_t GetCubeReflectionEntityID() const { return m_CubeReflectionEntityID; }
     const glm::mat4& GetReflectionViewProjection() const { return m_ReflectionViewProjection; }
     void InvalidateReflection(uint64_t entityID) { if (m_ReflectionEntityID == entityID) m_ReflectionEntityID = 0; }
+    void InvalidateCubeReflection(uint64_t entityID) { if (m_CubeReflectionEntityID == entityID) m_CubeReflectionEntityID = 0; }
 
     void Render(
         Scene& scene,
@@ -103,6 +121,10 @@ public:
     unsigned int GetPointShadowMapSize() const { return m_PointShadowMapSize; }
     int GetPointShadowMapCount() const { return m_PointShadowMapCount; }
     int GetActiveCascadeCount() const { return m_ActiveCascadeCount; }
+    int GetVolumeShadowCount() const { return m_VolumeShadowCount; }
+    const GLuint* GetVolumeShadowMaps() const { return m_ShadowMap; }
+    const auto& GetVolumeShadowMatrices() const { return m_CachedCascadeMatrices; }
+    const auto& GetVolumeShadowFarPlanes() const { return m_VolumeShadowFarPlanes; }
     bool AreShadowsEnabled() const { return m_UseShadows; }
 
     // Instanced rendering control
@@ -164,6 +186,8 @@ private:
     bool m_LocalShadowCacheValid = false;
     bool m_DirectionalShadowCacheValid = false;
     std::array<glm::mat4, Shader::MAX_SHADOW_CASCADES> m_CachedCascadeMatrices{};
+    std::array<float, Shader::MAX_SHADOW_CASCADES> m_VolumeShadowFarPlanes{};
+    int m_VolumeShadowCount = 0;
     // Alcance em unidades de mundo do depth ortográfico de cada cascata
     // (farPlane - nearPlane). O shader usa para converter o vão
     // oclusor→receptor em penumbra física.
@@ -181,12 +205,29 @@ private:
     // Buffers scratch reused per frame to avoid sorting/selection/tile heap
     // allocations for every viewport render.
     std::vector<int> m_DrawOrderScratch;
+    std::vector<int> m_TransparentDrawOrderScratch;
+    std::vector<unsigned char> m_TransparentFlagsScratch;
     std::vector<unsigned char> m_MultiSelectionFlagsScratch;
     std::vector<glm::mat4> m_TileModelsScratch;
     std::vector<glm::mat4> m_EntityModelsScratch;
     std::vector<std::size_t> m_EntityFirstChildScratch;
     std::vector<std::size_t> m_EntityNextSiblingScratch;
     std::vector<float> m_EntityShadowOpacityScratch;
+    struct ContactCube
+    {
+        std::size_t EntityIndex = 0;
+        uint64_t ID = 0;
+        glm::mat4 WorldToBox{1.0f};
+        glm::vec3 Min{0.0f}, Max{0.0f}, Tolerance{0.0f};
+        float WorldTolerance = 0.0f;
+    };
+    struct ContactNeighbors
+    {
+        std::array<std::size_t, 8> Indices{};
+        int Count = 0;
+    };
+    std::vector<ContactCube> m_ContactCubesScratch;
+    std::vector<ContactNeighbors> m_ContactNeighborsScratch;
     std::unordered_map<uint64_t, std::size_t> m_EntityIndexByIDScratch;
     std::vector<unsigned char> m_ActiveHierarchyStateScratch;
     std::vector<std::size_t> m_HierarchyChainScratch;
@@ -237,8 +278,16 @@ private:
     uint64_t m_ReflectionEntityID = 0;
     glm::mat4 m_ReflectionViewProjection{1.0f};
 
+    GLuint m_CubeReflectionFBO = 0;
+    GLuint m_CubeReflectionTexture = 0;
+    GLuint m_CubeReflectionDepthRBO = 0;
+    int m_CubeReflectionRes = 0;
+    uint64_t m_CubeReflectionEntityID = 0;
+
     void InitReflectionFBO(int resolution);
     void DestroyReflectionFBO();
+    void InitCubeReflectionFBO(int resolution);
+    void DestroyCubeReflectionFBO();
 
     GLuint m_GpuTimerQuery = 0;
     bool m_GpuQueryInFlight = false;

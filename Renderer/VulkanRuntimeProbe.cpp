@@ -186,7 +186,6 @@ bool VulkanRuntimeProbe::RunDiagnostics(std::ostream& output)
         getProcAddr, instance, "vkEnumerateDeviceExtensionProperties");
 
     bool succeeded = false;
-    bool hasIntelUHD = false;
     if (!destroyInstance || !enumeratePhysicalDevices || !getPhysicalDeviceProperties ||
         !getQueueFamilyProperties || !enumerateDeviceExtensions)
     {
@@ -250,22 +249,12 @@ bool VulkanRuntimeProbe::RunDiagnostics(std::ostream& output)
                     const bool apiSupported = VK_API_VERSION_MAJOR(properties.apiVersion) >= 1;
                     const bool baselineSupported = apiSupported && hasGraphicsQueue && hasSwapchain;
 
-                    // Detect legacy Intel integrated adapters with a recorded
-                    // driver crash in this engine. Keep this risk check
-                    // independent of generic Vulkan feature reporting.
-                    bool isIntelUHD = (deviceName.find("Intel(R) UHD") != std::string::npos) ||
-                                     (deviceName.find("Intel HD Graphics") != std::string::npos);
                     output << "  - " << deviceName << " [vendor 0x" << std::hex << properties.vendorID
                         << ", device 0x" << properties.deviceID << std::dec << "] ("
                         << DeviceTypeName(properties.deviceType) << ", API "
                         << ApiVersionString(properties.apiVersion) << ", driver "
                         << properties.driverVersion << "): ";
-                    if (isIntelUHD)
-                    {
-                        hasIntelUHD = true;
-                        output << "BLOCKED by Marae legacy Intel safety policy";
-                    }
-                    else if (!apiSupported)
+                    if (!apiSupported)
                         output << "BLOCKED: Vulkan API 1.0 is required";
                     else if (!hasGraphicsQueue)
                         output << "BLOCKED: no graphics queue";
@@ -274,13 +263,9 @@ bool VulkanRuntimeProbe::RunDiagnostics(std::ostream& output)
                     else
                         output << "passes Vulkan UI baseline (window presentation still pending)";
                     output << "\n";
-                    succeeded = succeeded || (baselineSupported && !isIntelUHD);
+                    succeeded = succeeded || baselineSupported;
                 }
 
-                if (hasIntelUHD)
-                {
-                    output << "[Vulkan] Legacy Intel UHD/HD adapters are individually blocked by the Marae safety policy.\n";
-                }
                 if (!succeeded)
                     output << "[Vulkan] No device passes the Marae Vulkan UI baseline.\n";
             }

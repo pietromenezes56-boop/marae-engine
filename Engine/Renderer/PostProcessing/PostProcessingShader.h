@@ -60,6 +60,11 @@ public:
     void SetAdvancedEffectQuality(int qualityLevel);
     void SetTemporalHistoryUVOffset(const glm::vec2& offset);
     void SetGodRaysSunScreen(const glm::vec2& sunScreenPos, bool sunInFront);
+    // Direção (normalizada) em que a luz solar viaja, da fonte para a cena.
+    // Usada pelo scattering volumétrico world-space e pelo lens flare.
+    void SetSunDirectionWorld(const glm::vec3& sunDirection);
+    void SetSunRadiance(const glm::vec3& radiance);
+    void SetVolumeShadows(const glm::mat4* matrices, const float* farPlanes, int count);
 
 private:
     bool CompileProgram(GLuint& outProgram, const char* label, const char* vs, const char* fs);
@@ -180,6 +185,39 @@ private:
         int glareIntensity = -1;
         int glareLength = -1;
         int glareThreshold = -1;
+
+        // Light Shafts (feixes volumétricos independentes)
+        int lightShaftsEnabled = -1;
+        int lightShaftsIntensity = -1;
+        int lightShaftsDecay = -1;
+        int lightShaftsWeight = -1;
+        int lightShaftsSoftness = -1;
+
+        // Volumetric Light (scattering atmosférico world-space)
+        int volLightEnabled = -1;
+        int volLightIntensity = -1;
+        int volLightDensity = -1;
+        int volLightAnisotropy = -1;
+        int volLightMaxDistance = -1;
+        int volLightTint = -1;
+        int sunDirWorld = -1;
+        int sunRadiance = -1;
+        int volumeShadowCount = -1;
+        int volumeShadowMatrices = -1;
+        int volumeShadowFar = -1;
+
+        // Lens Flare (reflexos na lente)
+        int lensFlareEnabled = -1;
+        int lensFlareIntensity = -1;
+        int lensFlareGhostCount = -1;
+        int lensFlareGhostSpacing = -1;
+        int lensFlareStreakLength = -1;
+        int lensFlareHaloWidth = -1;
+        int lensFlareThreshold = -1;
+        int lensFlareTint = -1;
+
+        // Qualidade dedicada dos efeitos de luz (0..3)
+        int lightQuality = -1;
     } m_CompLocs;
 
     struct BloomExtractLocs {

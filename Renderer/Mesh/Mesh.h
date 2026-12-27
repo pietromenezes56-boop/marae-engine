@@ -86,6 +86,8 @@ public:
     {
         Create(vertices, m_PrimitiveType, debugTag);
     }
+    // Fast path for sculpt strokes. Topology and vertex count must not change.
+    bool UpdateDeformedVertices(const std::vector<Vertex>& vertices);
 
     bool IsValid() const
     {

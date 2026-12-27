@@ -120,6 +120,26 @@ namespace
         }
     }
 
+    float ResolvePresetMaterialAlpha(const Material* material, const Vector3& objectColor)
+    {
+        if (!material)
+            return 1.0f;
+        if (material->PBRParametersEnabled)
+            return std::clamp(material->Alpha, 0.0f, 1.0f);
+        if (material->Type != MaterialType::Glass)
+            return 1.0f;
+
+        // A cor do vidro filtra a cena que está atrás; ela não deve deixar o
+        // preset quase opaco. Antes uma cor saturada (como verde puro) gerava
+        // alpha 0.85 e escondia a mistura/transmissão vista do lado oposto.
+        const float red = std::clamp(objectColor.X, 0.0f, 1.0f);
+        const float green = std::clamp(objectColor.Y, 0.0f, 1.0f);
+        const float blue = std::clamp(objectColor.Z, 0.0f, 1.0f);
+        const float tintStrength = std::max({ red, green, blue }) -
+                                   std::min({ red, green, blue });
+        return 0.08f + tintStrength * 0.30f;
+    }
+
     glm::mat4 BuildStableDirectionalShadowMatrix(
         const glm::mat4& view,
         const glm::mat4& projection,
@@ -472,6 +492,7 @@ SceneRenderer::~SceneRenderer()
     }
     m_GridRenderer.Destroy();
     DestroyReflectionFBO();
+    DestroyCubeReflectionFBO();
 }
 
 // ---------------------------------------------------------------------------
@@ -514,6 +535,54 @@ void SceneRenderer::DestroyReflectionFBO()
     if (m_ReflectionTexture != 0)  { glDeleteTextures(1, &m_ReflectionTexture); m_ReflectionTexture = 0; }
     if (m_ReflectionDepthRBO != 0) { glDeleteRenderbuffers(1, &m_ReflectionDepthRBO); m_ReflectionDepthRBO = 0; }
     m_ReflectionRes = 0;
+}
+
+void SceneRenderer::InitCubeReflectionFBO(int resolution)
+{
+    if (m_CubeReflectionRes == resolution && m_CubeReflectionFBO != 0) return;
+    DestroyCubeReflectionFBO();
+    m_CubeReflectionRes = resolution;
+
+    glGenFramebuffers(1, &m_CubeReflectionFBO);
+    glBindFramebuffer(GL_FRAMEBUFFER, m_CubeReflectionFBO);
+    glGenTextures(1, &m_CubeReflectionTexture);
+    glBindTexture(GL_TEXTURE_CUBE_MAP, m_CubeReflectionTexture);
+    for (int face = 0; face < 6; ++face)
+        glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + face, 0, GL_RGB16F,
+                     resolution, resolution, 0, GL_RGB, GL_FLOAT, nullptr);
+    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
+
+    glGenRenderbuffers(1, &m_CubeReflectionDepthRBO);
+    glBindRenderbuffer(GL_RENDERBUFFER, m_CubeReflectionDepthRBO);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, resolution, resolution);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER,
+                              m_CubeReflectionDepthRBO);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void SceneRenderer::DestroyCubeReflectionFBO()
+{
+    if (m_CubeReflectionFBO != 0)
+    {
+        glDeleteFramebuffers(1, &m_CubeReflectionFBO);
+        m_CubeReflectionFBO = 0;
+    }
+    if (m_CubeReflectionTexture != 0)
+    {
+        glDeleteTextures(1, &m_CubeReflectionTexture);
+        m_CubeReflectionTexture = 0;
+    }
+    if (m_CubeReflectionDepthRBO != 0)
+    {
+        glDeleteRenderbuffers(1, &m_CubeReflectionDepthRBO);
+        m_CubeReflectionDepthRBO = 0;
+    }
+    m_CubeReflectionRes = 0;
+    m_CubeReflectionEntityID = 0;
 }
 
 unsigned int SceneRenderer::GetReflectionTextureID() const
@@ -612,6 +681,107 @@ void SceneRenderer::RenderReflection(
     m_IsRenderingReflection = false;
     m_ActiveMirrorEntityID = 0;
     m_ReflectionEntityID = mirrorEntityID;
+}
+
+void SceneRenderer::RenderCubeReflection(
+    Scene& scene,
+    Shader& shader,
+    LightingManager& lighting,
+    const glm::vec3& capturePosition,
+    const glm::mat4& cameraView,
+    int reflectionResolution,
+    SkyRenderer* skyRenderer,
+    const LightingSettings* skyLightingSettings,
+    unsigned int whiteTextureID,
+    uint64_t mirrorEntityID)
+{
+    if (reflectionResolution <= 0) return;
+    InitCubeReflectionFBO(reflectionResolution);
+    if (m_CubeReflectionFBO == 0 || m_CubeReflectionTexture == 0) return;
+
+    GLint savedFBO = 0;
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &savedFBO);
+    GLint savedViewport[4] = { 0, 0, 0, 0 };
+    glGetIntegerv(GL_VIEWPORT, savedViewport);
+    GLint savedFrontFace = GL_CCW;
+    glGetIntegerv(GL_FRONT_FACE, &savedFrontFace);
+    const GLboolean clipDistanceWasEnabled = glIsEnabled(GL_CLIP_DISTANCE0);
+
+    static const glm::vec3 directions[6] = {
+        { 1.0f, 0.0f, 0.0f }, { -1.0f, 0.0f, 0.0f },
+        { 0.0f, 1.0f, 0.0f }, { 0.0f, -1.0f, 0.0f },
+        { 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f, -1.0f }
+    };
+    static const glm::vec3 upVectors[6] = {
+        { 0.0f, -1.0f, 0.0f }, { 0.0f, -1.0f, 0.0f },
+        { 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f, -1.0f },
+        { 0.0f, -1.0f, 0.0f }, { 0.0f, -1.0f, 0.0f }
+    };
+    const glm::mat4 cubeProjection = glm::perspective(
+        glm::radians(90.0f), 1.0f, 0.05f, 5000.0f);
+
+    m_IsRenderingReflection = true;
+    m_ActiveMirrorEntityID = mirrorEntityID;
+    m_ReflectionEntityID = 0;
+    m_CubeReflectionEntityID = 0; // Evita reflexos recursivos de outros espelhos na captura.
+    glBindFramebuffer(GL_FRAMEBUFFER, m_CubeReflectionFBO);
+    glViewport(0, 0, reflectionResolution, reflectionResolution);
+    glDisable(GL_CLIP_DISTANCE0);
+    shader.Use();
+    shader.SetReflectionClipPlane(false, glm::vec4(0.0f));
+    shader.SetReflectionDoubleSided(false);
+
+    for (int face = 0; face < 6; ++face)
+    {
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+            GL_TEXTURE_CUBE_MAP_POSITIVE_X + face, m_CubeReflectionTexture, 0);
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+        {
+            shader.Use();
+            shader.SetReflectionClipPlane(false, glm::vec4(0.0f));
+            shader.SetReflectionDoubleSided(false);
+            glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(savedFBO));
+            glViewport(savedViewport[0], savedViewport[1], savedViewport[2], savedViewport[3]);
+            glFrontFace(static_cast<GLenum>(savedFrontFace));
+            if (clipDistanceWasEnabled) glEnable(GL_CLIP_DISTANCE0);
+            else glDisable(GL_CLIP_DISTANCE0);
+            m_IsRenderingReflection = false;
+            m_ActiveMirrorEntityID = 0;
+            m_CubeReflectionEntityID = 0;
+            return;
+        }
+        glClearColor(0.035f, 0.045f, 0.065f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+        const glm::mat4 cubeView = glm::lookAt(
+            capturePosition, capturePosition + directions[face], upVectors[face]);
+        if (skyRenderer)
+            skyRenderer->Render(cubeView, cubeProjection, lighting, skyLightingSettings);
+
+        shader.Use();
+        Render(scene, shader, lighting,
+            /*selectedEntity=*/-1, /*multiSelected=*/{},
+            whiteTextureID, cubeView, cubeProjection,
+            /*showAxis=*/false, /*showGrid=*/false,
+            /*gridRenderDistance=*/5000.0f, /*editor2D=*/false);
+    }
+
+    glBindTexture(GL_TEXTURE_CUBE_MAP, m_CubeReflectionTexture);
+    glGenerateMipmap(GL_TEXTURE_CUBE_MAP);
+    glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
+
+    shader.Use();
+    shader.SetReflectionClipPlane(false, glm::vec4(0.0f));
+    shader.SetReflectionDoubleSided(false);
+    glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(savedFBO));
+    glViewport(savedViewport[0], savedViewport[1], savedViewport[2], savedViewport[3]);
+    glFrontFace(static_cast<GLenum>(savedFrontFace));
+    if (clipDistanceWasEnabled) glEnable(GL_CLIP_DISTANCE0);
+    else glDisable(GL_CLIP_DISTANCE0);
+
+    m_IsRenderingReflection = false;
+    m_ActiveMirrorEntityID = 0;
+    m_CubeReflectionEntityID = mirrorEntityID;
 }
 
 void SceneRenderer::SetQuality(GraphicsQuality quality)
@@ -929,6 +1099,7 @@ void SceneRenderer::Render(
 {
     const auto renderStart = std::chrono::steady_clock::now();
     m_LastStats = RenderStats{};
+    m_VolumeShadowCount = 0;
 
     // O editor pode alterar Position/Rotation/Scale diretamente pelo
     // Inspector ou pelo gizmo. Garanta que o passe de renderização nunca use
@@ -1079,10 +1250,12 @@ void SceneRenderer::Render(
             shadowMaterial = MaterialDatabase::GetMaterialByGUID(component.MaterialGUID);
         if (!shadowMaterial)
             shadowMaterial = &component.MaterialData;
+        // Vidro transmite a luz por canal no passe de iluminação. Escrevê-lo
+        // também no mapa escalar de profundidade bloquearia a luz duas vezes.
+        if (shadowMaterial->Type == MaterialType::Glass)
+            return 0.0f;
         if (shadowMaterial->PBRParametersEnabled)
             opacity *= std::clamp(shadowMaterial->Alpha, 0.0f, 1.0f);
-        else if (shadowMaterial->Type == MaterialType::Glass)
-            opacity *= 0.35f;
         return opacity;
     };
     LightingSettings lightingSettings = lighting.Settings;
@@ -1854,7 +2027,7 @@ void SceneRenderer::Render(
         glDisable(GL_CULL_FACE);
         glDepthFunc(GL_LEQUAL);
         glEnable(GL_POLYGON_OFFSET_FILL);
-        glPolygonOffset(2.0f, 4.0f);
+        glPolygonOffset(1.0f, 2.0f);
 
         // Agrupa os casters por malha+opacidade. Objetos que compartilham
         // geometria (ex.: cubos default) passam a ser desenhados em uma única
@@ -2028,6 +2201,11 @@ void SceneRenderer::Render(
             }
         }
         m_DirectionalShadowCacheValid = true;
+    }
+    if (useShadows && m_DirectionalShadowCacheValid)
+    {
+        m_VolumeShadowCount = activeCascadeCount;
+        m_VolumeShadowFarPlanes = cascadeFarPlanes;
     }
 
     // -------------------------------------------------------------
@@ -2255,6 +2433,134 @@ void SceneRenderer::Render(
     shader.SetInstanced(false);
     shader.SetViewMatrix(view);
     shader.SetProjectionMatrix(projection);
+
+    // A luz atravessa os limites locais do vidro, inclusive quando o objeto
+    // está girado ou escalado. Para malhas não retangulares, os limites são
+    // uma aproximação do volume real da malha.
+    std::vector<Shader::GlassVolume> glassVolumes;
+    if (!editor2DMode)
+    {
+        glassVolumes.reserve(Shader::MAX_GLASS_VOLUMES);
+        for (size_t i = 0; i < entities.size() && glassVolumes.size() < Shader::MAX_GLASS_VOLUMES; ++i)
+        {
+            Entity& entity = const_cast<Entity&>(entities[i]);
+            if (!isEntityActiveInHierarchy(entity) || !entity.CastShadows || entity.Opacity <= 0.001f ||
+                entity.IsFolder || entity.IsModel || entity.HasUI() || entity.HasCamera()) continue;
+            auto& mesh = entity.GetMeshComponent().MeshData;
+            if (!mesh || !mesh->IsValid()) continue;
+            auto& component = entity.GetMaterialComponent();
+            Material* material = component.MaterialGUID.empty() ? nullptr
+                : MaterialDatabase::GetMaterialByGUID(component.MaterialGUID);
+            if (!material) material = &component.MaterialData;
+            if (material->Type != MaterialType::Glass) continue;
+            const glm::mat4& model = m_EntityModelsScratch[i];
+            if (std::abs(glm::determinant(glm::mat3(model))) < 0.00000001f) continue;
+            const Vector3& color = entity.GetColorComponent().Color;
+            const glm::vec3 tint = glm::clamp(glm::vec3(color.X, color.Y, color.Z), 0.0f, 1.0f);
+            const float density = std::clamp(entity.Opacity, 0.0f, 1.0f) *
+                (material->PBRParametersEnabled ? std::clamp(material->Alpha, 0.0f, 1.0f) : 0.92f);
+            Shader::GlassVolume volume;
+            volume.InverseModel = glm::inverse(model);
+            volume.Center = mesh->GetBoundingCenter();
+            volume.HalfExtent = glm::max(mesh->GetBoundingHalfExtents(), glm::vec3(0.0001f));
+            volume.Transmission = glm::mix(glm::vec3(1.0f), tint * 0.98f, density);
+            glassVolumes.push_back(volume);
+        }
+    }
+    shader.SetGlassVolumes(glassVolumes);
+
+    // Encontra caixas opacas que se tocam ou se sobrepõem. As partes internas
+    // são removidas no fragmento, mantendo as partes expostas de uma face grande.
+    auto& contactCubes = m_ContactCubesScratch;
+    auto& contactNeighbors = m_ContactNeighborsScratch;
+    contactCubes.clear();
+    contactNeighbors.assign(entities.size(), ContactNeighbors{});
+    float maxContactTolerance = 0.00001f;
+    if (!editor2DMode)
+    {
+        for (size_t i = 0; i < entities.size(); ++i)
+        {
+            Entity& entity = const_cast<Entity&>(entities[i]);
+            if (!isEntityActiveInHierarchy(entity) || entity.Opacity < 0.999f ||
+                entity.IsFolder || entity.IsModel || entity.HasUI() || entity.HasCamera() ||
+                !entity.GetAnimationComponent().SkinMatrices.empty()) continue;
+            const auto& mesh = entity.GetMeshComponent();
+            if (mesh.PrimitiveType != "Cube" || !mesh.MeshData || !mesh.MeshData->IsValid() ||
+                mesh.MeshData->GetVertexCount() != 36) continue;
+            auto& component = entity.GetMaterialComponent();
+            Material* material = component.MaterialGUID.empty() ? nullptr
+                : MaterialDatabase::GetMaterialByGUID(component.MaterialGUID);
+            if (!material) material = &component.MaterialData;
+            if (material->Type == MaterialType::Glass ||
+                ResolvePresetMaterialAlpha(material, entity.GetColorComponent().Color) < 0.999f) continue;
+            const glm::vec3 half = mesh.MeshData->GetBoundingHalfExtents();
+            if (std::min({ half.x, half.y, half.z }) < 0.000001f) continue;
+            const glm::vec3 center = mesh.MeshData->GetBoundingCenter();
+            glm::mat4 localBox(1.0f);
+            localBox[0][0] = half.x; localBox[1][1] = half.y; localBox[2][2] = half.z;
+            localBox[3] = glm::vec4(center, 1.0f);
+            const glm::mat4 boxWorld = m_EntityModelsScratch[i] * localBox;
+            if (std::abs(glm::determinant(glm::mat3(boxWorld))) < 1e-12f) continue;
+            const glm::vec3 worldCenter(boxWorld[3]);
+            const glm::vec3 worldHalf = glm::abs(glm::vec3(boxWorld[0])) +
+                glm::abs(glm::vec3(boxWorld[1])) + glm::abs(glm::vec3(boxWorld[2]));
+            ContactCube box;
+            box.EntityIndex = i; box.ID = entity.GetID();
+            box.WorldToBox = glm::inverse(boxWorld);
+            box.Min = worldCenter - worldHalf; box.Max = worldCenter + worldHalf;
+            const glm::vec3 magnitude = glm::max(glm::abs(box.Min), glm::abs(box.Max));
+            box.WorldTolerance = std::max(0.00001f, std::numeric_limits<float>::epsilon() *
+                std::max({ 1.0f, magnitude.x, magnitude.y, magnitude.z }) * 4.0f);
+            maxContactTolerance = std::max(maxContactTolerance, box.WorldTolerance);
+            for (int axis = 0; axis < 3; ++axis)
+            {
+                const glm::vec3 row(box.WorldToBox[0][axis], box.WorldToBox[1][axis], box.WorldToBox[2][axis]);
+                box.Tolerance[axis] = std::clamp(glm::length(row) * box.WorldTolerance, 0.0000001f, 0.0005f);
+            }
+            contactCubes.push_back(box);
+        }
+        // Escolhe o eixo com maior distribuição relativa para reduzir pares
+        // em cenas organizadas no plano YZ ou em pilhas verticais.
+        int sweepAxis = 0;
+        if (!contactCubes.empty())
+        {
+            glm::vec3 sceneMin = contactCubes.front().Min, sceneMax = contactCubes.front().Max;
+            glm::vec3 totalWidths(0.0f);
+            for (const auto& box : contactCubes)
+            {
+                sceneMin = glm::min(sceneMin, box.Min); sceneMax = glm::max(sceneMax, box.Max);
+                totalWidths += box.Max - box.Min;
+            }
+            const glm::vec3 spread = (sceneMax - sceneMin) / glm::max(totalWidths, glm::vec3(0.00001f));
+            if (spread.y > spread[sweepAxis]) sweepAxis = 1;
+            if (spread.z > spread[sweepAxis]) sweepAxis = 2;
+        }
+        std::sort(contactCubes.begin(), contactCubes.end(), [sweepAxis](const ContactCube& a, const ContactCube& b)
+        { return a.Min[sweepAxis] < b.Min[sweepAxis]; });
+        for (size_t a = 0; a < contactCubes.size(); ++a)
+        {
+            const auto& first = contactCubes[a];
+            for (size_t b = a + 1; b < contactCubes.size(); ++b)
+            {
+                const auto& second = contactCubes[b];
+                if (second.Min[sweepAxis] > first.Max[sweepAxis] + maxContactTolerance) break;
+                if (contactNeighbors[first.EntityIndex].Count >= Shader::MAX_CONTACT_BOXES &&
+                    contactNeighbors[second.EntityIndex].Count >= Shader::MAX_CONTACT_BOXES) continue;
+                const float tolerance = std::max(first.WorldTolerance, second.WorldTolerance);
+                const glm::vec3 overlap = glm::min(first.Max, second.Max) - glm::max(first.Min, second.Min);
+                if (overlap.x < -tolerance || overlap.y < -tolerance || overlap.z < -tolerance) continue;
+                // Arestas e vértices isolados não cobrem área de face. Ignorá-los
+                // mantém os contatos reais dentro do limite por caixa.
+                const int coveredAxes = (overlap.x > tolerance ? 1 : 0) +
+                    (overlap.y > tolerance ? 1 : 0) + (overlap.z > tolerance ? 1 : 0);
+                if (coveredAxes < 2) continue;
+                auto& left = contactNeighbors[first.EntityIndex];
+                auto& right = contactNeighbors[second.EntityIndex];
+                if (left.Count < Shader::MAX_CONTACT_BOXES) left.Indices[left.Count++] = b;
+                if (right.Count < Shader::MAX_CONTACT_BOXES) right.Indices[right.Count++] = a;
+            }
+        }
+    }
 
     // O céu é desenhado sem depth write, mas alguns drivers preservam o
     // estado do depth buffer entre passes. Começamos a geometria da cena com
@@ -2620,12 +2926,17 @@ void SceneRenderer::Render(
                 !occluderMesh.MeshData->HasCpuGeometry())
                 continue;
             MaterialComponent& occluderMaterial = occluderEntity.GetMaterialComponent();
-            if (occluderMaterial.MaterialData.Alpha < 0.999f ||
+            if (occluderMaterial.MaterialData.Type == MaterialType::Glass ||
+                occluderMaterial.MaterialData.Alpha < 0.999f ||
                 occluderMaterial.MaterialData.Color[3] < 0.999f)
                 continue;
 
             const glm::mat4& occluderModel = (i < m_EntityModelsScratch.size())
                 ? m_EntityModelsScratch[i] : buildEntityModel(occluderEntity);
+            // Mirrored meshes use reversed winding in the scene pass.
+            // Skip them as occluders rather than treating their back faces as solid.
+            if (glm::determinant(glm::mat3(occluderModel)) <= 0.0f)
+                continue;
             const float occluderScale = std::max({
                 std::abs(occluderEntity.GetTransform().Scale.X),
                 std::abs(occluderEntity.GetTransform().Scale.Y),
@@ -2696,9 +3007,44 @@ void SceneRenderer::Render(
         return batch.Models;
     };
 
-    for (int orderIdx = 0; orderIdx < static_cast<int>(drawOrder.size()); ++orderIdx)
+    // Transparências precisam ser desenhadas depois de toda a geometria
+    // opaca, inclusive os lotes instanciados. Caso contrário, um lote
+    // desenhado depois apaga visualmente o vidro que não escreve profundidade.
+    auto& transparentOrder = m_TransparentDrawOrderScratch;
+    auto& transparentFlags = m_TransparentFlagsScratch;
+    transparentOrder.clear();
+    transparentFlags.assign(entities.size(), 0);
+    if (!editor2DMode)
     {
-        const size_t i = static_cast<size_t>(drawOrder[orderIdx]);
+        for (const int index : drawOrder)
+        {
+            Entity& entity = const_cast<Entity&>(entities[static_cast<size_t>(index)]);
+            if (!entity.Active || entity.Opacity <= 0.001f) continue;
+            MaterialComponent& component = entity.GetMaterialComponent();
+            Material* material = component.MaterialGUID.empty() ? nullptr
+                : MaterialDatabase::GetMaterialByGUID(component.MaterialGUID);
+            if (!material) material = &component.MaterialData;
+            const float opacity = entity.Opacity * ResolvePresetMaterialAlpha(
+                material, entity.GetColorComponent().Color);
+            if (opacity >= 0.999f) continue;
+            transparentFlags[static_cast<size_t>(index)] = 1;
+            transparentOrder.push_back(index);
+        }
+        // A câmera olha para -Z no espaço de visão. Desenha o fundo primeiro.
+        std::sort(transparentOrder.begin(), transparentOrder.end(), [&](int a, int b)
+        {
+            const float za = (view * m_EntityModelsScratch[static_cast<size_t>(a)][3]).z;
+            const float zb = (view * m_EntityModelsScratch[static_cast<size_t>(b)][3]).z;
+            return za != zb ? za < zb : a < b;
+        });
+    }
+
+    auto renderSceneEntities = [&](const std::vector<int>& order, bool transparentPass)
+    {
+    for (const int orderIndex : order)
+    {
+        const size_t i = static_cast<size_t>(orderIndex);
+        if (!editor2DMode && !transparentPass && transparentFlags[i]) continue;
         Entity& currentEntity = const_cast<Entity&>(entities[i]);
 
         // Modo Modelador isolado (M-054): somente a entidade em edição é
@@ -2782,10 +3128,10 @@ void SceneRenderer::Render(
             const glm::vec3 modelY(model[1]);
             const glm::vec3 modelZ(model[2]);
             const float modelDeterminant = glm::dot(modelX, glm::cross(modelY, modelZ));
-            if (m_IsRenderingReflection)
-                glFrontFace(modelDeterminant < 0.0f ? GL_CCW : GL_CW);
-            else
-                glFrontFace(modelDeterminant < 0.0f ? GL_CW : GL_CCW);
+            // Match the outward CCW winding used by the instanced path.
+            // A reflection or a negative scale reverses it once.
+            const bool reversedWinding = (modelDeterminant < 0.0f) != m_IsRenderingReflection;
+            glFrontFace(reversedWinding ? GL_CW : GL_CCW);
         }
 
                 const bool isGrid = (currentEntity.GetName() == "Grid");
@@ -2845,6 +3191,17 @@ void SceneRenderer::Render(
             material = &materialComponent.MaterialData;
         }
 
+        const auto& neighbors = contactNeighbors[i];
+        Shader::ContactBox contactBoxes[Shader::MAX_CONTACT_BOXES];
+        for (int n = 0; n < neighbors.Count; ++n)
+        {
+            const ContactCube& other = contactCubes[neighbors.Indices[n]];
+            contactBoxes[n].WorldToBox = other.WorldToBox;
+            contactBoxes[n].ToleranceAndPriority = glm::vec4(other.Tolerance,
+                currentEntity.GetID() > other.ID ? 1.0f : 0.0f);
+        }
+        shader.SetContactBoxes(contactBoxes, neighbors.Count);
+
         if (material && !material->TexturePath.empty() &&
             material->TexturePath != "[PaintCanvas]" && !material->DiffuseTexture)
             material->DiffuseTexture = TextureCache::Load(material->TexturePath);
@@ -2889,9 +3246,7 @@ void SceneRenderer::Render(
             const glm::vec3 scale(std::abs(transform.Scale.X),
                                   std::abs(transform.Scale.Y),
                                   std::abs(transform.Scale.Z));
-            const float materialAlpha = material->PBRParametersEnabled
-                ? std::clamp(material->Alpha, 0.0f, 1.0f)
-                : (material->Type == MaterialType::Glass ? 0.35f : 1.0f);
+            const float materialAlpha = ResolvePresetMaterialAlpha(material, color);
             const float opacity = currentEntity.Opacity * materialAlpha;
             const bool transparent = opacity < 0.999f;
             const bool canBatch2D = m_InstancedRenderingEnabled && !m_IsRenderingReflection &&
@@ -2956,11 +3311,9 @@ void SceneRenderer::Render(
         // Instancing do passe de cena: acumula o objeto para desenhar junto com
         // outros idênticos no fim do loop. Mantemos apenas casos conservadores
         // para que todos os uniforms compartilhados sejam idênticos.
-        const float batchMaterialAlpha = material->PBRParametersEnabled
-            ? std::clamp(material->Alpha, 0.0f, 1.0f)
-            : (material->Type == MaterialType::Glass ? 0.35f : 1.0f);
+        const float batchMaterialAlpha = ResolvePresetMaterialAlpha(material, entColor);
         const float batchOpacity = currentEntity.Opacity * batchMaterialAlpha;
-        const bool canBatch = m_InstancedRenderingEnabled && !m_IsRenderingReflection &&
+        const bool canBatch = m_InstancedRenderingEnabled && !m_IsRenderingReflection && neighbors.Count == 0 &&
             !isActiveSelection && !isMultiSelection && !isAxis && !isGrid &&
             material->Type != MaterialType::Mirror &&
             !currentEntity.HasLocalLight() &&
@@ -2968,7 +3321,8 @@ void SceneRenderer::Render(
             tileModels.size() <= 1 && batchOpacity >= 0.999f &&
             meshComponent.MeshData->GetVertexCount() > 6 &&
             currentEntity.GetAnimationComponent().SkinMatrices.empty() &&
-            transform.Scale.X > 0.0f && transform.Scale.Y > 0.0f && transform.Scale.Z > 0.0f;
+            transform.Scale.X > 0.0f && transform.Scale.Y > 0.0f && transform.Scale.Z > 0.0f &&
+            glm::determinant(glm::mat3(model)) > 0.0f;
         if (canBatch)
         {
             acquireSceneBatch(
@@ -3031,9 +3385,8 @@ void SceneRenderer::Render(
         // é iluminação: rugosidade, metalness, brilho e emissão.
         const Vector3& meshColor = currentEntity.GetColorComponent().Color;
         shader.SetColor(meshColor.X, meshColor.Y, meshColor.Z);
-        const float presetAlpha = material->Type == MaterialType::Glass ? 0.35f : 1.0f;
-        shader.SetOpacity(currentEntity.Opacity *
-            (material->PBRParametersEnabled ? std::clamp(material->Alpha, 0.0f, 1.0f) : presetAlpha));
+        const float presetAlpha = ResolvePresetMaterialAlpha(material, meshColor);
+        shader.SetOpacity(currentEntity.Opacity * presetAlpha);
 
         float metallic = 0.0f;
         float roughness = 0.45f;
@@ -3052,10 +3405,25 @@ void SceneRenderer::Render(
         shader.SetMirrorViewProjection(m_ReflectionViewProjection);
 
         const bool isMirror = (material->Type == MaterialType::Mirror);
+        const bool hasCubeReflection = !m_IsRenderingReflection && isMirror &&
+            m_CubeReflectionTexture != 0 &&
+            currentEntity.GetID() == m_CubeReflectionEntityID;
         const bool hasEntityReflection = !m_IsRenderingReflection && isMirror &&
             m_ReflectionTexture != 0 && currentEntity.GetID() == m_ReflectionEntityID;
-        if (hasEntityReflection)
+        if (hasCubeReflection)
         {
+            glActiveTexture(GL_TEXTURE8);
+            glBindTexture(GL_TEXTURE_CUBE_MAP, m_CubeReflectionTexture);
+            glActiveTexture(GL_TEXTURE0);
+            shader.SetMirrorReflection(false, 7,
+                std::clamp(material->MirrorIntensity, 0.0f, 1.0f),
+                std::clamp(material->MirrorBlur, 0.0f, 1.0f));
+            shader.SetMirrorCubeReflection(true, 8);
+            shader.SetMirrorMode(3);
+        }
+        else if (hasEntityReflection)
+        {
+            shader.SetMirrorCubeReflection(false, 8);
             glActiveTexture(GL_TEXTURE7);
             glBindTexture(GL_TEXTURE_2D, m_ReflectionTexture);
             glActiveTexture(GL_TEXTURE0);
@@ -3066,11 +3434,13 @@ void SceneRenderer::Render(
         }
         else if (isMirror)
         {
+            shader.SetMirrorCubeReflection(false, 8);
             shader.SetMirrorReflection(false, 7, 1.0f, 0.0f);
             shader.SetMirrorMode(2); // Ultra Performance / Chrome mode apenas para o espelho
         }
         else
         {
+            shader.SetMirrorCubeReflection(false, 8);
             shader.SetMirrorReflection(false, 7, 0.0f, 0.0f);
             shader.SetMirrorMode(0); // Desativado para qualquer outro objeto!
         }
@@ -3131,9 +3501,7 @@ void SceneRenderer::Render(
         // Alpha de entidade e de material PBR compartilha o caminho de
         // transparência existente. Não escreve depth durante o blend para não
         // esconder meshes opacos que já foram desenhados.
-        const float materialAlpha = material->PBRParametersEnabled
-            ? std::clamp(material->Alpha, 0.0f, 1.0f)
-            : (material->Type == MaterialType::Glass ? 0.35f : 1.0f);
+        const float materialAlpha = ResolvePresetMaterialAlpha(material, meshColor);
         const bool transparentEntity = currentEntity.Opacity * materialAlpha < 0.999f;
         if (transparentEntity)
         {
@@ -3273,6 +3641,9 @@ void SceneRenderer::Render(
         }
 
     }
+    };
+    renderSceneEntities(drawOrder, false);
+    shader.SetContactBoxes(nullptr, 0);
 
     // Desenha os lotes instanciados coletados durante o loop. Todos são opacos
     // e com escala positiva, então fixamos o estado (blend/cull/winding) uma vez
@@ -3394,6 +3765,10 @@ void SceneRenderer::Render(
         if (editor2DMode && editorSelectionUnlitLocation >= 0)
             glUniform1i(editorSelectionUnlitLocation, 0);
     }
+
+    if (!editor2DMode)
+        renderSceneEntities(transparentOrder, true);
+    shader.SetContactBoxes(nullptr, 0);
 
     if (currentCullEnabled)
     {

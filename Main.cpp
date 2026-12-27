@@ -729,7 +729,6 @@ for (i in 0..5) {
                 config.ScenePath   = result.ScenePath;
                 config.Quality     = result.Quality;
                 config.WorldType   = result.WorldType;
-                config.HardwareRiskAccepted = result.HardwareRiskAccepted;
                 showHub = false;
             }
         }

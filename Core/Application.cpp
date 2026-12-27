@@ -135,29 +135,6 @@ static bool OpenGmailBugReportDraft(const std::string& report)
 #endif
 }
 
-static std::string GetOpenGLRendererName()
-{
-    const GLubyte* value = glGetString(GL_RENDERER);
-    return value ? reinterpret_cast<const char*>(value) : std::string{};
-}
-
-static bool IsLegacyIntelIntegratedGPU(const std::string& renderer)
-{
-    std::string normalized = renderer;
-    std::transform(normalized.begin(), normalized.end(), normalized.begin(),
-        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-
-    // Intel Arc is a separate GPU generation. Keep the guard limited to the
-    // legacy HD/UHD adapters that are known to be fragile with large GL passes.
-    if (normalized.find("arc") != std::string::npos)
-        return false;
-
-    return normalized.find("intel(r) uhd") != std::string::npos ||
-           normalized.find("intel uhd") != std::string::npos ||
-           normalized.find("intel(r) hd graphics") != std::string::npos ||
-           normalized.find("intel hd graphics") != std::string::npos;
-}
-
 static std::filesystem::path ResolveProjectFilePath(
     const ProjectConfig& project,
     const std::string& path)
@@ -1344,11 +1321,10 @@ void Application::CreateSphereEntity()
     ent.GetMaterialComponent().MaterialData.DiffuseTexture = nullptr;
     ent.PickingRadius = 1.0f;
     ent.Collider = Entity::ColliderShape::Sphere;
-    // Novas entidades criadas manualmente são estáticas por padrão
-    ent.PhysicsEnabled = false;
-    ent.UseGravity = false;
-    ent.IsStatic = true;
-    ent.ColliderEnabled = false;
+    ent.PhysicsEnabled = true;
+    ent.UseGravity = true;
+    ent.IsStatic = false;
+    ent.ColliderEnabled = true;
     MarkDirty();
 }
 
@@ -1371,11 +1347,10 @@ void Application::CreateCylinderEntity()
     ent.GetMaterialComponent().MaterialData.DiffuseTexture = nullptr;
     ent.PickingRadius = 1.0f;
     ent.Collider = Entity::ColliderShape::Cylinder;
-    // Novas entidades criadas manualmente são estáticas por padrão
-    ent.PhysicsEnabled = false;
-    ent.UseGravity = false;
-    ent.IsStatic = true;
-    ent.ColliderEnabled = false;
+    ent.PhysicsEnabled = true;
+    ent.UseGravity = true;
+    ent.IsStatic = false;
+    ent.ColliderEnabled = true;
     MarkDirty();
 }
 
@@ -1397,11 +1372,11 @@ void Application::CreateConeEntity()
     ent.GetMaterialComponent().MaterialData.Color[3] = 1.0f;
     ent.GetMaterialComponent().MaterialData.DiffuseTexture = nullptr;
     ent.PickingRadius = 1.0f;
-    // Novas entidades criadas manualmente são estáticas por padrão
-    ent.PhysicsEnabled = false;
-    ent.UseGravity = false;
-    ent.IsStatic = true;
-    ent.ColliderEnabled = false;
+    ent.Collider = Entity::ColliderShape::Cone;
+    ent.PhysicsEnabled = true;
+    ent.UseGravity = true;
+    ent.IsStatic = false;
+    ent.ColliderEnabled = true;
     MarkDirty();
 }
 
@@ -1479,40 +1454,17 @@ Application::Application(const ProjectConfig& config)
     }
     m_GraphicsQuality = m_ProjectConfig.Quality;
 
-    // Aplica configurações de qualidade gráfica antes de inicializar o renderer
-    switch (m_ProjectConfig.Quality)
+    // Graphics presets control rendering budgets, not scene light intensities.
+    if (m_ProjectConfig.Quality == GraphicsQuality::Ultra)
     {
-        case GraphicsQuality::Performance:
-            // Performance reduz a resolução, mas não elimina sombras locais;
-            // luz artificial sem sombra parece quebrada no viewport.
-            m_ShadowIntensity = 0.5f;
-            m_AmbientLight    = 0.5f;
-            break;
-        case GraphicsQuality::UltraPerformance:
-            m_ShadowIntensity = 0.35f;
-            m_AmbientLight = 0.35f;
-            break;
-        case GraphicsQuality::Balanced:
-            m_ShadowIntensity = 0.5f;
-            m_AmbientLight    = 0.4f;
-            break;
-        case GraphicsQuality::HighFidelity:
-            m_ShadowIntensity = 0.85f;
-            m_AmbientLight    = 0.3f;
-            break;
-        case GraphicsQuality::Ultra:
-            m_ShadowIntensity = 1.0f;
-            m_AmbientLight = 0.25f;
-            // Habilita SSAO e SSR automaticamente no preset Ultra
-            for (Entity& e : m_Scene.GetEntities())
-                if (e.IsGlobalLight()) {
-                    e.GetGlobalLightComponent().Lighting.ScreenSpaceAOEnabled = true;
-                    e.GetGlobalLightComponent().Lighting.ScreenSpaceAOIntensity = 0.75f;
-                    e.GetGlobalLightComponent().Lighting.ScreenSpaceAORadius = 1.5f;
-                    e.GetGlobalLightComponent().Lighting.ScreenSpaceReflectionsEnabled = true;
-                    e.GetGlobalLightComponent().Lighting.ScreenSpaceReflectionsStrength = 0.35f;
-                }
-            break;
+        for (Entity& e : m_Scene.GetEntities())
+            if (e.IsGlobalLight()) {
+                e.GetGlobalLightComponent().Lighting.ScreenSpaceAOEnabled = true;
+                e.GetGlobalLightComponent().Lighting.ScreenSpaceAOIntensity = 0.75f;
+                e.GetGlobalLightComponent().Lighting.ScreenSpaceAORadius = 1.5f;
+                e.GetGlobalLightComponent().Lighting.ScreenSpaceReflectionsEnabled = true;
+                e.GetGlobalLightComponent().Lighting.ScreenSpaceReflectionsStrength = 0.35f;
+            }
     }
 
     std::cout << "Iniciando Renderer..." << std::endl;
@@ -1596,50 +1548,6 @@ Application::Application(const ProjectConfig& config)
     }
     if (!m_ProjectConfig.RuntimeGame)
         LoadEditorSettings();
-
-    // Avoid a driver reset on legacy Intel integrated GPUs when a project
-    // requests Ultra lighting (4K cascades, 2K local maps and multiple shadow
-    // lights). Use a safe runtime profile, while keeping the user's requested
-    // preset intact so this hardware fallback cannot overwrite project prefs.
-    const std::string rendererName = GetOpenGLRendererName();
-    if (!m_ProjectConfig.RuntimeGame &&
-        !m_ProjectConfig.HardwareRiskAccepted &&
-        m_ProjectConfig.WorldType == ProjectWorldType::World3D &&
-        IsLegacyIntelIntegratedGPU(rendererName) &&
-        m_GraphicsQuality != GraphicsQuality::UltraPerformance &&
-        (m_GraphicsQuality == GraphicsQuality::Ultra ||
-         m_GraphicsQuality == GraphicsQuality::HighFidelity ||
-         m_Scene.GetLightingManager().Settings.ShadowMapResolution > 2048 ||
-         m_Scene.GetLightingManager().Settings.PointShadowMapResolution > 1024 ||
-         m_Scene.GetLightingManager().Settings.MaxShadowedLocalLights > 2))
-    {
-        const GraphicsQuality requestedQuality = m_GraphicsQuality;
-        m_GraphicsSafetyFallbackActive = true;
-        m_Renderer.SetQuality(GraphicsQuality::Performance);
-        ApplyGraphicsPresetToLighting(
-            m_Scene.GetLightingManager().Settings,
-            GraphicsQuality::Performance);
-        m_ShadowIntensity = 0.5f;
-        m_AmbientLight = 0.5f;
-        for (Entity& entity : m_Scene.GetEntities())
-        {
-            if (!entity.IsGlobalLight())
-                continue;
-
-            GlobalLightingSettings& post = entity.GetGlobalLightComponent().Lighting;
-            post.ScreenSpaceAOEnabled = false;
-            post.ScreenSpaceReflectionsEnabled = false;
-            post.VolumetricCloudsEnabled = false;
-            post.TemporalAAEnabled = false;
-            post.GodRaysEnabled = false;
-        }
-
-        std::cout << "[GraphicsSafety] Intel integrada detectada (" << rendererName
-                  << "). Perfil de renderização temporário reduzido para Performance;"
-                     " a preferência salva do projeto continua em "
-                  << static_cast<int>(requestedQuality)
-                  << ". Sombras basicas permanecem ativas; efeitos pesados foram limitados.\n";
-    }
 
     m_SceneDirty = false;
     UpdateWindowTitle();
@@ -1839,13 +1747,13 @@ void Application::LoadEditorSettings()
     m_EditDuringPlay = true;
     m_EditorDockLayoutVersion = 0;
 
+    bool lightingSettingsWereSaved = false;
     std::ifstream file(GetEditorSettingsPath());
     if (file.is_open())
     {
         std::string line;
         int savedQuality = static_cast<int>(m_GraphicsQuality);
         bool qualityWasSaved = false;
-        bool shadowIntensityWasSaved = false;
 
         while (std::getline(file, line))
         {
@@ -1858,6 +1766,8 @@ void Application::LoadEditorSettings()
 
             const std::string key = line.substr(0, equals);
             const std::string value = line.substr(equals + 1);
+            if (key == "LightingEnabled")
+                lightingSettingsWereSaved = true;
             if (m_SceneHasLightingSettings)
             {
                 static const std::unordered_set<std::string> sceneLightingKeys = {
@@ -1882,7 +1792,6 @@ void Application::LoadEditorSettings()
             {
                 const bool boolValue = (value == "1" || value == "true");
                 if      (key == "GraphicsQuality")       { savedQuality = std::stoi(value); qualityWasSaved = true; }
-                else if (key == "HardwareRiskAccepted")  m_ProjectConfig.HardwareRiskAccepted = boolValue;
                 else if (key == "CameraMoveSpeed")       m_Camera.MoveSpeed = std::clamp(std::stof(value), 0.001f, 1.0f);
                 else if (key == "ShowGrid")              m_ShowGrid = boolValue;
                 else if (key == "ShowAxis")              m_ShowAxis = boolValue;
@@ -1902,8 +1811,8 @@ void Application::LoadEditorSettings()
                 else if (key == "FaceAlignTolerance")   m_SnapSettings.FaceAlignTolerance = std::clamp(std::stof(value), 0.001f, 10.0f);
                 else if (key == "VertexSnapThreshold")  m_SnapSettings.VertexSnapThreshold = std::clamp(std::stof(value), 0.001f, 10.0f);
                 else if (key == "EdgeSnapThreshold")    m_SnapSettings.EdgeSnapThreshold = std::clamp(std::stof(value), 0.001f, 10.0f);
-                else if (key == "ShadowIntensity")      { m_ShadowIntensity = std::clamp(std::stof(value), 0.0f, 1.0f); shadowIntensityWasSaved = true; }
-                else if (key == "AmbientLight")         m_AmbientLight = std::clamp(std::stof(value), 0.1f, 0.8f);
+                else if (key == "ShadowIntensity")      { m_ShadowIntensity = std::clamp(std::stof(value), 0.0f, 1.0f); }
+                else if (key == "AmbientLight")         m_AmbientLight = std::clamp(std::stof(value), 0.0f, 2.0f);
                 else if (key == "LightingEnabled")     m_Scene.GetLightingManager().Settings.Enabled = boolValue;
                 else if (key == "DayNightCycleEnabled") m_Scene.GetLightingManager().Settings.DayNightCycleEnabled = boolValue;
                 else if (key == "DirectionalDistanceSoftening") m_Scene.GetLightingManager().Settings.DirectionalDistanceSoftening = boolValue;
@@ -2071,49 +1980,16 @@ void Application::LoadEditorSettings()
             m_ProjectConfig.Quality = m_GraphicsQuality;
             m_Renderer.SetQuality(m_GraphicsQuality);
 
-            // A qualidade controla se os mapas existem, mas não deve deixar
-            // o Ultra sem sombras só porque um valor antigo de intensidade
-            // (salvo no modo Performance) foi carregado. Quando o arquivo
-            // não tinha uma intensidade explícita, usa o padrão do preset.
-            if (!shadowIntensityWasSaved)
-            {
-                switch (m_GraphicsQuality)
-                {
-                case GraphicsQuality::Performance: m_ShadowIntensity = 0.5f; break;
-                case GraphicsQuality::Balanced:    m_ShadowIntensity = 0.5f; break;
-                case GraphicsQuality::HighFidelity: m_ShadowIntensity = 0.85f; break;
-                case GraphicsQuality::UltraPerformance: m_ShadowIntensity = 0.35f; break;
-                case GraphicsQuality::Ultra: m_ShadowIntensity = 1.0f; break;
-                }
-            }
-            else if (m_GraphicsQuality != GraphicsQuality::Performance &&
-                     m_GraphicsQuality != GraphicsQuality::UltraPerformance &&
-                     m_ShadowIntensity <= 0.001f)
-            {
-                // Corrige preferências antigas que ficaram com 0 ao trocar
-                // de Performance para Balanced/Ultra.
-                m_ShadowIntensity = m_GraphicsQuality == GraphicsQuality::Ultra ? 1.0f :
-                    (m_GraphicsQuality == GraphicsQuality::HighFidelity ? 0.85f : 0.5f);
-            }
+            // Saved lighting values take precedence. With no saved value,
+            // the application defaults remain in effect for every profile.
 
-            // Migra os valores que o antigo preset Ultra Performance salvava
-            // com sombras completamente desligadas e luz ambiente excessiva.
-            if (m_GraphicsQuality == GraphicsQuality::UltraPerformance)
-            {
-                if (m_ShadowIntensity <= 0.001f)
-                    m_ShadowIntensity = 0.35f;
-                if (std::abs(m_AmbientLight - 0.65f) < 0.02f)
-                    m_AmbientLight = 0.35f;
-            }
         }
     }
 
     // O perfil escolhido no Hub também configura os limites reais do sistema
     // de iluminação após cena e preferências do projeto terem sido lidas.
-    if (!m_SceneHasLightingSettings)
+    if (!m_SceneHasLightingSettings && !lightingSettingsWereSaved)
         ApplyGraphicsPresetToLighting(m_Scene.GetLightingManager().Settings, m_GraphicsQuality);
-    // Garante Enabled=true independente do arquivo de cena (cenas velhas tinham 0).
-    m_Scene.GetLightingManager().Settings.Enabled = true;
 
     m_EditorSettingsLoaded = true;
     m_EditorSettingsSavePending = false;
@@ -2149,11 +2025,7 @@ void Application::SaveEditorSettings()
 
         file << "# Preferências automáticas do editor Marae Engine\n";
         file << std::setprecision(9);
-        file << "GraphicsQuality=" << static_cast<int>(m_GraphicsQuality) << "\n";
-        // Registra que o usuário já assumiu o risco de hardware (escolheu um
-        // preset alto explicitamente); sem isso o fallback de segurança da GPU
-        // rebaixava as sombras para Performance a cada abertura do projeto.
-        file << "HardwareRiskAccepted=" << (m_ProjectConfig.HardwareRiskAccepted ? 1 : 0) << "\n";
+        file << "GraphicsQuality=" << static_cast<int>(m_ProjectConfig.Quality) << "\n";
         file << "CameraMoveSpeed=" << m_Camera.MoveSpeed << "\n";
         file << "ShowGrid=" << m_ShowGrid << "\n";
         file << "ShowAxis=" << m_ShowAxis << "\n";
@@ -2173,7 +2045,6 @@ void Application::SaveEditorSettings()
         file << "FaceAlignTolerance=" << m_SnapSettings.FaceAlignTolerance << "\n";
         file << "VertexSnapThreshold=" << m_SnapSettings.VertexSnapThreshold << "\n";
         file << "EdgeSnapThreshold=" << m_SnapSettings.EdgeSnapThreshold << "\n";
-        if (!m_GraphicsSafetyFallbackActive)
         {
             file << "ShadowIntensity=" << m_ShadowIntensity << "\n";
             file << "AmbientLight=" << m_AmbientLight << "\n";
@@ -2600,7 +2471,7 @@ void Application::RenderGlobalEditorSettingsModal()
                     SaveGlobalEditorSettings();
                 }
             }
-            ImGui::TextWrapped(UI("Vulkan is checked against the editor's required API, graphics queue, swapchain, and real window presentation. Unknown GPU names are not treated as proof of incompatibility; the installed driver capabilities decide. Legacy Intel UHD/HD devices with a recorded Marae driver risk stay on OpenGL."));
+            ImGui::TextWrapped(UI("Vulkan is checked against the editor's required API, graphics queue, swapchain, and real window presentation. Device names do not block the selected renderer; missing Vulkan capabilities are reported directly."));
             ImGui::TextWrapped(UI("Performance comparison between APIs will be available when the same scene passes run on both backends."));
             ImGui::Text("OpenGL: %s | %s | %s",
                 m_Renderer.GetOpenGLVendor().c_str(),
@@ -2936,14 +2807,17 @@ void Application::UpdateUIInteraction()
 void Application::Run()
 {
     auto nextBackgroundFrame = std::chrono::steady_clock::now();
+    m_GraphicsAutoLastCheckTime = glfwGetTime();
     bool firstFrame = true;
     while (!m_Window.ShouldClose())
     {
+        bool windowForeground = false;
         GLFWwindow* nativeWindow = m_Window.GetNativeWindow();
         if (nativeWindow)
         {
             const bool minimized = glfwGetWindowAttrib(nativeWindow, GLFW_ICONIFIED) == GLFW_TRUE;
             const bool unfocused = glfwGetWindowAttrib(nativeWindow, GLFW_FOCUSED) != GLFW_TRUE;
+            windowForeground = !minimized && !unfocused;
             if (minimized || unfocused)
             {
                 // Mantém Play e atualizações de cena vivos em segundo plano,
@@ -2968,6 +2842,50 @@ void Application::Run()
                 nextBackgroundFrame = std::chrono::steady_clock::now();
         }
         PerformanceMonitor::Update();
+        const double graphicsCheckTime = glfwGetTime();
+        const double graphicsCheckDelta = std::clamp(
+            graphicsCheckTime - m_GraphicsAutoLastCheckTime, 0.0, 0.25);
+        m_GraphicsAutoLastCheckTime = graphicsCheckTime;
+        m_GraphicsAutoCooldownSeconds = std::max(
+            0.0, m_GraphicsAutoCooldownSeconds - graphicsCheckDelta);
+        if (!m_ProjectConfig.RuntimeGame && windowForeground)
+        {
+            const float measuredFps = PerformanceMonitor::GetFPS();
+            if (measuredFps > 0.0f && measuredFps < 18.0f)
+                m_GraphicsLowFpsSeconds += graphicsCheckDelta;
+            else if (measuredFps >= 20.0f)
+                m_GraphicsLowFpsSeconds = 0.0;
+
+            if (m_GraphicsLowFpsSeconds >= 5.0 &&
+                m_GraphicsAutoCooldownSeconds <= 0.0)
+            {
+                GraphicsQuality lowerQuality = m_GraphicsQuality;
+                switch (m_GraphicsQuality)
+                {
+                case GraphicsQuality::Ultra:          lowerQuality = GraphicsQuality::HighFidelity; break;
+                case GraphicsQuality::HighFidelity:   lowerQuality = GraphicsQuality::Balanced; break;
+                case GraphicsQuality::Balanced:       lowerQuality = GraphicsQuality::Performance; break;
+                case GraphicsQuality::Performance:    lowerQuality = GraphicsQuality::UltraPerformance; break;
+                case GraphicsQuality::UltraPerformance: break;
+                }
+                if (lowerQuality != m_GraphicsQuality)
+                {
+                    m_GraphicsQuality = lowerQuality;
+                    m_Renderer.SetQuality(lowerQuality);
+                    m_GraphicsAutoAdjusted = true;
+                    m_GraphicsAutoCooldownSeconds = 12.0;
+                    std::cout << "[GraphicsAuto] FPS permaneceu abaixo de 18 por 5 segundos. "
+                                 "Perfil temporário reduzido para "
+                              << static_cast<int>(lowerQuality)
+                              << "; preferência salva do projeto preservada.\n";
+                }
+                m_GraphicsLowFpsSeconds = 0.0;
+            }
+        }
+        else
+        {
+            m_GraphicsLowFpsSeconds = 0.0;
+        }
         {
             double now = glfwGetTime();
             static double lastSceneUp = now;
@@ -3500,8 +3418,11 @@ void Application::OnUpdate()
                                 entity->GetTransform() = command.Before;
                                 if (command.HasMeshData && !command.MeshBefore.empty() &&
                                     entity->GetMeshComponent().MeshData)
+                                {
                                     entity->GetMeshComponent().MeshData->UpdateVertices(
                                         command.MeshBefore, "Undo::Modeling");
+                                    InspectorPanel::SaveModelingMesh(*this, *entity);
+                                }
                             }
                         }
                     }
@@ -3554,8 +3475,11 @@ void Application::OnUpdate()
                             entity->GetTransform() = command.After;
                             if (command.HasMeshData && !command.MeshAfter.empty() &&
                                 entity->GetMeshComponent().MeshData)
+                            {
                                 entity->GetMeshComponent().MeshData->UpdateVertices(
                                     command.MeshAfter, "Redo::Modeling");
+                                InspectorPanel::SaveModelingMesh(*this, *entity);
+                            }
                         }
                     }
                 }
@@ -5472,6 +5396,14 @@ void Application::CreateTriangleEntity()
     static int counter = 1;
     ent.SetName("Triangle " + std::to_string(counter++));
     ent.SetEditorOnly(false);
+    if (Is2DWorldMode())
+    {
+        ent.PhysicsEnabled = false;
+        ent.UseGravity = false;
+        ent.IsStatic = true;
+        ent.ColliderEnabled = true;
+        ent.Collider = Entity::ColliderShape::SmartMesh;
+    }
     ent.GetMeshComponent().PrimitiveType = "Triangle";
     ent.GetMeshComponent().MeshData = std::make_shared<Mesh>();
     ent.GetMeshComponent().MeshData->Create(MeshFactory::CreateTriangle(), GL_TRIANGLES, "Application::CreateTriangleEntity");
@@ -5562,7 +5494,8 @@ void Application::Create2DShapeEntity(const std::string& primitiveType)
         entity.UseGravity = false;
         entity.IsStatic = true;
         entity.ColliderEnabled = true;
-        entity.Collider = Entity::ColliderShape::Box;
+        entity.Collider = primitiveType == "Circle2D"
+            ? Entity::ColliderShape::Sphere : Entity::ColliderShape::SmartMesh;
     }
     m_SelectedEntity = static_cast<int>(m_Scene.GetEntities().size()) - 1;
     MarkDirty();
@@ -5770,9 +5703,8 @@ void Application::DuplicateSelectedEntity()
     indices.erase(std::unique(indices.begin(), indices.end()), indices.end());
     if (indices.empty()) return;
 
-    auto snapshot = SceneCommands::CaptureSelection(m_Scene, indices);
     std::vector<uint64_t> createdIDs;
-    const std::vector<int> duplicated = SceneCommands::PasteSelection(m_Scene, snapshot, &createdIDs, true);
+    const std::vector<int> duplicated = SceneCommands::DuplicateSelection(m_Scene, indices, &createdIDs);
     if (duplicated.empty()) return;
 
     m_SelectedEntity = duplicated.back();
@@ -6080,6 +6012,10 @@ bool Application::SaveScene()
              << " " << std::quoted(const_cast<Entity&>(entity).GetMaterialComponent().MaterialData.TextureGUID)
              << " " << std::quoted(const_cast<Entity&>(entity).GetMaterialComponent().MaterialData.NormalMapPath)
              << " " << std::quoted(const_cast<Entity&>(entity).GetMaterialComponent().MaterialData.EmissionTexturePath)
+             << " " << static_cast<int>(const_cast<Entity&>(entity).GetMaterialComponent().MaterialData.MirrorReflectionQuality)
+             << " " << const_cast<Entity&>(entity).GetMaterialComponent().MaterialData.MirrorBlur
+             << " " << const_cast<Entity&>(entity).GetMaterialComponent().MaterialData.MirrorIntensity
+             << " " << const_cast<Entity&>(entity).GetMaterialComponent().MaterialData.MirrorClipOffset
              << "\n";
         {
             const MaterialComponent& component = const_cast<Entity&>(entity).GetMaterialComponent();
@@ -6388,7 +6324,32 @@ bool Application::SaveScene()
                  << (gl.Lighting.GlareRaysEnabled ? 1 : 0) << " "
                  << gl.Lighting.GlareRaysIntensity << " "
                  << gl.Lighting.GlareRaysLength << " "
-                 << gl.Lighting.GlareRaysThreshold << "\n";
+                 << gl.Lighting.GlareRaysThreshold << " "
+                 << (gl.Lighting.LightShaftsEnabled ? 1 : 0) << " "
+                 << gl.Lighting.LightShaftsIntensity << " "
+                 << gl.Lighting.LightShaftsDecay << " "
+                 << gl.Lighting.LightShaftsWeight << " "
+                 << gl.Lighting.LightShaftsSoftness << " "
+                 << (gl.Lighting.VolumetricLightEnabled ? 1 : 0) << " "
+                 << gl.Lighting.VolumetricLightIntensity << " "
+                 << gl.Lighting.VolumetricLightDensity << " "
+                 << gl.Lighting.VolumetricLightAnisotropy << " "
+                 << gl.Lighting.VolumetricLightMaxDistance << " "
+                 << gl.Lighting.VolumetricLightTint.X << " "
+                 << gl.Lighting.VolumetricLightTint.Y << " "
+                 << gl.Lighting.VolumetricLightTint.Z << " "
+                 << (gl.Lighting.LensFlareEnabled ? 1 : 0) << " "
+                 << gl.Lighting.LensFlareIntensity << " "
+                 << gl.Lighting.LensFlareGhostCount << " "
+                 << gl.Lighting.LensFlareGhostSpacing << " "
+                 << gl.Lighting.LensFlareStreakLength << " "
+                 << gl.Lighting.LensFlareHaloWidth << " "
+                 << gl.Lighting.LensFlareThreshold << " "
+                 << gl.Lighting.LensFlareTint.X << " "
+                 << gl.Lighting.LensFlareTint.Y << " "
+                 << gl.Lighting.LensFlareTint.Z << " "
+                 << gl.Lighting.LightEffectsQuality << " "
+                 << gl.Lighting.GodRaysExposure << " 1\n";
             break;
         }
     }
@@ -6444,7 +6405,7 @@ bool Application::SaveScene()
          << moon.Intensity << " " << (moon.UseTemperature ? 1 : 0) << " "
          << moon.TemperatureKelvin << " "
          << (settings.DirectionalDistanceSoftening ? 1 : 0) << " "
-         << settings.DirectionalSourceAngularDiameterDegrees << "\n";
+         << settings.DirectionalSourceAngularDiameterDegrees << " 1\n";
 
     file.flush();
     if (!file.good())
@@ -6743,6 +6704,28 @@ bool Application::LoadScene(const std::string& path, bool additive)
             // Campo opcional no fim para manter compatibilidade com cenas
             // salvas antes do controle de diâmetro angular.
             ss >> settings.DirectionalSourceAngularDiameterDegrees;
+            int lightingDefaultsVersion = 0;
+            if (ss)
+                ss >> lightingDefaultsVersion;
+            // Older presets wrote these values together. Migrate only that
+            // recognizable combination; retain other authored lighting values.
+            if (lightingDefaultsVersion == 0 &&
+                std::abs(settings.ContactShadowStrength - 0.25f) < 0.0001f &&
+                ((std::abs(rendererAmbient - 0.4f) < 0.0001f &&
+                  std::abs(rendererShadow - 0.5f) < 0.0001f) ||
+                 (std::abs(rendererAmbient - 0.35f) < 0.0001f &&
+                  std::abs(rendererShadow - 0.35f) < 0.0001f) ||
+                 (std::abs(rendererAmbient - 0.3f) < 0.0001f &&
+                  std::abs(rendererShadow - 0.85f) < 0.0001f) ||
+                 (std::abs(rendererAmbient - 0.25f) < 0.0001f &&
+                  std::abs(rendererShadow - 1.0f) < 0.0001f) ||
+                 (std::abs(rendererAmbient - 0.5f) < 0.0001f &&
+                  std::abs(rendererShadow - 0.5f) < 0.0001f)))
+            {
+                rendererAmbient = 1.0f;
+                rendererShadow = 1.0f;
+                settings.ContactShadowStrength = 1.0f;
+            }
             settings.Enabled = enabled != 0;
             settings.DynamicShadows = dynamicShadows != 0;
             settings.ContactShadows = contactShadows != 0;
@@ -6791,7 +6774,6 @@ bool Application::LoadScene(const std::string& path, bool additive)
             m_SceneHasLightingSettings = true;
             // Cenas antigas foram salvas com Enabled=0 antes do preset ser corrigido.
             // Forcamos Enabled=true para que iluminacao avancada (sombras, point/spot) funcione.
-            settings.Enabled = true;
             settings.Clamp();
             continue;
         }
@@ -6847,6 +6829,16 @@ bool Application::LoadScene(const std::string& path, bool additive)
             float godRaysTintX = 1.0f, godRaysTintY = 1.0f, godRaysTintZ = 1.0f;
             float godRaysMieG = 0.72f, godRaysHaloRadius = 0.12f, godRaysHaloIntensity = 0.6f;
             float glareRaysIntensity = 0.4f, glareRaysLength = 0.6f, glareRaysThreshold = 1.0f;
+            int lightShaftsEnabled = 0, volumetricLightEnabled = 0, lensFlareEnabled = 0;
+            float lightShaftsIntensity = 1.0f, lightShaftsDecay = 0.96f, lightShaftsWeight = 0.45f, lightShaftsSoftness = 0.35f;
+            float volumetricLightIntensity = 1.0f, volumetricLightDensity = 0.06f;
+            float volumetricLightAnisotropy = 0.62f, volumetricLightMaxDistance = 120.0f;
+            float volumetricLightTintR = 1.0f, volumetricLightTintG = 0.95f, volumetricLightTintB = 0.86f;
+            float lensFlareIntensity = 1.0f, lensFlareGhostSpacing = 0.35f;
+            float lensFlareStreakLength = 0.5f, lensFlareHaloWidth = 0.4f, lensFlareThreshold = 1.0f;
+            float lensFlareTintR = 1.0f, lensFlareTintG = 0.92f, lensFlareTintB = 0.8f;
+            int lensFlareGhostCount = 6, lightEffectsQuality = 2;
+            float godRaysExposure = 0.0f;
             if (ss)
                 ss >> ssaoEnabled >> ssaoIntensity >> ssaoRadius
                    >> ssrEnabled >> ssrStrength >> ssrDistance
@@ -6862,6 +6854,30 @@ bool Application::LoadScene(const std::string& path, bool additive)
             if (ss)
                 ss
                    >> glareRaysEnabled >> glareRaysIntensity >> glareRaysLength >> glareRaysThreshold;
+            if (ss)
+                ss >> lightShaftsEnabled >> lightShaftsIntensity >> lightShaftsDecay >> lightShaftsWeight >> lightShaftsSoftness
+                   >> volumetricLightEnabled >> volumetricLightIntensity >> volumetricLightDensity
+                   >> volumetricLightAnisotropy >> volumetricLightMaxDistance
+                   >> volumetricLightTintR >> volumetricLightTintG >> volumetricLightTintB
+                   >> lensFlareEnabled >> lensFlareIntensity >> lensFlareGhostCount >> lensFlareGhostSpacing
+                   >> lensFlareStreakLength >> lensFlareHaloWidth >> lensFlareThreshold
+                   >> lensFlareTintR >> lensFlareTintG >> lensFlareTintB
+                   >> lightEffectsQuality;
+            if (ss)
+                ss >> godRaysExposure;
+            // Version 1 identifies explicitly saved sky palettes, including white.
+            int skyPaletteVersion = 0;
+            if (ss)
+                ss >> skyPaletteVersion;
+            if (skyPaletteVersion == 0 &&
+                skyZenithR == 1.0f && skyZenithG == 1.0f && skyZenithB == 1.0f &&
+                skyHorizonR == 1.0f && skyHorizonG == 1.0f && skyHorizonB == 1.0f &&
+                skyGroundR == 1.0f && skyGroundG == 1.0f && skyGroundB == 1.0f)
+            {
+                skyZenithR = 0.18f; skyZenithG = 0.44f; skyZenithB = 0.85f;
+                skyHorizonR = 0.72f; skyHorizonG = 0.84f; skyHorizonB = 0.96f;
+                skyGroundR = 0.38f; skyGroundG = 0.42f; skyGroundB = 0.46f;
+            }
             for (Entity& e : m_Scene.GetEntities())
             {
                 if (e.IsGlobalLight())
@@ -6894,6 +6910,7 @@ bool Application::LoadScene(const std::string& path, bool additive)
                     gl.FilmGrainEnabled = grainEnabled != 0;
                     gl.Lighting.GodRaysEnabled = godRaysEnabled != 0;
                     gl.Lighting.GodRaysIntensity = std::clamp(godRaysIntensity, 0.0f, 3.0f);
+                    gl.Lighting.GodRaysExposure = std::clamp(godRaysExposure, -4.0f, 4.0f);
                     gl.Lighting.GodRaysDensity = std::clamp(godRaysDensity, 0.05f, 2.0f);
                     gl.Lighting.GodRaysDecay = std::clamp(godRaysDecay, 0.5f, 0.99f);
                     gl.Lighting.GodRaysWeight = std::clamp(godRaysWeight, 0.05f, 1.0f);
@@ -6905,6 +6922,26 @@ bool Application::LoadScene(const std::string& path, bool additive)
                     gl.Lighting.GlareRaysIntensity = std::clamp(glareRaysIntensity, 0.0f, 3.0f);
                     gl.Lighting.GlareRaysLength = std::clamp(glareRaysLength, 0.05f, 2.0f);
                     gl.Lighting.GlareRaysThreshold = std::clamp(glareRaysThreshold, 0.5f, 5.0f);
+                    gl.Lighting.LightShaftsEnabled = lightShaftsEnabled != 0;
+                    gl.Lighting.LightShaftsIntensity = std::clamp(lightShaftsIntensity, 0.0f, 3.0f);
+                    gl.Lighting.LightShaftsDecay = std::clamp(lightShaftsDecay, 0.5f, 0.999f);
+                    gl.Lighting.LightShaftsWeight = std::clamp(lightShaftsWeight, 0.05f, 1.5f);
+                    gl.Lighting.LightShaftsSoftness = std::clamp(lightShaftsSoftness, 0.0f, 1.0f);
+                    gl.Lighting.VolumetricLightEnabled = volumetricLightEnabled != 0;
+                    gl.Lighting.VolumetricLightIntensity = std::clamp(volumetricLightIntensity, 0.0f, 5.0f);
+                    gl.Lighting.VolumetricLightDensity = std::clamp(volumetricLightDensity, 0.0f, 1.0f);
+                    gl.Lighting.VolumetricLightAnisotropy = std::clamp(volumetricLightAnisotropy, 0.0f, 0.95f);
+                    gl.Lighting.VolumetricLightMaxDistance = std::clamp(volumetricLightMaxDistance, 1.0f, 1000.0f);
+                    gl.Lighting.VolumetricLightTint = Vector3(volumetricLightTintR, volumetricLightTintG, volumetricLightTintB);
+                    gl.Lighting.LensFlareEnabled = lensFlareEnabled != 0;
+                    gl.Lighting.LensFlareIntensity = std::clamp(lensFlareIntensity, 0.0f, 3.0f);
+                    gl.Lighting.LensFlareGhostCount = std::clamp(lensFlareGhostCount, 0, 12);
+                    gl.Lighting.LensFlareGhostSpacing = std::clamp(lensFlareGhostSpacing, 0.05f, 1.5f);
+                    gl.Lighting.LensFlareStreakLength = std::clamp(lensFlareStreakLength, 0.0f, 2.0f);
+                    gl.Lighting.LensFlareHaloWidth = std::clamp(lensFlareHaloWidth, 0.02f, 1.0f);
+                    gl.Lighting.LensFlareThreshold = std::clamp(lensFlareThreshold, 0.1f, 5.0f);
+                    gl.Lighting.LensFlareTint = Vector3(lensFlareTintR, lensFlareTintG, lensFlareTintB);
+                    gl.Lighting.LightEffectsQuality = std::clamp(lightEffectsQuality, 0, 3);
                     gl.FilmGrainStrength = std::clamp(grainStrength, 0.0f, 0.25f);
                     gl.FilmGrainSize = std::clamp(grainSize, 0.1f, 5.0f);
                     gl.FilmGrainSpeed = std::clamp(grainSpeed, 0.0f, 2.0f);
@@ -7458,7 +7495,7 @@ bool Application::LoadScene(const std::string& path, bool additive)
             int materialType = 0;
             materialStream >> materialType;
             if (materialType >= static_cast<int>(MaterialType::Plastic) &&
-                materialType <= static_cast<int>(MaterialType::Neon))
+                materialType <= static_cast<int>(MaterialType::Mirror))
             {
                 entity.GetMaterialComponent().MaterialData.Type =
                     static_cast<MaterialType>(materialType);
@@ -7476,6 +7513,19 @@ bool Application::LoadScene(const std::string& path, bool additive)
                                >> std::quoted(materialGUID) >> std::quoted(texturePath)
                                >> std::quoted(textureGUID) >> std::quoted(normalMapPath)
                                >> std::quoted(emissionMapPath);
+                int mirrorQuality = static_cast<int>(material.MirrorReflectionQuality);
+                float mirrorBlur = material.MirrorBlur;
+                float mirrorIntensity = material.MirrorIntensity;
+                float mirrorClipOffset = material.MirrorClipOffset;
+                if (materialStream >> mirrorQuality >> mirrorBlur >> mirrorIntensity >> mirrorClipOffset)
+                {
+                    material.MirrorReflectionQuality = static_cast<MirrorQuality>(
+                        std::clamp(mirrorQuality, static_cast<int>(MirrorQuality::InheritProject),
+                                   static_cast<int>(MirrorQuality::Ultra)));
+                    material.MirrorBlur = std::clamp(mirrorBlur, 0.0f, 1.0f);
+                    material.MirrorIntensity = std::clamp(mirrorIntensity, 0.0f, 1.0f);
+                    material.MirrorClipOffset = std::clamp(mirrorClipOffset, 0.0f, 0.5f);
+                }
                 material.PBRParametersEnabled = pbrEnabled != 0;
                 material.ScaleMode = static_cast<UVScaleMode>(std::clamp(scaleMode, 0, 5));
                 entity.GetMaterialComponent().MaterialGUID = std::move(materialGUID);
@@ -7887,7 +7937,7 @@ bool Application::LoadScene(const std::string& path, bool additive)
             entity.IsStatic = staticBody != 0;
             entity.ColliderEnabled = colliderEnabled != 0;
             entity.Collider = static_cast<Entity::ColliderShape>(
-                std::clamp(colliderShape, 0, 6));
+                std::clamp(colliderShape, 0, 7));
             entity.ContinuousCollision = continuousCollision != 0;
             entity.FreezeRotation = freezeRotation != 0;
             entity.IsTrigger = trigger != 0;
@@ -8746,7 +8796,6 @@ static void ApplyGraphicsPresetToLighting(LightingSettings& settings, GraphicsQu
     switch (quality)
     {
     case GraphicsQuality::Performance:
-        settings.Enabled = true;
         settings.Quality = LightingQuality::Performance;
         settings.ShadowMapResolution = 1024;
         settings.PointShadowMapResolution = 512;
@@ -8754,13 +8803,8 @@ static void ApplyGraphicsPresetToLighting(LightingSettings& settings, GraphicsQu
         settings.MaxPointLights = 4;
         settings.MaxSpotLights = 4;
         settings.ShadowDistance = 220.0f;
-        settings.DynamicShadows = true;
-        settings.ContactShadows = false;
-        settings.IndirectLighting = false;
-        settings.EnvironmentLighting = true;
         break;
     case GraphicsQuality::UltraPerformance:
-        settings.Enabled = true;
         settings.Quality = LightingQuality::Performance;
         settings.ShadowMapResolution = 512;
         settings.PointShadowMapResolution = 256;
@@ -8768,13 +8812,8 @@ static void ApplyGraphicsPresetToLighting(LightingSettings& settings, GraphicsQu
         settings.MaxPointLights = 4;
         settings.MaxSpotLights = 4;
         settings.ShadowDistance = 120.0f;
-        settings.DynamicShadows = true;
-        settings.ContactShadows = false;
-        settings.IndirectLighting = false;
-        settings.EnvironmentLighting = true;
         break;
     case GraphicsQuality::Balanced:
-        settings.Enabled = true;
         settings.Quality = LightingQuality::Balanced;
         settings.ShadowMapResolution = 2048;
         settings.PointShadowMapResolution = 512;
@@ -8782,13 +8821,8 @@ static void ApplyGraphicsPresetToLighting(LightingSettings& settings, GraphicsQu
         settings.MaxPointLights = 6;
         settings.MaxSpotLights = 6;
         settings.ShadowDistance = 500.0f;
-        settings.DynamicShadows = true;
-        settings.ContactShadows = true;
-        settings.IndirectLighting = true;
-        settings.EnvironmentLighting = true;
         break;
     case GraphicsQuality::HighFidelity:
-        settings.Enabled = true;
         settings.Quality = LightingQuality::Ultra;
         settings.ShadowMapResolution = 4096;
         settings.PointShadowMapResolution = 2048;
@@ -8796,13 +8830,8 @@ static void ApplyGraphicsPresetToLighting(LightingSettings& settings, GraphicsQu
         settings.MaxPointLights = 8;
         settings.MaxSpotLights = 8;
         settings.ShadowDistance = 1000.0f;
-        settings.DynamicShadows = true;
-        settings.ContactShadows = true;
-        settings.IndirectLighting = true;
-        settings.EnvironmentLighting = true;
         break;
     case GraphicsQuality::Ultra:
-        settings.Enabled = true;
         settings.Quality = LightingQuality::Ultra;
         settings.ShadowMapResolution = 4096;
         settings.PointShadowMapResolution = 2048;
@@ -8810,11 +8839,7 @@ static void ApplyGraphicsPresetToLighting(LightingSettings& settings, GraphicsQu
         settings.MaxPointLights = 8;
         settings.MaxSpotLights = 8;
         settings.ShadowDistance = 3000.0f;
-        settings.DynamicShadows = true;
-        settings.ContactShadows = true;
-        settings.IndirectLighting = true;
-        settings.EnvironmentLighting = true;
-        settings.IndirectIntensity = 0.7f;
+
         break;
     }
     settings.Clamp();
@@ -8822,70 +8847,23 @@ static void ApplyGraphicsPresetToLighting(LightingSettings& settings, GraphicsQu
 
 void Application::SetGraphicsQuality(GraphicsQuality quality, bool userInitiated)
 {
+    const bool keepSavedChoice =
+        m_GraphicsAutoAdjusted && !userInitiated && quality == m_GraphicsQuality;
     m_GraphicsQuality = quality;
-    m_ProjectConfig.Quality = quality;
-    // A escolha explícita de um perfil que não exige o fallback libera a
-    // qualidade normal para esta sessão. Chamadas internas com um preset alto
-    // mantêm a proteção ativa.
-    //
-    // Quando o próprio usuário escolhe o perfil na UI, a escolha é soberana:
-    // antes, selecionar "Alto"/"Super alto" mantinha o fallback de segurança e
-    // o renderer continuava em Performance (1024, 2 cascatas) enquanto a UI
-    // exibia o preset alto. As sombras ficavam borradas e em blocos sem que o
-    // perfil pedido tivesse efeito algum.
-    if (m_GraphicsSafetyFallbackActive &&
-        (userInitiated ||
-         (quality != GraphicsQuality::Ultra &&
-          quality != GraphicsQuality::HighFidelity)))
+    if (!keepSavedChoice)
+        m_ProjectConfig.Quality = quality;
+    if (userInitiated)
     {
-        if (userInitiated)
-        {
-            // Marca como risco aceito para que as próximas aberturas do projeto
-            // não voltem silenciosamente ao perfil de Performance.
-            m_ProjectConfig.HardwareRiskAccepted = true;
-            std::cout << "[GraphicsSafety] Usuario escolheu um perfil de qualidade "
-                         "na UI; fallback de seguranca da GPU liberado.\n";
-        }
-        m_GraphicsSafetyFallbackActive = false;
-    }
-
-    if (m_GraphicsSafetyFallbackActive)
-    {
-        m_Renderer.SetQuality(GraphicsQuality::Performance);
-        ApplyGraphicsPresetToLighting(
-            m_Scene.GetLightingManager().Settings,
-            GraphicsQuality::Performance);
-        m_ShadowIntensity = 0.5f;
-        m_AmbientLight = 0.5f;
-        return;
+        m_GraphicsAutoAdjusted = false;
+        m_GraphicsLowFpsSeconds = 0.0;
+        m_GraphicsAutoCooldownSeconds = 0.0;
     }
 
     m_Renderer.SetQuality(quality);
-    ApplyGraphicsPresetToLighting(m_Scene.GetLightingManager().Settings, quality);
+    if (!keepSavedChoice)
+        ApplyGraphicsPresetToLighting(m_Scene.GetLightingManager().Settings, quality);
 
-    switch (quality)
-    {
-        case GraphicsQuality::Performance:
-            m_ShadowIntensity = 0.0f;
-            m_AmbientLight = 0.5f;
-            break;
-        case GraphicsQuality::UltraPerformance:
-            m_ShadowIntensity = 0.35f;
-            m_AmbientLight = 0.35f;
-            break;
-        case GraphicsQuality::Balanced:
-            m_ShadowIntensity = 0.5f;
-            m_AmbientLight = 0.4f;
-            break;
-        case GraphicsQuality::HighFidelity:
-            m_ShadowIntensity = 0.85f;
-            m_AmbientLight = 0.3f;
-            break;
-        case GraphicsQuality::Ultra:
-            m_ShadowIntensity = 1.0f;
-            m_AmbientLight = 0.25f;
-            break;
-    }
+
 }
 
 float& Application::GetAmbientLight()

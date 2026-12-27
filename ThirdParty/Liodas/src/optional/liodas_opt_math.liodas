@@ -1,0 +1,504 @@
+// math.liodas — vectors, matrices, quaternions, transforms and scalar
+// helpers for game/graphics scripting.
+//
+//   import "math" for Vec2, Vec3, Vec4, Mat4, Quat, Transform, Math
+//
+// Everything here is pure Liodas (no foreign classes), so it works in the
+// CLI, the bare VM and any embedding host. Vectors overload the arithmetic
+// operators, so `a + b`, `v * 2.0` and `a == b` all do the obvious thing.
+
+// ---------------------------------------------------------------------------
+// Vec2
+// ---------------------------------------------------------------------------
+
+class Vec2 {
+  construct new(x = 0, y = 0) {
+    _x = x
+    _y = y
+  }
+
+  x { _x }
+  y { _y }
+  x=(v) { _x = v }
+  y=(v) { _y = v }
+
+  +(o) { Vec2.new(_x + o.x, _y + o.y) }
+  -(o) { Vec2.new(_x - o.x, _y - o.y) }
+  *(s) { Vec2.new(_x * s, _y * s) }
+  /(s) { Vec2.new(_x / s, _y / s) }
+  ==(o) {
+    if (!(o is Vec2)) return false
+    return _x == o.x && _y == o.y
+  }
+
+  dot(o) { _x * o.x + _y * o.y }
+  lengthSq { _x * _x + _y * _y }
+  length { (_x * _x + _y * _y).sqrt }
+  normalized() {
+    var l = length
+    if (l == 0) return Vec2.new(0, 0)
+    return Vec2.new(_x / l, _y / l)
+  }
+  distance(o) { (this - o).length }
+  lerp(o, t) { Vec2.new(_x + (o.x - _x) * t, _y + (o.y - _y) * t) }
+  negated() { Vec2.new(-_x, -_y) }
+  clone() { Vec2.new(_x, _y) }
+  toString { "Vec2(%(_x), %(_y))" }
+
+  static zero { Vec2.new(0, 0) }
+  static up { Vec2.new(0, 1) }
+  static down { Vec2.new(0, -1) }
+  static left { Vec2.new(-1, 0) }
+  static right { Vec2.new(1, 0) }
+  static fromAngle(a) { Vec2.new(a.cos, a.sin) }
+}
+
+// ---------------------------------------------------------------------------
+// Vec3
+// ---------------------------------------------------------------------------
+
+class Vec3 {
+  construct new(x = 0, y = 0, z = 0) {
+    _x = x
+    _y = y
+    _z = z
+  }
+
+  x { _x }
+  y { _y }
+  z { _z }
+  x=(v) { _x = v }
+  y=(v) { _y = v }
+  z=(v) { _z = v }
+
+  +(o) { Vec3.new(_x + o.x, _y + o.y, _z + o.z) }
+  -(o) { Vec3.new(_x - o.x, _y - o.y, _z - o.z) }
+  *(s) { Vec3.new(_x * s, _y * s, _z * s) }
+  /(s) { Vec3.new(_x / s, _y / s, _z / s) }
+  ==(o) {
+    if (!(o is Vec3)) return false
+    return _x == o.x && _y == o.y && _z == o.z
+  }
+
+  dot(o) { _x * o.x + _y * o.y + _z * o.z }
+  cross(o) {
+    return Vec3.new(_y * o.z - _z * o.y,
+                    _z * o.x - _x * o.z,
+                    _x * o.y - _y * o.x)
+  }
+  lengthSq { _x * _x + _y * _y + _z * _z }
+  length { (_x * _x + _y * _y + _z * _z).sqrt }
+  normalized() {
+    var l = length
+    if (l == 0) return Vec3.new(0, 0, 0)
+    return Vec3.new(_x / l, _y / l, _z / l)
+  }
+  distance(o) { (this - o).length }
+  lerp(o, t) { Vec3.new(_x + (o.x - _x) * t, _y + (o.y - _y) * t, _z + (o.z - _z) * t) }
+  negated() { Vec3.new(-_x, -_y, -_z) }
+  clone() { Vec3.new(_x, _y, _z) }
+  toString { "Vec3(%(_x), %(_y), %(_z))" }
+
+  static zero { Vec3.new(0, 0, 0) }
+  static one { Vec3.new(1, 1, 1) }
+  static up { Vec3.new(0, 1, 0) }
+  static right { Vec3.new(1, 0, 0) }
+  static forward { Vec3.new(0, 0, 1) }
+}
+
+// ---------------------------------------------------------------------------
+// Vec4
+// ---------------------------------------------------------------------------
+
+class Vec4 {
+  construct new(x = 0, y = 0, z = 0, w = 0) {
+    _x = x
+    _y = y
+    _z = z
+    _w = w
+  }
+
+  x { _x }
+  y { _y }
+  z { _z }
+  w { _w }
+
+  +(o) { Vec4.new(_x + o.x, _y + o.y, _z + o.z, _w + o.w) }
+  -(o) { Vec4.new(_x - o.x, _y - o.y, _z - o.z, _w - o.w) }
+  *(s) { Vec4.new(_x * s, _y * s, _z * s, _w * s) }
+  ==(o) {
+    if (!(o is Vec4)) return false
+    return _x == o.x && _y == o.y && _z == o.z && _w == o.w
+  }
+  dot(o) { _x * o.x + _y * o.y + _z * o.z + _w * o.w }
+  xyz { Vec3.new(_x, _y, _z) }
+  toString { "Vec4(%(_x), %(_y), %(_z), %(_w))" }
+}
+
+// ---------------------------------------------------------------------------
+// Mat4 — row-major 4x4 matrix stored as a flat list of 16 numbers.
+// Point transforms treat vectors as columns: r = M * v.
+// ---------------------------------------------------------------------------
+
+class Mat4 {
+  construct new(m = null) {
+    if (m == null) {
+      _m = [1, 0, 0, 0,
+            0, 1, 0, 0,
+            0, 0, 1, 0,
+            0, 0, 0, 1]
+    } else {
+      _m = m
+    }
+  }
+
+  m { _m }
+
+  static identity { Mat4.new() }
+
+  static translation(x, y, z) {
+    return Mat4.new([1, 0, 0, x,
+                     0, 1, 0, y,
+                     0, 0, 1, z,
+                     0, 0, 0, 1])
+  }
+
+  static scaling(x, y, z) {
+    return Mat4.new([x, 0, 0, 0,
+                     0, y, 0, 0,
+                     0, 0, z, 0,
+                     0, 0, 0, 1])
+  }
+
+  static rotX(a) {
+    var c = a.cos
+    var s = a.sin
+    return Mat4.new([1, 0, 0, 0,
+                     0, c, 0 - s, 0,
+                     0, s, c, 0,
+                     0, 0, 0, 1])
+  }
+
+  static rotY(a) {
+    var c = a.cos
+    var s = a.sin
+    return Mat4.new([c, 0, s, 0,
+                     0, 1, 0, 0,
+                     0 - s, 0, c, 0,
+                     0, 0, 0, 1])
+  }
+
+  static rotZ(a) {
+    var c = a.cos
+    var s = a.sin
+    return Mat4.new([c, 0 - s, 0, 0,
+                     s, c, 0, 0,
+                     0, 0, 1, 0,
+                     0, 0, 0, 1])
+  }
+
+  *(o) {
+    var a = _m
+    var b = o.m
+    var r = []
+    var i = 0
+    while (i < 4) {
+      var j = 0
+      while (j < 4) {
+        r.add(a[i * 4 + 0] * b[0 * 4 + j] +
+              a[i * 4 + 1] * b[1 * 4 + j] +
+              a[i * 4 + 2] * b[2 * 4 + j] +
+              a[i * 4 + 3] * b[3 * 4 + j])
+        j = j + 1
+      }
+      i = i + 1
+    }
+    return Mat4.new(r)
+  }
+
+  transformPoint(v) {
+    var m = _m
+    return Vec3.new(
+      m[0] * v.x + m[1] * v.y + m[2] * v.z + m[3],
+      m[4] * v.x + m[5] * v.y + m[6] * v.z + m[7],
+      m[8] * v.x + m[9] * v.y + m[10] * v.z + m[11])
+  }
+
+  transformDir(v) {
+    var m = _m
+    return Vec3.new(
+      m[0] * v.x + m[1] * v.y + m[2] * v.z,
+      m[4] * v.x + m[5] * v.y + m[6] * v.z,
+      m[8] * v.x + m[9] * v.y + m[10] * v.z)
+  }
+
+  transformVec4(v) {
+    var m = _m
+    return Vec4.new(
+      m[0] * v.x + m[1] * v.y + m[2] * v.z + m[3] * v.w,
+      m[4] * v.x + m[5] * v.y + m[6] * v.z + m[7] * v.w,
+      m[8] * v.x + m[9] * v.y + m[10] * v.z + m[11] * v.w,
+      m[12] * v.x + m[13] * v.y + m[14] * v.z + m[15] * v.w)
+  }
+
+  toString { "Mat4(%(_m))" }
+}
+
+// ---------------------------------------------------------------------------
+// Quat — unit quaternion (x, y, z, w) for rotations.
+// ---------------------------------------------------------------------------
+
+class Quat {
+  construct new(x = 0, y = 0, z = 0, w = 1) {
+    _x = x
+    _y = y
+    _z = z
+    _w = w
+  }
+
+  x { _x }
+  y { _y }
+  z { _z }
+  w { _w }
+
+  static identity { Quat.new(0, 0, 0, 1) }
+
+  static fromAxisAngle(axis, angle) {
+    var a = axis.normalized()
+    var half = angle * 0.5
+    var s = half.sin
+    return Quat.new(a.x * s, a.y * s, a.z * s, half.cos)
+  }
+
+  static fromEuler(x, y, z) {
+    var cx = (x * 0.5).cos
+    var sx = (x * 0.5).sin
+    var cy = (y * 0.5).cos
+    var sy = (y * 0.5).sin
+    var cz = (z * 0.5).cos
+    var sz = (z * 0.5).sin
+    return Quat.new(
+      sx * cy * cz - cx * sy * sz,
+      cx * sy * cz + sx * cy * sz,
+      cx * cy * sz - sx * sy * cz,
+      cx * cy * cz + sx * sy * sz)
+  }
+
+  *(o) {
+    return Quat.new(
+      _w * o.x + _x * o.w + _y * o.z - _z * o.y,
+      _w * o.y - _x * o.z + _y * o.w + _z * o.x,
+      _w * o.z + _x * o.y - _y * o.x + _z * o.w,
+      _w * o.w - _x * o.x - _y * o.y - _z * o.z)
+  }
+
+  conjugate() { Quat.new(0 - _x, 0 - _y, 0 - _z, _w) }
+  length { (_x * _x + _y * _y + _z * _z + _w * _w).sqrt }
+
+  normalized() {
+    var l = length
+    if (l == 0) return Quat.identity
+    return Quat.new(_x / l, _y / l, _z / l, _w / l)
+  }
+
+  slerp(o, t) {
+    var d = _x * o.x + _y * o.y + _z * o.z + _w * o.w
+    var ox = o.x
+    var oy = o.y
+    var oz = o.z
+    var ow = o.w
+    if (d < 0) {
+      ox = 0 - ox
+      oy = 0 - oy
+      oz = 0 - oz
+      ow = 0 - ow
+      d = 0 - d
+    }
+    if (d > 0.9995) {
+      return Quat.new(_x + (ox - _x) * t,
+                      _y + (oy - _y) * t,
+                      _z + (oz - _z) * t,
+                      _w + (ow - _w) * t).normalized()
+    }
+    var th = d.acos
+    var s = th.sin
+    var s0 = (th * (1 - t)).sin / s
+    var s1 = (th * t).sin / s
+    return Quat.new(_x * s0 + ox * s1, _y * s0 + oy * s1,
+                    _z * s0 + oz * s1, _w * s0 + ow * s1)
+  }
+
+  rotate(v) {
+    var tx = 2 * (_y * v.z - _z * v.y)
+    var ty = 2 * (_z * v.x - _x * v.z)
+    var tz = 2 * (_x * v.y - _y * v.x)
+    return Vec3.new(
+      v.x + _w * tx + (_y * tz - _z * ty),
+      v.y + _w * ty + (_z * tx - _x * tz),
+      v.z + _w * tz + (_x * ty - _y * tx))
+  }
+
+  toMat4() {
+    var x2 = _x + _x
+    var y2 = _y + _y
+    var z2 = _z + _z
+    var xx = _x * x2
+    var xy = _x * y2
+    var xz = _x * z2
+    var yy = _y * y2
+    var yz = _y * z2
+    var zz = _z * z2
+    var wx = _w * x2
+    var wy = _w * y2
+    var wz = _w * z2
+    return Mat4.new([
+      1 - (yy + zz), xy - wz, xz + wy, 0,
+      xy + wz, 1 - (xx + zz), yz - wx, 0,
+      xz - wy, yz + wx, 1 - (xx + yy), 0,
+      0, 0, 0, 1])
+  }
+
+  toString { "Quat(%(_x), %(_y), %(_z), %(_w))" }
+}
+
+// ---------------------------------------------------------------------------
+// Transform — position (Vec3) + rotation (Quat) + scale (Vec3).
+// ---------------------------------------------------------------------------
+
+class Transform {
+  construct new() {
+    _pos = Vec3.new(0, 0, 0)
+    _rot = Quat.identity
+    _scl = Vec3.new(1, 1, 1)
+  }
+
+  position { _pos }
+  position=(v) { _pos = v }
+  rotation { _rot }
+  rotation=(q) { _rot = q }
+  scale { _scl }
+  scale=(v) { _scl = v }
+
+  translate(v) { _pos = _pos + v }
+
+  localToWorld(v) {
+    var s = Vec3.new(v.x * _scl.x, v.y * _scl.y, v.z * _scl.z)
+    return _rot.rotate(s) + _pos
+  }
+
+  worldToLocal(v) {
+    return _rot.conjugate().rotate(v - _pos)
+  }
+
+  matrix() {
+    return Mat4.translation(_pos.x, _pos.y, _pos.z) *
+           _rot.toMat4() *
+           Mat4.scaling(_scl.x, _scl.y, _scl.z)
+  }
+
+  toString { "Transform(%(_pos), %(_rot), %(_scl))" }
+}
+
+// ---------------------------------------------------------------------------
+// Math — stateless scalar helpers and easing curves.
+// ---------------------------------------------------------------------------
+
+class Math {
+  static TAU { 6.283185307179586 }
+  static PI { 3.141592653589793 }
+
+  static clamp(v, lo, hi) {
+    if (v < lo) return lo
+    if (v > hi) return hi
+    return v
+  }
+
+  static lerp(a, b, t) { a + (b - a) * t }
+
+  static inverseLerp(a, b, v) {
+    if (a == b) return 0
+    var t = (v - a) / (b - a)
+    if (t < 0) return 0
+    if (t > 1) return 1
+    return t
+  }
+
+  static smoothstep(a, b, v) {
+    var t = Math.inverseLerp(a, b, v)
+    return t * t * (3 - 2 * t)
+  }
+
+  static moveTowards(cur, target, maxDelta) {
+    var d = target - cur
+    if (d.abs <= maxDelta) return target
+    return cur + (d < 0 ? 0 - maxDelta : maxDelta)
+  }
+
+  static wrap(v, lo, hi) {
+    var range = hi - lo
+    if (range == 0) return lo
+    var r = (v - lo) % range
+    if (r < 0) r = r + range
+    return r + lo
+  }
+
+  static sign(v) {
+    if (v > 0) return 1
+    if (v < 0) return -1
+    return 0
+  }
+
+  static deg2rad(d) { d * 0.017453292519943295 }
+  static rad2deg(r) { r * 57.29577951308232 }
+
+  static angleLerp(a, b, t) {
+    var d = Math.wrap(b - a, 0 - 3.141592653589793, 3.141592653589793)
+    return a + d * t
+  }
+
+  // ---- easing ------------------------------------------------------------
+  static linear(t) { t }
+  static inQuad(t) { t * t }
+  static outQuad(t) { 1 - (1 - t) * (1 - t) }
+  static inOutQuad(t) {
+    if (t < 0.5) return 2 * t * t
+    var u = 1 - t
+    return 1 - 2 * u * u
+  }
+  static inCubic(t) { t * t * t }
+  static outCubic(t) {
+    var u = 1 - t
+    return 1 - u * u * u
+  }
+  static inOutCubic(t) {
+    if (t < 0.5) return 4 * t * t * t
+    var u = 0 - 2 * t + 2
+    return 1 - u * u * u / 2
+  }
+  static outBack(t) {
+    var c1 = 1.70158
+    var u = t - 1
+    return 1 + (c1 + 1) * u * u * u + c1 * u * u
+  }
+  static outElastic(t) {
+    if (t == 0 || t == 1) return t
+    var c4 = 6.283185307179586 / 3
+    var base = 2
+    return base.pow(0 - 10 * t) * ((t * 10 - 0.75) * c4).sin + 1
+  }
+  static outBounce(t) {
+    var n1 = 7.5625
+    var d1 = 2.75
+    if (t < 1 / d1) return n1 * t * t
+    if (t < 2 / d1) {
+      var u = t - 1.5 / d1
+      return n1 * u * u + 0.75
+    }
+    if (t < 2.5 / d1) {
+      var u = t - 2.25 / d1
+      return n1 * u * u + 0.9375
+    }
+    var u = t - 2.625 / d1
+    return n1 * u * u + 0.984375
+  }
+}

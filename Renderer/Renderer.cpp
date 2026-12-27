@@ -79,6 +79,7 @@ namespace
         s.Global.SunDirection = gl.Lighting.SunDirection;
         s.Global.GodRaysEnabled = gl.Lighting.GodRaysEnabled;
         s.Global.GodRaysIntensity = gl.Lighting.GodRaysIntensity;
+        s.Global.GodRaysExposure = gl.Lighting.GodRaysExposure;
         s.Global.GodRaysDensity = gl.Lighting.GodRaysDensity;
         s.Global.GodRaysDecay = gl.Lighting.GodRaysDecay;
         s.Global.GodRaysWeight = gl.Lighting.GodRaysWeight;
@@ -86,6 +87,26 @@ namespace
         s.Global.GlareRaysIntensity = gl.Lighting.GlareRaysIntensity;
         s.Global.GlareRaysLength = gl.Lighting.GlareRaysLength;
         s.Global.GlareRaysThreshold = gl.Lighting.GlareRaysThreshold;
+        s.Global.LightShaftsEnabled = gl.Lighting.LightShaftsEnabled;
+        s.Global.LightShaftsIntensity = gl.Lighting.LightShaftsIntensity;
+        s.Global.LightShaftsDecay = gl.Lighting.LightShaftsDecay;
+        s.Global.LightShaftsWeight = gl.Lighting.LightShaftsWeight;
+        s.Global.LightShaftsSoftness = gl.Lighting.LightShaftsSoftness;
+        s.Global.VolumetricLightEnabled = gl.Lighting.VolumetricLightEnabled;
+        s.Global.VolumetricLightIntensity = gl.Lighting.VolumetricLightIntensity;
+        s.Global.VolumetricLightDensity = gl.Lighting.VolumetricLightDensity;
+        s.Global.VolumetricLightAnisotropy = gl.Lighting.VolumetricLightAnisotropy;
+        s.Global.VolumetricLightMaxDistance = gl.Lighting.VolumetricLightMaxDistance;
+        s.Global.VolumetricLightTint = gl.Lighting.VolumetricLightTint;
+        s.Global.LensFlareEnabled = gl.Lighting.LensFlareEnabled;
+        s.Global.LensFlareIntensity = gl.Lighting.LensFlareIntensity;
+        s.Global.LensFlareGhostCount = gl.Lighting.LensFlareGhostCount;
+        s.Global.LensFlareGhostSpacing = gl.Lighting.LensFlareGhostSpacing;
+        s.Global.LensFlareStreakLength = gl.Lighting.LensFlareStreakLength;
+        s.Global.LensFlareHaloWidth = gl.Lighting.LensFlareHaloWidth;
+        s.Global.LensFlareThreshold = gl.Lighting.LensFlareThreshold;
+        s.Global.LensFlareTint = gl.Lighting.LensFlareTint;
+        s.Global.LightEffectsQuality = gl.Lighting.LightEffectsQuality;
         s.Global.Override = true;
 
         s.Color.Exposure = 0.0f;
@@ -197,29 +218,6 @@ namespace
         return false;
     }
 
-    bool IsKnownRiskIntelIntegratedRenderer(const std::string& renderer)
-    {
-#ifdef _WIN32
-        std::string normalized = renderer;
-        std::transform(normalized.begin(), normalized.end(), normalized.begin(),
-            [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-
-        // Intel Arc is deliberately excluded; this guard targets legacy Intel
-        // integrated adapters for which this engine has a known Vulkan probe risk.
-        if (normalized.find("arc") != std::string::npos)
-            return false;
-
-        return normalized.find("intel(r) uhd") != std::string::npos ||
-               normalized.find("intel uhd") != std::string::npos ||
-               normalized.find("intel(r) hd graphics") != std::string::npos ||
-               normalized.find("intel hd graphics") != std::string::npos;
-#else
-        // The recorded crash came from a Windows Intel driver path. Do not
-        // apply that vendor-name block to the independent Linux Vulkan stack.
-        (void)renderer;
-        return false;
-#endif
-    }
 }
 
 void Renderer::SetQuality(GraphicsQuality quality)
@@ -308,21 +306,10 @@ void Renderer::Init()
         std::cerr << "[Renderer] Falha ao inicializar pipeline de Post-Processing." << std::endl;
     }
 
-    // The Vulkan probe itself has previously triggered a critical driver fault
-    // on legacy Intel UHD/HD adapters. Do not enter that code path on those GPUs.
-    // Selecting Vulkan in editor settings must trigger the same compatibility
-    // probe as an explicit renderer_config.cfg opt-in. This happens before the
-    // ImGui Vulkan backend can create its own instance/device.
+    // Selecting Vulkan in editor settings triggers the same capability probe as
+    // renderer_config.cfg. Device-name heuristics do not block the user choice.
     bool vulkanConfigEnabled = IsVulkanEnabledInConfig() ||
         m_RequestedGraphicsAPI == GraphicsAPI::Vulkan;
-
-    if (vulkanConfigEnabled && IsKnownRiskIntelIntegratedRenderer(m_OpenGLRenderer))
-    {
-        std::cout << "[Renderer] Vulkan probe skipped: legacy Intel integrated GPU detected ("
-                  << m_OpenGLRenderer << ")." << std::endl;
-        std::cout << "[Renderer] OpenGL remains active; no Vulkan runtime probe was attempted." << std::endl;
-        vulkanConfigEnabled = false;
-    }
 
     if (!vulkanConfigEnabled)
     {
@@ -413,11 +400,30 @@ void Renderer::Render(
     m_LastWidth = viewportWidth;
     m_LastHeight = viewportHeight;
 
+    GlobalLightComponent globalLight;
+    for (const Entity& entity : scene.GetEntities())
+    {
+        if (entity.IsGlobalLight())
+        {
+            globalLight = entity.GetGlobalLightComponent();
+            break;
+        }
+    }
+    const GlobalLightingSettings& requestedLighting = globalLight.Lighting;
+    const bool lightEffectsRequested =
+        requestedLighting.GodRaysEnabled ||
+        requestedLighting.GlareRaysEnabled ||
+        requestedLighting.LightShaftsEnabled ||
+        requestedLighting.VolumetricLightEnabled ||
+        requestedLighting.LensFlareEnabled;
+
     // Ultra Performance deve evitar o framebuffer HDR e o passe de composição
-    // por completo. Redimensioná-lo mesmo sem usá-lo alocava memória e trabalho
-    // de GPU desnecessários em cada mudança de tamanho do viewport.
+    // enquanto não houver efeitos que dependam dele. Quando um efeito solar ou
+    // volumétrico for habilitado explicitamente, execute o compositor no perfil
+    // de amostras baixo em vez de deixar os controles do Inspector sem efeito.
     const bool useSceneEffectsComposite =
-        !editor2DMode && m_Quality != GraphicsQuality::UltraPerformance &&
+        !editor2DMode &&
+        (m_Quality != GraphicsQuality::UltraPerformance || lightEffectsRequested) &&
         m_PostPipeline.IsValid();
     if (useSceneEffectsComposite &&
         (m_PostPipeline.GetWidth() != viewportWidth || m_PostPipeline.GetHeight() != viewportHeight))
@@ -434,27 +440,16 @@ void Renderer::Render(
     glCullFace(GL_BACK);
     glFrontFace(GL_CCW);
 
-    GlobalLightComponent globalLight;
-    for (const Entity& entity : scene.GetEntities())
-    {
-        if (entity.IsGlobalLight())
-        {
-            globalLight = entity.GetGlobalLightComponent();
-            break;
-        }
-    }
-
-    // O perfil é um limite de custo em tempo de execução: opções pesadas que
-    // estejam salvas na cena continuam intactas no Inspector/arquivo, mas não
-    // podem reativar efeitos caros enquanto Ultra Performance estiver ativo.
+    // Ultra Performance deixa os recursos caros desligados por padrão, mas
+    // efeitos habilitados explicitamente pelo usuário continuam disponíveis.
     if (m_Quality == GraphicsQuality::UltraPerformance)
     {
+        // Preserve the user's explicit light-effect choices. Other expensive
+        // scene features remain disabled by the preset.
         globalLight.Lighting.ScreenSpaceAOEnabled = false;
         globalLight.Lighting.ScreenSpaceReflectionsEnabled = false;
         globalLight.Lighting.TemporalAAEnabled = false;
         globalLight.Lighting.VolumetricCloudsEnabled = false;
-        globalLight.Lighting.GodRaysEnabled = false;
-        globalLight.Lighting.GlareRaysEnabled = false;
         globalLight.BloomStrength = 0.0f;
         globalLight.VignetteStrength = 0.0f;
     }
@@ -547,7 +542,7 @@ void Renderer::Render(
     );
     m_SkyRenderer.SetSkyAppearance(globalLight.Lighting);
 
-    auto& lightingSettings = scene.GetLightingManager().Settings;
+    LightingSettings lightingSettings = scene.GetLightingManager().Settings;
     lightingSettings.Clamp();
 
     // Nunca deixe a cena presa em um FBO HDR sem composição: se um shader de
@@ -697,6 +692,7 @@ void Renderer::Render(
             if (res <= 0)
             {
                 m_SceneRenderer.InvalidateReflection(entity.GetID());
+                m_SceneRenderer.InvalidateCubeReflection(entity.GetID());
                 continue;
             }
 
@@ -712,6 +708,7 @@ void Renderer::Render(
             glm::vec3 toCam = camPos - mirrorPos;
 
             const auto& meshData = entity.GetMeshComponent().MeshData;
+            const std::string& prim = entity.GetMeshComponent().PrimitiveType;
             const float maxScale = std::max({
                 glm::length(glm::vec3(model[0])),
                 glm::length(glm::vec3(model[1])),
@@ -730,32 +727,26 @@ void Renderer::Render(
                 clipCenter.z < -clipCenter.w || clipCenter.z > clipCenter.w)
                 continue;
 
+            // Cubos precisam de uma captura por direção. Uma única captura
+            // planar aplicada às seis faces deixa cinco delas com amostras
+            // fora da imagem e produz áreas cinzas sem reflexo.
+            if (prim == "Cube")
+            {
+                m_SceneRenderer.InvalidateReflection(entity.GetID());
+                const int cubeResolution = std::min(res, 512);
+                m_SceneRenderer.RenderCubeReflection(
+                    scene, m_Shader, scene.GetLightingManager(), mirrorPos,
+                    view, cubeResolution, &m_SkyRenderer, &lightingSettings,
+                    m_WhiteTextureID, entity.GetID());
+                break; // Uma captura de espelho por frame, igual ao passe planar.
+            }
+            m_SceneRenderer.InvalidateCubeReflection(entity.GetID());
+
             // Determina a normal correta no espaço de mundo do espelho
             glm::vec3 localNormal(0.0f, 1.0f, 0.0f); // Default Y (chão / plane)
-            const std::string& prim = entity.GetMeshComponent().PrimitiveType;
             if (prim == "Quad")
             {
                 localNormal = glm::vec3(0.0f, 0.0f, 1.0f); // Quad é virado para +Z
-            }
-            else if (prim == "Cube")
-            {
-                // Para cubo, escolhe a face mais voltada para a câmera
-                const glm::vec3 cubeNormals[6] = {
-                    { 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f, -1.0f },
-                    { 1.0f, 0.0f, 0.0f }, { -1.0f, 0.0f, 0.0f },
-                    { 0.0f, 1.0f, 0.0f }, { 0.0f, -1.0f, 0.0f }
-                };
-                float bestDot = -1e9f;
-                for (int n = 0; n < 6; ++n)
-                {
-                    glm::vec3 wN = glm::normalize(glm::transpose(glm::inverse(glm::mat3(model))) * cubeNormals[n]);
-                    float d = glm::dot(wN, toCam);
-                    if (d > bestDot)
-                    {
-                        bestDot = d;
-                        localNormal = cubeNormals[n];
-                    }
-                }
             }
             else if (entity.GetMeshComponent().MeshData && !entity.GetMeshComponent().MeshData->GetVertices().empty())
             {
@@ -767,11 +758,6 @@ void Renderer::Render(
             if (glm::dot(normalWorld, toCam) < 0.0f && prim == "Plane")
             {
                 normalWorld = -normalWorld;
-            }
-
-            if (prim == "Cube")
-            {
-                mirrorPos += normalWorld * glm::length(glm::mat3(model) * localNormal) * 0.5f;
             }
 
             if (glm::dot(normalWorld, toCam) < 0.0f)
@@ -810,6 +796,17 @@ void Renderer::Render(
 
     if (useSceneEffectsComposite)
     {
+        const DirectionalLight& sun = scene.GetLightingManager().Sun;
+        const float sunIntensity = std::max(0.0f, sun.Intensity);
+        m_PostPipeline.SetSunRadiance(glm::vec3(
+            std::max(0.0f, sun.Color.X) * sunIntensity,
+            std::max(0.0f, sun.Color.Y) * sunIntensity,
+            std::max(0.0f, sun.Color.Z) * sunIntensity));
+        m_PostPipeline.SetVolumeShadows(
+            m_SceneRenderer.GetVolumeShadowMaps(),
+            m_SceneRenderer.GetVolumeShadowMatrices().data(),
+            m_SceneRenderer.GetVolumeShadowFarPlanes().data(),
+            m_SceneRenderer.GetVolumeShadowCount());
         m_PostPipeline.Execute(
             settings,
             view,

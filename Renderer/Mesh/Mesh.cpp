@@ -358,6 +358,39 @@ void Mesh::DrawInstanced(const glm::mat4* modelMatrices, unsigned int instanceCo
     glBindVertexArray(0);
 }
 
+bool Mesh::UpdateDeformedVertices(const std::vector<Vertex>& vertices)
+{
+    if (!IsValid() || vertices.size() != m_VertexCount || vertices.empty())
+        return false;
+
+    m_Vertices = vertices;
+    m_CpuGeometryReleased = false;
+    glm::vec3 minimum(vertices[0].X, vertices[0].Y, vertices[0].Z);
+    glm::vec3 maximum = minimum;
+    for (const Vertex& v : vertices)
+    {
+        const glm::vec3 p(v.X, v.Y, v.Z);
+        minimum = glm::min(minimum, p);
+        maximum = glm::max(maximum, p);
+    }
+    m_BoundingCenter = (minimum + maximum) * 0.5f;
+    m_BoundingHalfExtents = (maximum - minimum) * 0.5f;
+    m_BoundingRadius = 0.0f;
+    for (const Vertex& v : vertices)
+        m_BoundingRadius = std::max(m_BoundingRadius,
+            glm::length(glm::vec3(v.X, v.Y, v.Z) - m_BoundingCenter));
+
+    ++m_Revision;
+    m_FaceRangesRevision = ~uint64_t{ 0 };
+    m_FaceRanges.clear();
+    m_LodLevels.clear(); // Existing LODs describe the old geometry.
+    m_LodLevels.push_back({ 0u, m_VertexCount, 1.0f });
+    glBindBuffer(GL_ARRAY_BUFFER, m_VBO);
+    glBufferSubData(GL_ARRAY_BUFFER, 0, vertices.size() * sizeof(Vertex), vertices.data());
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    return true;
+}
+
 const std::vector<Mesh::FaceRange>& Mesh::GetFaceRanges() const
 {
     if (m_FaceRangesRevision == m_Revision)

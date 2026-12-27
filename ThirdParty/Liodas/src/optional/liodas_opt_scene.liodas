@@ -77,7 +77,21 @@ class EngineImpl {
     _sounds = {}
     _nextVoice = 1
     _gravity = -9.8
+    _timeScale = 1.0
+    _paused = false
   }
+
+  timeScale { _timeScale }
+  paused { _paused }
+
+  // Global simulation speed. 0 freezes time, 2 is double speed, negative
+  // reverses it. Applied inside update()/fixedUpdate() so callers keep
+  // passing the raw frame delta.
+  setTimeScale(scale) { _timeScale = scale }
+
+  setPaused(p) { _paused = p }
+  pause() { _paused = true }
+  resume() { _paused = false }
 
   // ------------------------------------------------------------------
   // Core / logging / time
@@ -257,10 +271,102 @@ class EngineImpl {
     return true
   }
 
+  // First entity id whose name matches, or 0 if none.
+  findByName(name) {
+    for (id in _order) {
+      var e = _entities[id]
+      if (e != null && e.name == name) return id
+    }
+    return 0
+  }
+
+  // Ids of every entity whose type matches.
+  getEntitiesByType(type) {
+    var out = []
+    for (id in _order) {
+      var e = _entities[id]
+      if (e != null && e.data["type"] == type) out.add(id)
+    }
+    return out
+  }
+
   getParent(id) {
     var e = ent_(id)
     if (e == null) return null
     return e.data["parent"]
+  }
+
+  // Offset an entity's position by (dx, dy, dz).
+  translate(id, dx, dy, dz) {
+    var e = ent_(id)
+    if (e == null) return false
+    var p = e.data["pos"]
+    p[0] = p[0] + dx
+    p[1] = p[1] + dy
+    p[2] = p[2] + dz
+    return true
+  }
+
+  // Position accumulated through the parent chain, with each ancestor's
+  // scale applied (rotation is ignored — matching the simple hierarchical
+  // model used by fixedUpdate).
+  getWorldPosition(id) {
+    var e = ent_(id)
+    if (e == null) return []
+    // Walk from the entity up to the root so the chain can then be resolved
+    // top-down (each node's local position scaled by its ancestors' scales).
+    var chain = []
+    var cur = id
+    while (cur != null) {
+      var ce = ent_(cur)
+      if (ce == null) break
+      chain.add(cur)
+      cur = ce.data["parent"]
+    }
+    var x = 0.0
+    var y = 0.0
+    var z = 0.0
+    var sx = 1.0
+    var sy = 1.0
+    var sz = 1.0
+    var i = chain.count - 1
+    while (i >= 0) {
+      var d = ent_(chain[i]).data
+      var p = d["pos"]
+      var s = d["scale"]
+      x = x + p[0] * sx
+      y = y + p[1] * sy
+      z = z + p[2] * sz
+      sx = sx * s[0]
+      sy = sy * s[1]
+      sz = sz * s[2]
+      i = i - 1
+    }
+    return [x, y, z]
+  }
+
+  // Straight-line distance between two entities. Returns -1 if either is
+  // missing.
+  distance(idA, idB) {
+    var a = getWorldPosition(idA)
+    var b = getWorldPosition(idB)
+    if (a.count == 0 || b.count == 0) return -1.0
+    var dx = a[0] - b[0]
+    var dy = a[1] - b[1]
+    var dz = a[2] - b[2]
+    return (dx * dx + dy * dy + dz * dz).sqrt
+  }
+
+  // Orient an entity so its +Z axis points at (tx, ty, tz), Y-up.
+  lookAt(id, tx, ty, tz) {
+    var e = ent_(id)
+    if (e == null) return false
+    var p = e.data["pos"]
+    var dx = tx - p[0]
+    var dz = tz - p[2]
+    if (dx == 0.0 && dz == 0.0) return true
+    var yaw = dx.atan(dz) * 57.29577951308232
+    return setEuler(id, 0.0, yaw, 0.0)
   }
 
   // Euler angles are degrees, applied in X then Y then Z order (intrinsic).
@@ -463,6 +569,30 @@ class EngineImpl {
       [bestNx, bestNy, bestNz],
       bestT
     ]
+  }
+
+  // Ids of active collider entities whose bounding sphere overlaps the one of
+  // [id] grown by [radius]. The entity itself is excluded.
+  overlapSphere(id, radius) {
+    var e = ent_(id)
+    if (e == null) return []
+    var p = e.data["pos"]
+    var r = e.data["radius"] + radius
+    var out = []
+    for (other in _order) {
+      if (other == id) continue
+      var oe = _entities[other]
+      if (oe == null) continue
+      var od = oe.data
+      if (!od["active"] || !od["collider"]) continue
+      var op = od["pos"]
+      var rr = r + od["radius"]
+      var dx = op[0] - p[0]
+      var dy = op[1] - p[1]
+      var dz = op[2] - p[2]
+      if (dx * dx + dy * dy + dz * dz <= rr * rr) out.add(other)
+    }
+    return out
   }
 
   // ------------------------------------------------------------------
@@ -1079,6 +1209,12 @@ class EngineImpl {
 
   // Per-frame update: fires onStart (first time) and onUpdate(dt).
   update(dt) {
+    if (_paused) {
+      _inputDown = {}
+      _inputUp = {}
+      return
+    }
+    dt = dt * _timeScale
     _dt = dt
     _time = _time + dt
 
@@ -1114,6 +1250,8 @@ class EngineImpl {
   // Fixed-step update: fires onFixedUpdate, integrates physics, anim time,
   // and detects sphere collisions with enter/stay/exit callbacks.
   fixedUpdate(dt) {
+    if (_paused) return
+    dt = dt * _timeScale
     var ids = entityIds()
 
     // Callbacks + integration.

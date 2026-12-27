@@ -14,6 +14,8 @@
 #include "../../ThirdParty/ImGuizmo/ImGuizmo/src/ImGuizmo.h"
 #include "../Modeling/MeshTopology.h"
 #include "../Modeling/MeshPainter.h"
+#include "../Modeling/SculptBrush.h"
+#include "../../Renderer/Mesh/MeshCache.h"
 #include "../Modeling/ModelingOperations.h"
 #include <unordered_set>
 
@@ -991,7 +993,11 @@ namespace
                 int dominant = 0;
                 if (std::abs(axis.y) > std::abs(axis.x)) dominant = 1;
                 if (std::abs(axis.z) > std::abs(axis[dominant])) dominant = 2;
-                if (std::abs(axis[dominant]) < 0.999f || usedAxes[dominant])
+                // Only use the world-AABB shortcut for transforms that are
+                // effectively aligned. A loose 0.999 limit classified objects
+                // rotated by more than two degrees as axis-aligned, so their
+                // AABB support point could sit slightly inside the real face.
+                if (std::abs(axis[dominant]) < 0.99999f || usedAxes[dominant])
                     return false;
                 usedAxes[dominant] = true;
             }
@@ -1263,7 +1269,10 @@ namespace
                                     (glm::vec3(targetAxis == 0, targetAxis == 1, targetAxis == 2) *
                                      static_cast<float>(targetSign)));
 
-                                if (std::abs(glm::dot(movingNormal, targetNormal)) < 0.995f)
+                                // Face docking is a translation-only constraint.
+                                // Reject visibly skewed pairs instead of treating
+                                // their centers as a flush contact.
+                                if (std::abs(glm::dot(movingNormal, targetNormal)) < 0.9999f)
                                     continue;
 
                                 const glm::vec3 targetU = glm::normalize(targetLinear *
@@ -1333,7 +1342,18 @@ namespace
         std::array<glm::vec3, 3> constraintBasis{};
         size_t constraintCount = 0;
         std::vector<const DockSlotCandidate*> acceptedCandidates;
-        const float compatibleContactTolerance = std::max(0.002f, faceThreshold * 0.15f);
+        auto maxAbsComponent = [](const glm::vec3& value)
+        {
+            return std::max({ std::abs(value.x), std::abs(value.y), std::abs(value.z) });
+        };
+        const float coordinateMagnitude = std::max({
+            1.0f,
+            maxAbsComponent(movingWorldCenter),
+            maxAbsComponent(movingWorldCenter + movingWorldHalf)
+        });
+        const float compatibleContactTolerance = std::max(
+            1e-5f,
+            std::numeric_limits<float>::epsilon() * coordinateMagnitude * 4.0f);
 
         for (const DockSlotCandidate& cand : dockCandidates)
         {
@@ -1354,7 +1374,7 @@ namespace
                 independentNormal -= constraintBasis[i] * glm::dot(normal, constraintBasis[i]);
 
             const float independentLength = glm::length(independentNormal);
-            if (independentLength <= 0.1f)
+            if (independentLength <= 1e-3f)
             {
                 // Paralelo a um contato já aceito: mantenha ambas as visualizações
                 // quando as duas faces pedem praticamente a mesma posição.
@@ -3232,6 +3252,104 @@ void ViewportPanel::Draw(Application& app)
         const glm::mat4 projection = BuildViewportProjection(
             viewportCamera, viewportWidth, viewportHeight);
 
+        auto& sculptBrush = SculptBrush::Get();
+        auto& sculpt = sculptBrush.Options();
+        static uint64_t sculptEntityID = 0;
+        static std::vector<Vertex> sculptBefore;
+        static bool sculptHasHit = false;
+        static glm::vec3 sculptLastHit(0.0f), sculptLastNormal(0.0f, 1.0f, 0.0f);
+        if (sculptEntityID != 0 &&
+            (!editing || !modeling || !sculpt.Active ||
+             !ImGui::IsMouseDown(ImGuiMouseButton_Left) ||
+             selectedIndex < 0 || selectedIndex >= static_cast<int>(entities.size()) ||
+             entities[static_cast<size_t>(selectedIndex)].GetID() != sculptEntityID))
+        {
+            if (Entity* target = app.GetScene().FindEntityByID(sculptEntityID))
+                InspectorPanel::CommitSculptStroke(app, *target, sculptBefore);
+            sculptBrush.End();
+            sculptEntityID = 0;
+            sculptBefore.clear();
+            sculptHasHit = false;
+        }
+
+        if (editing && modeling && sculpt.Active && selectedHasEditableGeometry &&
+            selectedIndex >= 0 && selectedIndex < static_cast<int>(entities.size()) &&
+            imageHovered && !uiInteractionCaptured)
+        {
+            Entity& target = const_cast<Entity&>(entities[static_cast<size_t>(selectedIndex)]);
+            const ImVec2 mouse = ImGui::GetIO().MousePos;
+            const Picking::Hit hit = Picking::PickEntityDetailed(
+                app.GetScene(), viewportCamera, mouse.x - imageMin.x, mouse.y - imageMin.y,
+                static_cast<int>(viewportWidth), static_cast<int>(viewportHeight));
+            if (hit.EntityIndex == selectedIndex && hit.TriangleIndex >= 0)
+            {
+                auto& mesh = target.GetMeshComponent().MeshData;
+                const Transform& transform = target.GetTransform();
+                glm::mat4 model = transform.WorldMatrix;
+                if (target.GetParentID() == 0)
+                {
+                    model = glm::translate(glm::mat4(1.0f),
+                        glm::vec3(transform.Position.X, transform.Position.Y, transform.Position.Z));
+                    model *= glm::mat4_cast(transform.Rotation);
+                    model = glm::scale(model, glm::vec3(transform.Scale.X, transform.Scale.Y, transform.Scale.Z));
+                }
+                if (std::abs(glm::determinant(glm::mat3(model))) > 0.000001f)
+                {
+                    const glm::vec3 normal = glm::normalize(
+                        glm::transpose(glm::inverse(glm::mat3(model))) * hit.LocalNormal);
+                    const glm::vec3 right = glm::normalize(glm::vec3(glm::inverse(view)[0]));
+                    const glm::mat4 vp = projection * view;
+                    const glm::vec4 center = vp * glm::vec4(hit.WorldPosition, 1.0f);
+                    const glm::vec4 edge = vp * glm::vec4(hit.WorldPosition + right * sculpt.Radius, 1.0f);
+                    if (center.w > 0.0001f && edge.w > 0.0001f)
+                    {
+                        const float radiusPx = std::clamp(
+                            std::abs(edge.x / edge.w - center.x / center.w) * viewportWidth * 0.5f,
+                            3.0f, 1000.0f);
+                        ImGui::GetWindowDrawList()->AddCircle(mouse, radiusPx, IM_COL32(75, 180, 255, 235), 48, 1.8f);
+                        ImGui::GetWindowDrawList()->AddCircleFilled(mouse, 2.5f, IM_COL32(225, 245, 255, 255));
+                    }
+                    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && sculptEntityID == 0 &&
+                        mesh && mesh->GetVertexCount() <= 250000)
+                    {
+                        MeshCache::EnsureUniqueMesh(mesh);
+                        sculptBefore = mesh->GetVertices();
+                        if (sculptBrush.Begin(sculptBefore))
+                            sculptEntityID = target.GetID();
+                        else
+                            sculptBefore.clear();
+                    }
+                    if (sculptEntityID == target.GetID() && ImGui::IsMouseDown(ImGuiMouseButton_Left))
+                    {
+                        auto vertices = mesh->GetVertices();
+                        const int stamps = sculptHasHit ? std::clamp(
+                            static_cast<int>(std::ceil(glm::distance(sculptLastHit, hit.WorldPosition) /
+                                std::max(0.001f, sculpt.Radius * 0.2f))), 1, 4) : 1;
+                        bool changed = false;
+                        for (int step = 1; step <= stamps; ++step)
+                        {
+                            const float t = static_cast<float>(step) / static_cast<float>(stamps);
+                            const glm::vec3 point = sculptHasHit
+                                ? glm::mix(sculptLastHit, hit.WorldPosition, t) : hit.WorldPosition;
+                            const glm::vec3 direction = sculptHasHit
+                                ? glm::mix(sculptLastNormal, normal, t) : normal;
+                            changed |= sculptBrush.Stamp(vertices, model, point, direction,
+                                ImGui::GetIO().DeltaTime / static_cast<float>(stamps), ImGui::GetIO().KeyCtrl);
+                        }
+                        sculptLastHit = hit.WorldPosition;
+                        sculptLastNormal = normal;
+                        sculptHasHit = true;
+                        if (changed && mesh->UpdateDeformedVertices(vertices))
+                            app.MarkDirty();
+                    }
+                }
+            }
+            else
+                sculptHasHit = false;
+        }
+        else
+            sculptHasHit = false;
+
         if (s_ShowSceneProfiler && !modeling)
             DrawSceneProfiler(app, entities, view, projection, imageMin, imageMax);
 
@@ -3239,7 +3357,7 @@ void ViewportPanel::Draw(Application& app)
         ImGuizmo::SetRect(imageMin.x, imageMin.y, viewportWidth, viewportHeight);
         ImGuizmo::SetOrthographic(viewportCamera.Orthographic);
 
-        if (modeling && selectedHasEditableGeometry && selectedIndex >= 0 &&
+        if (modeling && !sculpt.Active && selectedHasEditableGeometry && selectedIndex >= 0 &&
             selectedIndex < static_cast<int>(entities.size()) &&
             InspectorPanel::GetModelingEntityID() ==
                 entities[static_cast<size_t>(selectedIndex)].GetID())
@@ -3339,7 +3457,7 @@ void ViewportPanel::Draw(Application& app)
             !entities[static_cast<size_t>(selectedIndex)].IsFolder &&
             !entities[static_cast<size_t>(selectedIndex)].IsGlobalLight() &&
             !entities[static_cast<size_t>(selectedIndex)].IsGlobalScript();
-        if (editing && !modeling && !MeshPainter::IsBrushActive() && canUseGizmo)
+        if (editing && !modeling && !MeshPainter::IsBrushActive() && !sculpt.Active && canUseGizmo)
         {
             Entity& selected = const_cast<Entity&>(entities[static_cast<size_t>(selectedIndex)]);
             const bool is2DWorld = app.Is2DWorldMode();
@@ -3557,6 +3675,34 @@ void ViewportPanel::Draw(Application& app)
                                               imageMin, imageMax, handle))
                                 continue;
 
+                            // Perspective changes the screen-space scale between
+                            // the object's center and the dragged face. Measure
+                            // the pixel-to-world ratio at the handle itself so a
+                            // close, already-scaled object does not jump on drag.
+                            ImVec2 dragScreenDirection = screenDirection;
+                            float dragPixelsPerUnit = pixelsPerUnit;
+                            const glm::vec3 handleWorld = glm::vec3(
+                                worldMat * glm::vec4(faceLocal, 1.0f));
+                            ImVec2 handleAxisProbe;
+                            if (ProjectPoint(view, projection, identity,
+                                             handleWorld + worldAxis,
+                                             imageMin, imageMax, handleAxisProbe))
+                            {
+                                const ImVec2 handleAxisVector(
+                                    handleAxisProbe.x - handle.x,
+                                    handleAxisProbe.y - handle.y);
+                                const float handlePixelsPerUnit = std::sqrt(
+                                    handleAxisVector.x * handleAxisVector.x +
+                                    handleAxisVector.y * handleAxisVector.y);
+                                if (handlePixelsPerUnit >= 0.5f)
+                                {
+                                    dragPixelsPerUnit = handlePixelsPerUnit;
+                                    dragScreenDirection = ImVec2(
+                                        handleAxisVector.x / handlePixelsPerUnit,
+                                        handleAxisVector.y / handlePixelsPerUnit);
+                                }
+                            }
+
                             const float centerToHandle = std::sqrt(
                                 (handle.x - centerScreen.x) * (handle.x - centerScreen.x) +
                                 (handle.y - centerScreen.y) * (handle.y - centerScreen.y));
@@ -3579,8 +3725,8 @@ void ViewportPanel::Draw(Application& app)
                                 hoveredAxis = axis;
                                 hoveredSign = sign;
                                 hoveredWorldAxis = worldAxis;
-                                hoveredScreenAxis = screenDirection;
-                                hoveredPixelsPerUnit = pixelsPerUnit;
+                                hoveredScreenAxis = dragScreenDirection;
+                                hoveredPixelsPerUnit = dragPixelsPerUnit;
                                 hoveredWorldScalePerLocalUnit = worldScalePerLocalUnit;
                             }
                         }
@@ -3655,9 +3801,27 @@ void ViewportPanel::Draw(Application& app)
                                         docked.Position.X - changed.Position.X,
                                         docked.Position.Y - changed.Position.Y,
                                         docked.Position.Z - changed.Position.Z);
-                                    const glm::vec3 axisVector = s_FaceScaleDrag.worldAxis;
-                                    const float axialShift = glm::dot(dockShift, axisVector);
-                                    const float dockScaleDelta = axialShift /
+                                    glm::mat4 parentWorld(1.0f);
+                                    Entity* scaleParent = selected.GetParentID() != 0
+                                        ? app.GetScene().FindEntityByID(selected.GetParentID()) : nullptr;
+                                    size_t parentGuard = 0;
+                                    while (scaleParent && scaleParent->IsFolder &&
+                                           parentGuard++ <= app.GetScene().GetEntities().size())
+                                        scaleParent = scaleParent->GetParentID() != 0
+                                            ? app.GetScene().FindEntityByID(scaleParent->GetParentID()) : nullptr;
+                                    if (scaleParent)
+                                        parentWorld = scaleParent->GetTransform().WorldMatrix;
+
+                                    // dockShift is stored in the parent's local space,
+                                    // while the handle axis is in world space. Convert
+                                    // before measuring the scale correction.
+                                    const glm::vec3 dockShiftWorld = glm::mat3(parentWorld) * dockShift;
+                                    const glm::vec3 localAxisDirection = glm::normalize(positionAxis);
+                                    const glm::vec3 worldAxisDirection = glm::normalize(
+                                        glm::mat3(parentWorld) * localAxisDirection);
+                                    const float axialShiftWorld = glm::dot(
+                                        dockShiftWorld, worldAxisDirection);
+                                    const float dockScaleDelta = axialShiftWorld /
                                         (2.0f * s_FaceScaleDrag.boundsHalfExtents[axis] *
                                          std::max(0.00001f, s_FaceScaleDrag.worldScalePerLocalUnit) *
                                          s_FaceScaleDrag.sign) *
@@ -3675,10 +3839,15 @@ void ViewportPanel::Draw(Application& app)
                                             -(s_FaceScaleDrag.boundsCenter[axis] -
                                               s_FaceScaleDrag.sign * s_FaceScaleDrag.boundsHalfExtents[axis]) *
                                             appliedDockScale;
-                                        const glm::vec3 lateralShift = dockShift - axisVector * axialShift;
-                                        docked.Position.X = changed.Position.X + lateralShift.x + axisVector.x * anchorCorrection;
-                                        docked.Position.Y = changed.Position.Y + lateralShift.y + axisVector.y * anchorCorrection;
-                                        docked.Position.Z = changed.Position.Z + lateralShift.z + axisVector.z * anchorCorrection;
+                                        const float axialShiftLocal = glm::dot(
+                                            dockShift, localAxisDirection);
+                                        const glm::vec3 lateralShiftLocal = dockShift -
+                                            localAxisDirection * axialShiftLocal;
+                                        const glm::vec3 anchoredLocalShift = lateralShiftLocal +
+                                            localAxisDirection * anchorCorrection;
+                                        docked.Position.X = changed.Position.X + anchoredLocalShift.x;
+                                        docked.Position.Y = changed.Position.Y + anchoredLocalShift.y;
+                                        docked.Position.Z = changed.Position.Z + anchoredLocalShift.z;
                                         selected.GetTransform() = docked;
                                         app.GetScene().UpdateTransforms();
                                     }
@@ -4432,6 +4601,93 @@ void ViewportPanel::Draw(Application& app)
                                 }
                                 if (!isGroupSelection && gizmoMode == Application::GizmoMode::Translate)
                                     ApplyFaceDocking(app, selected);
+                                else if (!isGroupSelection && gizmoMode == Application::GizmoMode::Scale &&
+                                         app.GetSnapSettings().FaceSnapEnabled &&
+                                         s_AxisGizmoDrag.axis >= 0 && s_AxisGizmoDrag.axis < 3)
+                                {
+                                    // Standard scale handles previously had no docking
+                                    // path, so the resized face could pass through a
+                                    // neighboring object. Convert the docking correction
+                                    // into a scale adjustment on the active local axis.
+                                    const Transform beforeDocking = selected.GetTransform();
+                                    if (ApplyFaceDocking(app, selected) && !s_ActiveDocks.empty() &&
+                                        s_ActiveDocks.front().snapKind == 0)
+                                    {
+                                        glm::vec3 boundsMin, boundsMax;
+                                        GetLocalMeshBounds(selected, boundsMin, boundsMax);
+                                        const int axis = s_AxisGizmoDrag.axis;
+                                        const glm::vec3 boundsCenter = (boundsMin + boundsMax) * 0.5f;
+                                        const float halfExtent = std::max(0.001f,
+                                            (boundsMax[axis] - boundsMin[axis]) * 0.5f);
+                                        glm::mat4 parentWorld(1.0f);
+                                        Entity* scaleParent = selected.GetParentID() != 0
+                                            ? app.GetScene().FindEntityByID(selected.GetParentID()) : nullptr;
+                                        size_t parentGuard = 0;
+                                        while (scaleParent && scaleParent->IsFolder &&
+                                               parentGuard++ <= app.GetScene().GetEntities().size())
+                                            scaleParent = scaleParent->GetParentID() != 0
+                                                ? app.GetScene().FindEntityByID(scaleParent->GetParentID()) : nullptr;
+                                        if (scaleParent)
+                                            parentWorld = scaleParent->GetTransform().WorldMatrix;
+
+                                        glm::vec3 localAxis(0.0f);
+                                        localAxis[axis] = 1.0f;
+                                        const glm::vec3 localAxisDirection =
+                                            glm::normalize(beforeDocking.Rotation * localAxis);
+                                        const glm::vec3 transformedAxis = glm::mat3(parentWorld) *
+                                            localAxisDirection;
+                                        const float worldPerLocalUnit = glm::length(transformedAxis);
+                                        const glm::vec3 worldAxisDirection = worldPerLocalUnit > 1e-6f
+                                            ? transformedAxis / worldPerLocalUnit
+                                            : glm::vec3(0.0f);
+                                        const glm::vec3 contactNormal = glm::normalize(
+                                            s_ActiveDocks.front().faceNormal);
+                                        const float faceSign = glm::dot(contactNormal,
+                                            worldAxisDirection) >= 0.0f ? 1.0f : -1.0f;
+                                        const float faceCoordinate = boundsCenter[axis] +
+                                            faceSign * halfExtent;
+                                        const float scalePerWorldUnit = worldPerLocalUnit * faceCoordinate;
+
+                                        const Transform docked = selected.GetTransform();
+                                        const glm::vec3 correctionLocal(
+                                            docked.Position.X - beforeDocking.Position.X,
+                                            docked.Position.Y - beforeDocking.Position.Y,
+                                            docked.Position.Z - beforeDocking.Position.Z);
+                                        const glm::vec3 correctionWorld =
+                                            glm::mat3(parentWorld) * correctionLocal;
+                                        if (worldPerLocalUnit > 1e-6f &&
+                                            std::abs(scalePerWorldUnit) > 1e-6f &&
+                                            std::abs(glm::dot(contactNormal, worldAxisDirection)) > 0.9f)
+                                        {
+                                            const float scaleCorrection = glm::dot(
+                                                correctionWorld, worldAxisDirection) / scalePerWorldUnit;
+                                            Transform snapped = beforeDocking;
+                                            float* scaleValues[3] = {
+                                                &snapped.Scale.X, &snapped.Scale.Y, &snapped.Scale.Z
+                                            };
+                                            *scaleValues[axis] = std::max(0.01f,
+                                                *scaleValues[axis] + scaleCorrection);
+                                            const glm::vec3 correctionAlongAxis = localAxisDirection *
+                                                glm::dot(correctionLocal, localAxisDirection);
+                                            const glm::vec3 lateralCorrection = correctionLocal -
+                                                correctionAlongAxis;
+                                            snapped.Position.X += lateralCorrection.x;
+                                            snapped.Position.Y += lateralCorrection.y;
+                                            snapped.Position.Z += lateralCorrection.z;
+                                            selected.GetTransform() = snapped;
+                                            selected.GetTransform().UpdateLocalMatrix();
+                                            app.GetScene().UpdateTransforms();
+                                        }
+                                        else
+                                        {
+                                            selected.GetTransform() = beforeDocking;
+                                            selected.GetTransform().UpdateLocalMatrix();
+                                            app.GetScene().UpdateTransforms();
+                                            s_FaceDockingActive = false;
+                                            s_ActiveDocks.clear();
+                                        }
+                                    }
+                                }
                                 app.MarkDirty();
 
                                 char readout[160]{};
@@ -4598,7 +4854,7 @@ void ViewportPanel::Draw(Application& app)
         }
         else if (editing && modeling && selectedHasEditableGeometry && selectedIndex >= 0 &&
                  selectedIndex < static_cast<int>(entities.size()) &&
-                 !MeshPainter::IsBrushActive())
+                 !MeshPainter::IsBrushActive() && !sculpt.Active)
         {
             // -- GIZMO NO MODO MODELADOR (DIRETAMENTE NAS FACES/VÉRTICES) --
             Entity& selected = const_cast<Entity&>(entities[static_cast<size_t>(selectedIndex)]);
@@ -5010,7 +5266,7 @@ void ViewportPanel::Draw(Application& app)
                                         ImGui::IsMouseDown(ImGuiMouseButton_Right) ||
                                         ImGui::IsMouseDown(ImGuiMouseButton_Middle);
 
-        if (editing && modeling && !MeshPainter::IsBrushActive() && !isCameraNavigating && (imageHovered || ImGui::IsWindowFocused()))
+        if (editing && modeling && !MeshPainter::IsBrushActive() && !sculpt.Active && !isCameraNavigating && (imageHovered || ImGui::IsWindowFocused()))
         {
             if (!ImGui::GetIO().WantTextInput)
             {
@@ -5095,12 +5351,12 @@ void ViewportPanel::Draw(Application& app)
             }
         }
 
-        if (MeshPainter::IsBrushActive())
+        if (MeshPainter::IsBrushActive() || sculpt.Active)
         {
             s_ModelingBoxSelecting = false;
         }
 
-        if (editing && modeling && !MeshPainter::IsBrushActive() && imageHovered && !uiInteractionCaptured && imageLeftClicked &&
+        if (editing && modeling && !MeshPainter::IsBrushActive() && !sculpt.Active && imageHovered && !uiInteractionCaptured && imageLeftClicked &&
             !gizmoUsing && !ImGuizmo::IsOver())
         {
             const ImVec2 mouse = ImGui::GetIO().MousePos;
@@ -5251,7 +5507,7 @@ void ViewportPanel::Draw(Application& app)
                 }
             }
         }
-        else if (editing && !modeling && !MeshPainter::IsBrushActive() && imageHovered && !uiInteractionCaptured && imageLeftClicked &&
+        else if (editing && !modeling && !MeshPainter::IsBrushActive() && !sculpt.Active && imageHovered && !uiInteractionCaptured && imageLeftClicked &&
             !gizmoUsing && !ImGuizmo::IsOver())
         {
             const ImVec2 mouse = ImGui::GetIO().MousePos;
@@ -5260,7 +5516,7 @@ void ViewportPanel::Draw(Application& app)
             s_ViewportBoxCurrent = mouse;
         }
 
-        if (editing && !modeling && !MeshPainter::IsBrushActive() &&
+        if (editing && !modeling && !MeshPainter::IsBrushActive() && !sculpt.Active &&
             s_ViewportBoxSelecting)
         {
             const ImVec2 current = ImGui::GetIO().MousePos;
@@ -5349,7 +5605,7 @@ void ViewportPanel::Draw(Application& app)
             }
         }
 
-        if (editing && modeling && !MeshPainter::IsBrushActive() && imageHovered && s_ModelingBoxSelecting &&
+        if (editing && modeling && !MeshPainter::IsBrushActive() && !sculpt.Active && imageHovered && s_ModelingBoxSelecting &&
             ImGui::IsMouseDown(ImGuiMouseButton_Left))
         {
             const ImVec2 current = ImGui::GetIO().MousePos;
@@ -5360,7 +5616,7 @@ void ViewportPanel::Draw(Application& app)
                 s_ModelingBoxStart, current, IM_COL32(80, 160, 255, 24));
         }
 
-        if (editing && modeling && !MeshPainter::IsBrushActive() && imageHovered && s_ModelingBoxSelecting &&
+        if (editing && modeling && !MeshPainter::IsBrushActive() && !sculpt.Active && imageHovered && s_ModelingBoxSelecting &&
             ImGui::IsMouseReleased(ImGuiMouseButton_Left))
         {
             const ImVec2 end = ImGui::GetIO().MousePos;

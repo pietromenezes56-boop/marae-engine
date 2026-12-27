@@ -103,13 +103,13 @@ struct GlobalLightingSettings {
     float LegacyExposureEV = 1.0f; Vector3 ColorTint = Vector3(1,1,1);
     float ShadowStrength = 1.0f;
     // Aparência do céu procedural e das nuvens exibidas pelo SkyRenderer.
-    Vector3 SkyZenithColor = Vector3(1,1,1);
-    Vector3 SkyHorizonColor = Vector3(1,1,1);
-    Vector3 SkyGroundColor = Vector3(1,1,1);
+    Vector3 SkyZenithColor = Vector3(0.18f, 0.44f, 0.85f);
+    Vector3 SkyHorizonColor = Vector3(0.72f, 0.84f, 0.96f);
+    Vector3 SkyGroundColor = Vector3(0.38f, 0.42f, 0.46f);
     bool CloudsEnabled = true;
     Vector3 CloudColor = Vector3(1,1,1);
-    float CloudAmount = 1.0f;
-    int CloudOctaves = 1;
+    float CloudAmount = 0.45f;
+    int CloudOctaves = 4;
     bool CloudMovementEnabled = true;
     float CloudSpeed = 1.0f;
     // Optional screen-space effects. These stay off in existing projects and
@@ -140,6 +140,7 @@ struct GlobalLightingSettings {
     // Raios Solares (Crepuscular Rays / God Rays)
     bool GodRaysEnabled = false;
     float GodRaysIntensity = 1.0f;
+    float GodRaysExposure = 0.0f; // EV, aplicado somente aos raios
     float GodRaysDensity = 1.0f;
     float GodRaysDecay = 1.0f;
     float GodRaysWeight = 1.0f;
@@ -155,6 +156,43 @@ struct GlobalLightingSettings {
     float GlareRaysIntensity = 1.0f;
     float GlareRaysLength = 1.0f;
     float GlareRaysThreshold = 1.0f;
+
+    // Light Shafts (feixes volumétricos em screen space). Independente dos
+    // God Rays: enquanto os God Rays fazem um blur radial suave em torno do
+    // sol, os Light Shafts marcham em direção ao sol respeitando o depth
+    // buffer, produzindo feixes que "vazam" pelas bordas da geometria.
+    bool LightShaftsEnabled = false;
+    float LightShaftsIntensity = 1.0f;
+    float LightShaftsDecay = 0.96f;
+    float LightShaftsWeight = 0.45f;
+    float LightShaftsSoftness = 0.35f;
+
+    // Volumetric Light: scattering atmosférico integrado ao longo do raio de
+    // visão em world space, usando a fase de Mie (Henyey-Greenstein) e a
+    // visibilidade do sol. Complementa os efeitos em screen space dando
+    // dispersão/atenuação no ar.
+    bool VolumetricLightEnabled = false;
+    float VolumetricLightIntensity = 1.0f;
+    float VolumetricLightDensity = 0.06f;
+    float VolumetricLightAnisotropy = 0.62f;
+    float VolumetricLightMaxDistance = 120.0f;
+    Vector3 VolumetricLightTint = Vector3(1.0f, 0.95f, 0.86f);
+
+    // Lens Flare: reflexos luminosos produzidos pela incidência direta de uma
+    // fonte intensa na lente da câmera (ghosts + estria anamórfica + halo).
+    bool LensFlareEnabled = false;
+    float LensFlareIntensity = 1.0f;
+    int   LensFlareGhostCount = 6;
+    float LensFlareGhostSpacing = 0.35f;
+    float LensFlareStreakLength = 0.5f;
+    float LensFlareHaloWidth = 0.4f;
+    float LensFlareThreshold = 1.0f;
+    Vector3 LensFlareTint = Vector3(1.0f, 0.92f, 0.8f);
+
+    // Qualidade dedicada dos efeitos de luz (0=Baixa, 1=Média, 2=Alta,
+    // 3=Ultra). Controla a contagem de amostras dos passes de raios/volumetria
+    // independentemente da qualidade global da cena.
+    int LightEffectsQuality = 2;
 };
 
 struct BlendedSettings {

@@ -64,6 +64,7 @@ namespace
         BlendField(base.FogEnd,            v.FogEnd,            w, v.Override);
         BlendField(base.GodRaysEnabled,       v.GodRaysEnabled,       w, v.Override);
         BlendField(base.GodRaysIntensity,     v.GodRaysIntensity,     w, v.Override);
+        BlendField(base.GodRaysExposure,      v.GodRaysExposure,      w, v.Override);
         BlendField(base.GodRaysDensity,       v.GodRaysDensity,       w, v.Override);
         BlendField(base.GodRaysDecay,         v.GodRaysDecay,         w, v.Override);
         BlendField(base.GodRaysWeight,        v.GodRaysWeight,        w, v.Override);
@@ -75,6 +76,30 @@ namespace
         BlendField(base.GlareRaysIntensity,v.GlareRaysIntensity,w, v.Override);
         BlendField(base.GlareRaysLength,   v.GlareRaysLength,   w, v.Override);
         BlendField(base.GlareRaysThreshold,v.GlareRaysThreshold,w, v.Override);
+        BlendField(base.LightShaftsEnabled,        v.LightShaftsEnabled,        w, v.Override);
+        BlendField(base.LightShaftsIntensity,      v.LightShaftsIntensity,      w, v.Override);
+        BlendField(base.LightShaftsDecay,          v.LightShaftsDecay,          w, v.Override);
+        BlendField(base.LightShaftsWeight,         v.LightShaftsWeight,         w, v.Override);
+        BlendField(base.LightShaftsSoftness,       v.LightShaftsSoftness,       w, v.Override);
+        BlendField(base.VolumetricLightEnabled,    v.VolumetricLightEnabled,    w, v.Override);
+        BlendField(base.VolumetricLightIntensity,  v.VolumetricLightIntensity,  w, v.Override);
+        BlendField(base.VolumetricLightDensity,    v.VolumetricLightDensity,    w, v.Override);
+        BlendField(base.VolumetricLightAnisotropy, v.VolumetricLightAnisotropy, w, v.Override);
+        BlendField(base.VolumetricLightMaxDistance,v.VolumetricLightMaxDistance,w, v.Override);
+        BlendField(base.VolumetricLightTint,       v.VolumetricLightTint,       w, v.Override);
+        BlendField(base.LensFlareEnabled,     v.LensFlareEnabled,     w, v.Override);
+        BlendField(base.LensFlareIntensity,   v.LensFlareIntensity,   w, v.Override);
+        BlendField(base.LensFlareGhostSpacing,v.LensFlareGhostSpacing,w, v.Override);
+        BlendField(base.LensFlareStreakLength,v.LensFlareStreakLength,w, v.Override);
+        BlendField(base.LensFlareHaloWidth,   v.LensFlareHaloWidth,   w, v.Override);
+        BlendField(base.LensFlareThreshold,   v.LensFlareThreshold,   w, v.Override);
+        BlendField(base.LensFlareTint,        v.LensFlareTint,        w, v.Override);
+        // Campos inteiros: sem blend continuo, apenas adota o valor do volume.
+        if (v.Override && w > 0.0f)
+        {
+            base.LensFlareGhostCount = v.LensFlareGhostCount;
+            base.LightEffectsQuality = v.LightEffectsQuality;
+        }
     }
 
     void BlendColorGrading(ColorGradingSettings& base, const ColorGradingSettings& v, float w, uint32_t mask)

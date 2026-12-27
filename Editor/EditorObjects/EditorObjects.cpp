@@ -115,7 +115,7 @@ void EditorObjects::CreateDefaultObjects(
         settings.Quality = LightingQuality::Performance;
         settings.MaxShadowedLocalLights = 1;
         settings.IndirectIntensity = 0.25f;
-        settings.ContactShadowStrength = 0.25f;
+        settings.ContactShadowStrength = 1.0f;
         settings.ContactShadowDistance = 0.75f;
         settings.ShadowDistance = 220.0f;
         settings.ShadowMapResolution = 1024;
@@ -124,7 +124,7 @@ void EditorObjects::CreateDefaultObjects(
         lighting.Sun.Color = Vector3(1.0f, 0.96f, 0.88f);
         lighting.Sun.Intensity = 1.0f;
         lighting.Ambient.Color = Vector3(1.0f, 1.0f, 1.0f);
-        lighting.Ambient.Intensity = 0.4f;
+        lighting.Ambient.Intensity = 1.0f;
     }
     CreateGlobalLight(scene);
     CreateGlobalScript(scene);
