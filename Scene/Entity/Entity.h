@@ -16,6 +16,7 @@
 #include "../Components/UIComponent.h"
 #include "../Components/ParticleSystemComponent.h"
 #include "../Components/AIComponent.h"
+#include "../Components/CharacterControllerComponent.h"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -137,6 +138,21 @@ public:
     void AddAI() { m_AIComponent = AIComponent{}; m_HasAI = true; }
     void RemoveAI() { m_HasAI = false; }
 
+    CharacterControllerComponent& GetCharacterController() { return m_CharacterController; }
+    const CharacterControllerComponent& GetCharacterController() const { return m_CharacterController; }
+    bool HasCharacterController() const { return m_HasCharacterController; }
+    void AddCharacterController()
+    {
+        m_CharacterController = CharacterControllerComponent{};
+        m_HasCharacterController = true;
+        PhysicsEnabled = true;
+        UseGravity = true;
+        IsStatic = false;
+        ColliderEnabled = true;
+        Collider = ColliderShape::Capsule;
+    }
+    void RemoveCharacterController() { m_HasCharacterController = false; }
+
     template<typename T>
     bool HasComponent() const
     {
@@ -170,6 +186,8 @@ public:
             return m_HasParticleSystem;
         else if constexpr (std::is_same_v<T, AIComponent>)
             return m_HasAI;
+        else if constexpr (std::is_same_v<T, CharacterControllerComponent>)
+            return m_HasCharacterController;
         return false;
     }
 
@@ -206,6 +224,8 @@ public:
             return m_HasParticleSystem ? &m_ParticleSystem : nullptr;
         else if constexpr (std::is_same_v<T, AIComponent>)
             return m_HasAI ? &m_AIComponent : nullptr;
+        else if constexpr (std::is_same_v<T, CharacterControllerComponent>)
+            return m_HasCharacterController ? &m_CharacterController : nullptr;
         return nullptr;
     }
 
@@ -320,6 +340,8 @@ private:
     bool m_HasParticleSystem = false;
     AIComponent m_AIComponent{};
     bool m_HasAI = false;
+    CharacterControllerComponent m_CharacterController{};
+    bool m_HasCharacterController = false;
 
     uint64_t m_ID = 0;
 

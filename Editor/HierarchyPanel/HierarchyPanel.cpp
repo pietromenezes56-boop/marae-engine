@@ -206,6 +206,7 @@ namespace
         if (std::strcmp(componentName, "Audio Source") == 0) return MaraeUI::EditorIcon::Audio;
         if (std::strcmp(componentName, "Camera") == 0) return MaraeUI::EditorIcon::Camera;
         if (std::strcmp(componentName, "Physics") == 0) return MaraeUI::EditorIcon::Physics;
+        if (std::strcmp(componentName, "Character Controller") == 0) return MaraeUI::EditorIcon::Physics;
         if (std::strcmp(componentName, "Animation") == 0) return MaraeUI::EditorIcon::Animation;
         if (std::strcmp(componentName, "Particle System 2D") == 0) return MaraeUI::EditorIcon::Animation;
         if (std::strcmp(componentName, "ScreenGui") == 0) return MaraeUI::EditorIcon::ScreenGui;
@@ -468,11 +469,23 @@ namespace
     {
         Scene& scene = app.GetScene();
         const Entity* parent = scene.FindEntityByID(s_PendingChildParentID);
-        if (!parent)
-            return;
-        scene.UpdateTransforms();
-        const glm::vec3 worldPosition(
-            const_cast<Entity*>(parent)->GetTransform().WorldMatrix[3]);
+        glm::vec3 worldPosition(0.0f);
+        if (parent)
+        {
+            scene.UpdateTransforms();
+            worldPosition = glm::vec3(
+                const_cast<Entity*>(parent)->GetTransform().WorldMatrix[3]);
+        }
+        else
+        {
+            const Camera& camera = app.GetCamera();
+            const float yaw = camera.Rotation.Y * 3.1415926535f / 180.0f;
+            const float pitch = camera.Rotation.X * 3.1415926535f / 180.0f;
+            worldPosition = glm::vec3(
+                camera.Position.X + std::sin(yaw) * std::cos(pitch) * 4.0f,
+                camera.Position.Y - std::sin(pitch) * 4.0f,
+                camera.Position.Z - std::cos(yaw) * std::cos(pitch) * 4.0f);
+        }
         Entity& child = scene.CreateEntity();
         child.SetName(type == LightType::Point ? "Point Light" :
             type == LightType::Spot ? "Spot Light" :
@@ -493,11 +506,23 @@ namespace
     {
         Scene& scene = app.GetScene();
         const Entity* parent = scene.FindEntityByID(s_PendingChildParentID);
-        if (!parent)
-            return;
-        scene.UpdateTransforms();
-        const glm::vec3 worldPosition(
-            const_cast<Entity*>(parent)->GetTransform().WorldMatrix[3]);
+        glm::vec3 worldPosition(0.0f);
+        if (parent)
+        {
+            scene.UpdateTransforms();
+            worldPosition = glm::vec3(
+                const_cast<Entity*>(parent)->GetTransform().WorldMatrix[3]);
+        }
+        else
+        {
+            const Camera& camera = app.GetCamera();
+            const float yaw = camera.Rotation.Y * 3.1415926535f / 180.0f;
+            const float pitch = camera.Rotation.X * 3.1415926535f / 180.0f;
+            worldPosition = glm::vec3(
+                camera.Position.X + std::sin(yaw) * std::cos(pitch) * 4.0f,
+                camera.Position.Y - std::sin(pitch) * 4.0f,
+                camera.Position.Z - std::cos(yaw) * std::cos(pitch) * 4.0f);
+        }
         Entity& child = scene.CreateEntity();
         child.SetName("Audio Source");
         child.GetTransform().Position = Vector3(worldPosition.x, worldPosition.y, worldPosition.z);
@@ -568,6 +593,33 @@ namespace
             if (ImGui::MenuItem(selectionLocked ? UI("Desbloquear seleção") : UI("Bloquear seleção")))
             {
                 entity.SelectionLocked = !selectionLocked;
+                app.MarkDirty();
+            }
+            if (!entity.IsFolder && !entity.IsModel)
+            {
+                if (ImGui::MenuItem(UI("Convert to Folder")))
+                {
+                    entity.IsFolder = true;
+                    entity.IsModel = false;
+                    entity.PhysicsEnabled = false;
+                    entity.ColliderEnabled = false;
+                    entity.RaycastTarget = false;
+                    app.MarkDirty();
+                }
+                if (ImGui::MenuItem(UI("Convert to Model")))
+                {
+                    entity.IsFolder = false;
+                    entity.IsModel = true;
+                    entity.PhysicsEnabled = false;
+                    entity.ColliderEnabled = false;
+                    entity.RaycastTarget = false;
+                    app.MarkDirty();
+                }
+            }
+            else if (ImGui::MenuItem(UI("Remove container type")))
+            {
+                entity.IsFolder = false;
+                entity.IsModel = false;
                 app.MarkDirty();
             }
             ImGui::Separator();
@@ -752,100 +804,52 @@ static void DrawAddComponentPopup(Application& app, Entity& entity)
     ImGui::Separator();
     ImGui::Dummy({0.f, 2.f});
 
-    // ---- Contêineres ----
-    MaraeUI::DrawIconLabel(MaraeUI::EditorIcon::Folder, UI("Organização"), ImVec4(1, 1, 1, 1));
-    ImGui::Separator();
-    if (!entity.IsFolder && !entity.IsModel)
+    if (ImGui::CollapsingHeader(UI("Script##AddComponentScript"), 0))
     {
-        if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Folder, UI("Adicionar Pasta")))
+        ScriptComponent& script = entity.GetScriptComponent();
+        if (script.ScriptPath.empty())
         {
-            entity.IsFolder = true;
-            entity.IsModel = false;
-            entity.PhysicsEnabled = false;
-            entity.ColliderEnabled = false;
-            entity.RaycastTarget = false;
-            app.MarkDirty();
-            ImGui::CloseCurrentPopup();
-        }
-        if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Model, UI("Adicionar Modelo")))
-        {
-            entity.IsFolder = false;
-            entity.IsModel = true;
-            entity.PhysicsEnabled = false;
-            entity.ColliderEnabled = false;
-            entity.RaycastTarget = false;
-            app.MarkDirty();
-            ImGui::CloseCurrentPopup();
-        }
-    }
-    else
-    {
-        ImGui::TextDisabled("  Tipo: %s", entity.IsModel ? "Modelo" : UI("Pasta"));
-        if (ImGui::MenuItem(UI("  Remover tipo de contêiner")))
-        {
-            entity.IsFolder = false;
-            entity.IsModel = false;
-            app.MarkDirty();
-            ImGui::CloseCurrentPopup();
-        }
-    }
-
-    ImGui::Dummy({0.f, 4.f});
-
-    // ---- Script ----
-    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.4f, 1.0f, 0.6f, 1.0f));
-    MaraeUI::DrawIconLabel(MaraeUI::EditorIcon::Script, "Script", ImVec4(0.4f, 1.0f, 0.6f, 1.0f));
-    ImGui::PopStyleColor();
-    ImGui::Separator();
-
-    ScriptComponent& script = entity.GetScriptComponent();
-    if (script.ScriptPath.empty())
-    {
-        auto ensureEntitySelected = [&]()
-        {
-            const auto& allEntities = app.GetScene().GetEntities();
-            for (size_t idx = 0; idx < allEntities.size(); ++idx)
+            auto ensureEntitySelected = [&]()
             {
-                if (allEntities[idx].GetID() == entity.GetID())
+                const auto& allEntities = app.GetScene().GetEntities();
+                for (size_t idx = 0; idx < allEntities.size(); ++idx)
                 {
-                    app.SetSelectedEntity(static_cast<int>(idx));
-                    break;
+                    if (allEntities[idx].GetID() == entity.GetID())
+                    {
+                        app.SetSelectedEntity(static_cast<int>(idx));
+                        break;
+                    }
                 }
+            };
+            if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Script, UI("Novo script C# (.cs)")))
+            {
+                ensureEntitySelected();
+                app.CreateScriptForSelectedEntity(false);
+                ImGui::CloseCurrentPopup();
             }
-        };
-        if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Script, UI("Novo script C# (.cs)")))
-        {
-            ensureEntitySelected();
-            app.CreateScriptForSelectedEntity(false);
-            ImGui::CloseCurrentPopup();
+            if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Script, UI("Novo script Liodas (.liodas)")))
+            {
+                ensureEntitySelected();
+                app.CreateScriptForSelectedEntity(true);
+                ImGui::CloseCurrentPopup();
+            }
+            if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Script, L("component.open_vscode")))
+            {
+                ensureEntitySelected();
+                app.CreateScriptForSelectedEntity(false);
+                app.OpenSelectedScriptInVSCode();
+                ImGui::CloseCurrentPopup();
+            }
         }
-        if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Script, UI("Novo script Liodas (.liodas)")))
+        else
         {
-            ensureEntitySelected();
-            app.CreateScriptForSelectedEntity(true);
-            ImGui::CloseCurrentPopup();
-        }
-        if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Script, L("component.open_vscode")))
-        {
-            ensureEntitySelected();
-            app.CreateScriptForSelectedEntity(false);
-            app.OpenSelectedScriptInVSCode();
-            ImGui::CloseCurrentPopup();
+            ImGui::TextDisabled("  %s: %s", L(UI("component.script_associated")),
+                script.ScriptPath.c_str());
         }
     }
-    else
+
+    if (ImGui::CollapsingHeader(UI("UI 2D##AddComponentUI"), 0))
     {
-        ImGui::TextDisabled("  %s: %s", L(UI("component.script_associated")),
-            script.ScriptPath.c_str());
-    }
-
-    ImGui::Dummy({0.f, 4.f});
-
-    // ---- UI 2D (ScreenGui / GuiObject) ----
-    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.45f, 0.85f, 1.0f, 1.0f));
-    MaraeUI::DrawIconLabel(MaraeUI::EditorIcon::ScreenGui, UI("UI 2D"), ImVec4(0.45f, 0.85f, 1.0f, 1.0f));
-    ImGui::PopStyleColor();
-    ImGui::Separator();
     if (!entity.HasUI())
     {
         const struct { const char* label; UIElementType type; MaraeUI::EditorIcon icon; } uiTypes[] = {
@@ -875,7 +879,6 @@ static void DrawAddComponentPopup(Application& app, Entity& entity)
                     entity.PhysicsEnabled = false;
                     entity.ColliderEnabled = false;
                 }
-                entity.SetName(UIElementTypeName(ui.type));
                 UIComponent& addedUI = entity.GetUIComponent();
                 if (ui.type == UIElementType::TextButton || ui.type == UIElementType::TextLabel ||
                     ui.type == UIElementType::TextBox || ui.type == UIElementType::Checkbox)
@@ -904,66 +907,57 @@ static void DrawAddComponentPopup(Application& app, Entity& entity)
             ImGui::CloseCurrentPopup();
         }
     }
-
-    ImGui::Dummy({0.f, 4.f});
+    }
 
     // ---- Light ----
     // Luzes são componentes do espaço 3D; não aparecem no menu quando o
     // usuário está trabalhando no mundo 2D.
-    if (!app.Is2DWorldMode())
+    if (!app.Is2DWorldMode() &&
+        ImGui::CollapsingHeader(UI("Light##AddComponentLight"), 0))
     {
-    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.85f, 0.3f, 1.0f));
-        MaraeUI::DrawIconLabel(MaraeUI::EditorIcon::Light, L("common.light"), ImVec4(1.0f, 0.85f, 0.3f, 1.0f));
-    ImGui::PopStyleColor();
-    ImGui::Separator();
-
-    if (!entity.HasLight())
-    {
-        if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Light, L("component.add_point")))
+        if (!entity.HasLight())
         {
-            entity.AddLight(LightType::Point);
-            app.MarkDirty();
-            ImGui::CloseCurrentPopup();
+            if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Light, L("component.add_point")))
+            {
+                entity.AddLight(LightType::Point);
+                app.MarkDirty();
+                ImGui::CloseCurrentPopup();
+            }
+            if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::SpotLight, L("component.add_spot")))
+            {
+                entity.AddLight(LightType::Spot);
+                app.MarkDirty();
+                ImGui::CloseCurrentPopup();
+            }
+            if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::DirectionalLight, UI("Adicionar Directional")))
+            {
+                entity.AddLight(LightType::Directional);
+                app.MarkDirty();
+                ImGui::CloseCurrentPopup();
+            }
+            if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::AreaLight, UI("Adicionar Area Light")))
+            {
+                entity.AddLight(LightType::Area);
+                app.MarkDirty();
+                ImGui::CloseCurrentPopup();
+            }
         }
-        if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::SpotLight, L("component.add_spot")))
+        else
         {
-            entity.AddLight(LightType::Spot);
-            app.MarkDirty();
-            ImGui::CloseCurrentPopup();
+            ImGui::TextDisabled("  %s", L("component.light_already"));
+            if (ImGui::MenuItem((std::string("  ") + L("component.remove_light")).c_str()))
+            {
+                entity.RemoveLight();
+                app.MarkDirty();
+                ImGui::CloseCurrentPopup();
+            }
         }
-        if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::DirectionalLight, UI("Adicionar Directional")))
-        {
-            entity.AddLight(LightType::Directional);
-            app.MarkDirty();
-            ImGui::CloseCurrentPopup();
-        }
-        if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::AreaLight, UI("Adicionar Area Light")))
-        {
-            entity.AddLight(LightType::Area);
-            app.MarkDirty();
-            ImGui::CloseCurrentPopup();
-        }
-    }
-    else
-    {
-        ImGui::TextDisabled("  %s", L("component.light_already"));
-        if (ImGui::MenuItem((std::string("  ") + L("component.remove_light")).c_str()))
-        {
-            entity.RemoveLight();
-            app.MarkDirty();
-            ImGui::CloseCurrentPopup();
-        }
-    }
-
-    ImGui::Dummy({0.f, 4.f});
     }
 
     // Emissor de sprites 2D voltados para a câmera, dentro do mundo 3D.
-    if (!app.Is2DWorldMode())
+    if (!app.Is2DWorldMode() &&
+        ImGui::CollapsingHeader(UI("Effects##AddComponentEffects"), 0))
     {
-        MaraeUI::DrawIconLabel(MaraeUI::EditorIcon::Animation,
-            UI("Efeitos 2D no mundo 3D"), ImVec4(0.55f, 0.82f, 1.0f, 1.0f));
-        ImGui::Separator();
         if (!entity.HasParticleSystem())
         {
             if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Animation,
@@ -980,126 +974,133 @@ static void DrawAddComponentPopup(Application& app, Entity& entity)
             app.MarkDirty();
             ImGui::CloseCurrentPopup();
         }
-        ImGui::Dummy({0.f, 4.f});
     }
 
     // IA de jogo (perception, behavior tree e FSM); independente do painel
     // assistente que gera scripts C#.
-    MaraeUI::DrawIconLabel(MaraeUI::EditorIcon::Script,
-        UI("IA de jogo"), ImVec4(0.65f, 0.85f, 1.0f, 1.0f));
-    ImGui::Separator();
-    if (!entity.HasAI())
+    if (ImGui::CollapsingHeader(UI("Game AI##AddComponentAI"), 0))
     {
-        if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Script,
-                UI("Adicionar componente de IA")))
+        if (!entity.HasAI())
         {
-            entity.AddAI();
+            if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Script,
+                    UI("Adicionar componente de IA")))
+            {
+                entity.AddAI();
+                app.MarkDirty();
+                ImGui::CloseCurrentPopup();
+            }
+        }
+        else if (ImGui::MenuItem(UI("  Remover componente de IA")))
+        {
+            entity.RemoveAI();
             app.MarkDirty();
             ImGui::CloseCurrentPopup();
         }
-    }
-    else if (ImGui::MenuItem(UI("  Remover componente de IA")))
-    {
-        entity.RemoveAI();
-        app.MarkDirty();
-        ImGui::CloseCurrentPopup();
     }
 
     // ---- Physics ----
-    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.8f, 0.6f, 1.0f, 1.0f));
-        MaraeUI::DrawIconLabel(MaraeUI::EditorIcon::Physics, L("common.physics"), ImVec4(0.8f, 0.6f, 1.0f, 1.0f));
-    ImGui::PopStyleColor();
-    ImGui::Separator();
-
-    if (!entity.PhysicsEnabled)
+    if (ImGui::CollapsingHeader(UI("Physics##AddComponentPhysics"), 0))
     {
-        if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Physics, L("component.enable_physics")))
+        if (!entity.PhysicsEnabled)
         {
-            entity.PhysicsEnabled = true;
-            app.MarkDirty();
-            ImGui::CloseCurrentPopup();
+            if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Physics, L("component.enable_physics")))
+            {
+                entity.PhysicsEnabled = true;
+                app.MarkDirty();
+                ImGui::CloseCurrentPopup();
+            }
+        }
+        else
+        {
+            ImGui::TextDisabled("  %s", L("component.physics_already"));
+            if (ImGui::MenuItem((std::string("  ") + L("component.disable_physics")).c_str()))
+            {
+                entity.PhysicsEnabled = false;
+                app.MarkDirty();
+                ImGui::CloseCurrentPopup();
+            }
+        }
+
+        if (!app.Is2DWorldMode())
+        {
+            ImGui::Dummy({0.f, 3.f});
+            if (!entity.HasCharacterController())
+            {
+                if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Physics,
+                        UI("Add 3D Character Controller")))
+                {
+                    entity.AddCharacterController();
+                    app.MarkDirty();
+                    ImGui::CloseCurrentPopup();
+                }
+            }
+            else if (ImGui::MenuItem(UI("  Remove Character Controller")))
+            {
+                entity.RemoveCharacterController();
+                app.MarkDirty();
+                ImGui::CloseCurrentPopup();
+            }
         }
     }
-    else
-    {
-        ImGui::TextDisabled("  %s", L("component.physics_already"));
-        if (ImGui::MenuItem((std::string("  ") + L("component.disable_physics")).c_str()))
-        {
-            entity.PhysicsEnabled = false;
-            app.MarkDirty();
-            ImGui::CloseCurrentPopup();
-        }
-    }
-
-    ImGui::Dummy({0.f, 4.f});
 
     // ---- Animation ----
-    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.6f, 0.8f, 1.0f));
-        MaraeUI::DrawIconLabel(MaraeUI::EditorIcon::Animation, L("common.animation"), ImVec4(1.0f, 0.6f, 0.8f, 1.0f));
-    ImGui::PopStyleColor();
-    ImGui::Separator();
-
-    AnimationComponent& anim = entity.GetAnimationComponent();
-    if (anim.Clip && !anim.Clip->Name.empty())
+    if (ImGui::CollapsingHeader(UI("Animation##AddComponentAnimation"), 0))
     {
-        ImGui::TextDisabled("  %s", L("component.animation_already"));
-        ImGui::TextWrapped(UI("  %s"), L("component.create_timeline_hint"));
-    }
-    else
-    {
-        if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Animation, L("component.create_animation")))
+        AnimationComponent& anim = entity.GetAnimationComponent();
+        if (anim.Clip && !anim.Clip->Name.empty())
         {
-            // Cria um clip inicial com duas poses válidas. Um clip vazio
-            // pode ser avaliado durante o playback e produzir escala zero /
-            // quaternion inválido antes de o usuário inserir os keyframes.
-            const Transform& transform = entity.GetTransform();
-            const glm::vec3 position(
-                transform.Position.X, transform.Position.Y, transform.Position.Z);
-            const glm::vec3 scale(
-                transform.Scale.X, transform.Scale.Y, transform.Scale.Z);
-            anim.Clip = AnimationClip::CreateDefault(
-                "New Animation", 5.0f, position, transform.Rotation, scale);
-            app.MarkDirty();
-            ImGui::CloseCurrentPopup();
+            ImGui::TextDisabled("  %s", L("component.animation_already"));
+            ImGui::TextWrapped(UI("  %s"), L("component.create_timeline_hint"));
+        }
+        else
+        {
+            if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Animation, L("component.create_animation")))
+            {
+                const Transform& transform = entity.GetTransform();
+                const glm::vec3 position(
+                    transform.Position.X, transform.Position.Y, transform.Position.Z);
+                const glm::vec3 scale(
+                    transform.Scale.X, transform.Scale.Y, transform.Scale.Z);
+                anim.Clip = AnimationClip::CreateDefault(
+                    "New Animation", 5.0f, position, transform.Rotation, scale);
+                app.MarkDirty();
+                ImGui::CloseCurrentPopup();
+            }
         }
     }
-
-    ImGui::Dummy({0.f, 4.f});
 
     // ---- Audio Source ----
-    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.3f, 0.8f, 1.0f, 1.0f));
-        MaraeUI::DrawIconLabel(MaraeUI::EditorIcon::Audio, L("common.audio_source"), ImVec4(0.3f, 0.8f, 1.0f, 1.0f));
-    ImGui::PopStyleColor();
-    ImGui::Separator();
-
-    if (!entity.HasAudio())
+    if (ImGui::CollapsingHeader(UI("Audio Source##AddComponentAudio"), 0))
     {
-        if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Audio, L("component.create_audio")))
+        if (!entity.HasAudio())
         {
-            entity.AddAudio();
-            app.MarkDirty();
-            ImGui::CloseCurrentPopup();
+            if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Audio, L("component.create_audio")))
+            {
+                entity.AddAudio();
+                app.MarkDirty();
+                ImGui::CloseCurrentPopup();
+            }
         }
-    }
-    else
-    {
-        ImGui::TextDisabled("  %s", L("component.already_added"));
-        if (ImGui::MenuItem((std::string("  ") + L("component.test_audio")).c_str()))
+        else
         {
-            app.PreviewAudioForSelectedEntity();
-            ImGui::CloseCurrentPopup();
-        }
-        if (ImGui::MenuItem((std::string("  ") + L("component.stop_audio")).c_str()))
-        {
-            app.StopAudioPreview();
-            ImGui::CloseCurrentPopup();
-        }
-        if (ImGui::MenuItem((std::string("  ") + L("component.remove_audio")).c_str()))
-        {
-            app.StopAudioPreview();
-            entity.RemoveAudio();
-            app.MarkDirty();
-            ImGui::CloseCurrentPopup();
+            ImGui::TextDisabled("  %s", L("component.already_added"));
+            if (ImGui::MenuItem((std::string("  ") + L("component.test_audio")).c_str()))
+            {
+                app.PreviewAudioForSelectedEntity();
+                ImGui::CloseCurrentPopup();
+            }
+            if (ImGui::MenuItem((std::string("  ") + L("component.stop_audio")).c_str()))
+            {
+                app.StopAudioPreview();
+                ImGui::CloseCurrentPopup();
+            }
+            if (ImGui::MenuItem((std::string("  ") + L("component.remove_audio")).c_str()))
+            {
+                app.StopAudioPreview();
+                entity.RemoveAudio();
+                app.MarkDirty();
+                ImGui::CloseCurrentPopup();
+            }
         }
     }
 
@@ -1206,6 +1207,7 @@ void HierarchyPanel::DrawEntityNode(
     if (!app.Is2DWorldMode() && entity.HasCamera()) ++componentCount;
     if (app.Is2DWorldMode() ? entity.ColliderEnabled
                             : entity.PhysicsEnabled) ++componentCount;
+    if (!app.Is2DWorldMode() && entity.HasCharacterController()) ++componentCount;
     if (entity.IsGlobalLight()) ++componentCount;
     if (entity.IsGlobalScript()) ++componentCount;
     if (entity.GetAnimationComponent().Clip && !entity.GetAnimationComponent().Clip->Name.empty()) ++componentCount;
@@ -1543,6 +1545,12 @@ void HierarchyPanel::DrawEntityNode(
                 app.Is2DWorldMode() ? "Collider 2D" : "Physics", physicsID);
         }
 
+        if (!app.Is2DWorldMode() && entity.HasCharacterController())
+        {
+            uint64_t controllerID = entity.GetID() | 0xA00000000ULL;
+            DrawComponentNode(app, entity, "Character Controller", controllerID);
+        }
+
         if (entity.GetAnimationComponent().Clip && !entity.GetAnimationComponent().Clip->Name.empty())
         {
             uint64_t animID = entity.GetID() | 0x400000000ULL; // ID virtual para animation
@@ -1766,13 +1774,16 @@ static void DrawCreateEntityPopup(Application& app)
                 ImGui::CloseCurrentPopup();
             }
 
-            ImGui::Spacing();
-            ImGui::TextUnformatted(UI("Animação de grupo"));
-            ImGui::TextWrapped(UI("Cria um pai com um único clip e coloca nele os objetos selecionados. Anime o pai para mover o boneco inteiro; anime as partes individualmente no mesmo Timeline quando precisar de articulação."));
-            if (ImGui::Button(UI("Criar grupo de animação"), ImVec2(-1.0f, 0.0f)))
+            if (s_PendingChildParentID == 0)
             {
-                CreateAnimationGroup(app);
-                ImGui::CloseCurrentPopup();
+                ImGui::Spacing();
+                ImGui::TextUnformatted(UI("Animação de grupo"));
+                ImGui::TextWrapped(UI("Cria um pai com um único clip e coloca nele os objetos selecionados. Anime o pai para mover o boneco inteiro; anime as partes individualmente no mesmo Timeline quando precisar de articulação."));
+                if (ImGui::Button(UI("Criar grupo de animação"), ImVec2(-1.0f, 0.0f)))
+                {
+                    CreateAnimationGroup(app);
+                    ImGui::CloseCurrentPopup();
+                }
             }
 
             if (!app.Is2DWorldMode() && ImGui::Button(UI("Camera"), btnSize))
@@ -1785,22 +1796,6 @@ static void DrawCreateEntityPopup(Application& app)
             {
                 ImGui::TextDisabled(UI("O mundo 2D usa uma câmera ortográfica integrada."));
                 ImGui::TextDisabled(UI("Câmeras, luzes e física 3D ficam disponíveis apenas em mundos 3D."));
-            }
-
-            ImGui::Spacing();
-            ImGui::TextUnformatted(L("create.selection"));
-            ImGui::Separator();
-
-            if (ImGui::Button(L("create.duplicate_selected"), btnSize))
-            {
-                app.DuplicateSelectedEntity();
-                ImGui::CloseCurrentPopup();
-            }
-            ImGui::SameLine();
-            if (ImGui::Button(L("create.delete_selected"), btnSize))
-            {
-                app.DeleteSelectedEntity();
-                ImGui::CloseCurrentPopup();
             }
 
             if (!s_PendingParentForChildrenIDs.empty())
@@ -1889,240 +1884,49 @@ static void DrawCreateEntityPopup(Application& app)
         // =========================================================
         // Aba 5: Luzes e Áudio
         // =========================================================
-        if (!app.Is2DWorldMode() && ImGui::BeginTabItem(L("create.lights_audio")))
+        if (!app.Is2DWorldMode() && s_PendingParentForChildrenIDs.empty() &&
+            ImGui::BeginTabItem(L("create.lights_audio")))
         {
             ImGui::TextUnformatted(L("create.lighting_systems"));
             ImGui::Separator();
 
-            if (s_PendingChildParentID != 0)
-            {
-                ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.4f, 1.0f), "%s", L("create.lighting"));
-                if (ImGui::Button(L("component.add_point"), btnSize))
-                {
-                    CreateLightChild(app, LightType::Point);
-                    ImGui::CloseCurrentPopup();
-                }
-                ImGui::SameLine();
-                if (ImGui::Button(L("component.add_spot"), btnSize))
-                {
-                    CreateLightChild(app, LightType::Spot);
-                    ImGui::CloseCurrentPopup();
-                }
-                if (ImGui::Button(UI("Directional"), btnSize))
-                {
-                    CreateLightChild(app, LightType::Directional);
-                    ImGui::CloseCurrentPopup();
-                }
-                ImGui::SameLine();
-                if (ImGui::Button(UI("Area Light"), btnSize))
-                {
-                    CreateLightChild(app, LightType::Area);
-                    ImGui::CloseCurrentPopup();
-                }
-
-                ImGui::Spacing();
-                ImGui::Separator();
-                ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.4f, 1.0f), "%s", L("create.audio"));
-                if (ImGui::Button(L("component.create_audio"), btnSize))
-                {
-                    CreateAudioChild(app);
-                    ImGui::CloseCurrentPopup();
-                }
-            }
-            else
-            {
-
-            Entity* selected = nullptr;
-            const int selectedIndex = app.GetSelectedEntityIndex();
-            if (selectedIndex >= 0 && selectedIndex < static_cast<int>(app.GetScene().GetEntities().size()))
-                selected = &app.GetScene().GetEntities()[static_cast<size_t>(selectedIndex)];
-
-            if (!selected)
-                ImGui::TextDisabled("%s", L("create.select_entity"));
-
+            ImGui::TextWrapped(UI("Creates a new light or audio entity. When opened from an object, the new entity becomes its child."));
             ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.4f, 1.0f), "%s", L("create.lighting"));
-            ImGui::BulletText(UI("Ambient Light — global (configurada em Settings)"));
-            ImGui::BulletText(UI("Directional Light — sol/lua"));
-            ImGui::BulletText(UI("Point Light — luz pontual"));
-            ImGui::BulletText(UI("Spot Light — holofote"));
-
-            if (selected && !selected->HasLight())
+            if (ImGui::Button(L("component.add_point"), btnSize))
             {
-                if (ImGui::Button(L("component.add_point"), btnSize))
-                {
-                    selected->AddLight(LightType::Point);
-                    app.MarkDirty();
-                }
-                ImGui::SameLine();
-                if (ImGui::Button(L("component.add_spot"), btnSize))
-                {
-                    selected->AddLight(LightType::Spot);
-                    app.MarkDirty();
-                }
-                ImGui::SameLine();
-                if (ImGui::Button(UI("Directional"), btnSize))
-                {
-                    selected->AddLight(LightType::Directional);
-                    app.MarkDirty();
-                }
-                ImGui::SameLine();
-                if (ImGui::Button(UI("Area Light"), btnSize))
-                {
-                    selected->AddLight(LightType::Area);
-                    app.MarkDirty();
-                }
+                CreateLightChild(app, LightType::Point);
+                ImGui::CloseCurrentPopup();
             }
-            else if (selected)
+            ImGui::SameLine();
+            if (ImGui::Button(L("component.add_spot"), btnSize))
             {
-                ImGui::TextDisabled("%s", L("create.entity_has_light"));
-                if (ImGui::Button(L("component.remove_light"), btnSize))
-                {
-                    selected->RemoveLight();
-                    app.MarkDirty();
-                }
+                CreateLightChild(app, LightType::Spot);
+                ImGui::CloseCurrentPopup();
             }
-
-            ImGui::Spacing();
-            ImGui::TextWrapped(UI("%s"), L("create.lighting_hint"));
+            if (ImGui::Button(UI("Directional Light"), btnSize))
+            {
+                CreateLightChild(app, LightType::Directional);
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::SameLine();
+            if (ImGui::Button(UI("Area Light"), btnSize))
+            {
+                CreateLightChild(app, LightType::Area);
+                ImGui::CloseCurrentPopup();
+            }
 
             ImGui::Spacing();
             ImGui::Separator();
             ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.4f, 1.0f), "%s", L("create.audio"));
-            ImGui::BulletText(UI("Audio Source — 2D / 3D"));
-            ImGui::BulletText(UI("Audio Listener"));
-            ImGui::BulletText(UI("Formatos: .wav, .ogg, .mp3"));
-
-            if (selected && !selected->HasAudio())
+            if (ImGui::Button(UI("Audio Source Object"), btnSize))
             {
-                if (ImGui::Button(L("component.create_audio"), btnSize))
-                {
-                    selected->AddAudio();
-                    app.MarkDirty();
-                }
+                CreateAudioChild(app);
+                ImGui::CloseCurrentPopup();
             }
-            else if (selected)
-            {
-                ImGui::TextDisabled("%s", L("create.entity_has_audio"));
-                if (ImGui::Button(L("component.test_audio"), btnSize))
-                    app.PreviewAudioForSelectedEntity();
-                ImGui::SameLine();
-                if (ImGui::Button(L("component.stop_audio"), btnSize))
-                    app.StopAudioPreview();
-                if (ImGui::Button(L("component.remove_audio"), btnSize))
-                {
-                    app.StopAudioPreview();
-                    selected->RemoveAudio();
-                    app.MarkDirty();
-                }
-            }
-
-            ImGui::Spacing();
-            ImGui::TextWrapped(UI("%s"), L("create.audio_hint"));
-            }
-
             ImGui::EndTabItem();
         }
 
         // =========================================================
-        // Aba 6: Scripts & Animação
-        // =========================================================
-        if (ImGui::BeginTabItem(L(UI("create.scripts_animation"))))
-        {
-            ImGui::TextUnformatted(L("create.behavior_animation"));
-            ImGui::Separator();
-
-            if (s_PendingChildParentID != 0)
-            {
-                ImGui::TextWrapped(UI("Escolha a linguagem do script que aparecerá como filho deste objeto."));
-                Entity* scriptParent = app.GetScene().FindEntityByID(s_PendingChildParentID);
-                const bool alreadyHasScript = scriptParent &&
-                    !scriptParent->GetScriptComponent().ScriptPath.empty();
-                if (alreadyHasScript)
-                {
-                    ImGui::TextDisabled(UI("Este objeto já tem um Script. Remova ou abra o existente pelo Inspector."));
-                }
-                else
-                {
-                    if (ImGui::Button(UI("Adicionar Script C# ao objeto"), btnSize))
-                    {
-                        Scene& scene = app.GetScene();
-                        Entity* parent = scene.FindEntityByID(s_PendingChildParentID);
-                        if (parent)
-                        {
-                            const uint64_t parentID = parent->GetID();
-                            const auto& entities = scene.GetEntities();
-                            for (size_t index = 0; index < entities.size(); ++index)
-                            {
-                                if (entities[index].GetID() == parentID)
-                                {
-                                    app.SetSelectedEntity(static_cast<int>(index));
-                                    app.CreateScriptForSelectedEntity(false);
-                                    break;
-                                }
-                            }
-                        }
-                        ImGui::CloseCurrentPopup();
-                    }
-                    ImGui::SameLine();
-                    if (ImGui::Button(UI("Adicionar Script Liodas ao objeto"), btnSize))
-                    {
-                        Scene& scene = app.GetScene();
-                        Entity* parent = scene.FindEntityByID(s_PendingChildParentID);
-                        if (parent)
-                        {
-                            const uint64_t parentID = parent->GetID();
-                            const auto& entities = scene.GetEntities();
-                            for (size_t index = 0; index < entities.size(); ++index)
-                            {
-                                if (entities[index].GetID() == parentID)
-                                {
-                                    app.SetSelectedEntity(static_cast<int>(index));
-                                    app.CreateScriptForSelectedEntity(true);
-                                    break;
-                                }
-                            }
-                        }
-                        ImGui::CloseCurrentPopup();
-                    }
-                }
-            }
-            else
-            {
-                if (ImGui::Button(UI("Novo Script C# (.cs)"), btnSize))
-                {
-                    app.CreateScriptForSelectedEntity(false);
-                    ImGui::CloseCurrentPopup();
-                }
-                ImGui::SameLine();
-                if (ImGui::Button(UI("Novo Script Liodas (.liodas)"), btnSize))
-                {
-                    app.CreateScriptForSelectedEntity(true);
-                    ImGui::CloseCurrentPopup();
-                }
-
-                ImGui::Spacing();
-                ImGui::TextUnformatted(L("create.shortcuts"));
-                ImGui::Separator();
-
-                if (ImGui::Button(L("create.open_script_vscode"), btnSize))
-                {
-                    app.OpenSelectedScriptInVSCode();
-                    ImGui::CloseCurrentPopup();
-                }
-                ImGui::SameLine();
-                if (ImGui::Button(L("create.open_scripts_folder"), btnSize))
-                {
-                    app.OpenScriptsFolderInVSCode();
-                    ImGui::CloseCurrentPopup();
-                }
-
-                ImGui::Spacing();
-                ImGui::TextDisabled("%s", L("create.animation_hint"));
-            }
-
-            ImGui::EndTabItem();
-        }
-
         ImGui::EndTabBar();
     }
 

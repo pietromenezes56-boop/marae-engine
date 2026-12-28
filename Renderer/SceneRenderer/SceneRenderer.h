@@ -207,6 +207,9 @@ private:
     InstancedRenderer m_InstancedRenderer;
     // Occlusion culling por software (buffer de profundidade reduzido em CPU).
     // Reutilizado a cada frame; ver Renderer\Culling\OcclusionCuller.
+    // Software occlusion culling can misclassify objects at low internal
+    // resolution while the camera moves. Disabled by default in the renderer;
+    // frustum culling remains enabled.
     OcclusionCuller m_OcclusionCuller;
     bool m_InstancedRenderingEnabled = true;
     RenderStats m_LastStats{};

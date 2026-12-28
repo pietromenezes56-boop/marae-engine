@@ -50,6 +50,7 @@
 #include <glm/gtc/quaternion.hpp>
 #include "../Engine/Animation/Animation.h"
 #include "../Engine/Systems/AnimationSystem.h"
+#include "../Engine/Systems/CharacterControllerSystem.h"
 #include "../Engine/AI/AISystem.h"
 #include "../Assets/AssetDatabase/AssetDatabase.h"
 #include "../Editor/Thumbnails/ThumbnailManager.h"
@@ -5995,6 +5996,18 @@ bool Application::SaveScene()
              << (entity.IsTrigger ? 1 : 0) << "\n";
         file << "@physics_filter " << std::clamp(entity.PhysicsLayer, 0, 31)
              << " " << entity.PhysicsCollisionMask << "\n";
+        if (entity.HasCharacterController())
+        {
+            const CharacterControllerComponent& controller = entity.GetCharacterController();
+            file << "@character3d " << (controller.Enabled ? 1 : 0) << " "
+                 << (controller.CameraRelative ? 1 : 0) << " "
+                 << controller.MoveSpeed << " " << controller.JumpSpeed << " "
+                 << controller.AirControl << " " << controller.MaxSlopeDegrees << " "
+                 << controller.GroundProbeDistance << " "
+                 << std::quoted(controller.HorizontalAxis) << " "
+                 << std::quoted(controller.VerticalAxis) << " "
+                 << std::quoted(controller.JumpAction) << "\n";
+        }
         file << "@material "
              << static_cast<int>(const_cast<Entity&>(entity).GetMaterialComponent().MaterialData.Type)
              << " " << (const_cast<Entity&>(entity).GetMaterialComponent().MaterialData.PBRParametersEnabled ? 1 : 0)
@@ -6247,6 +6260,20 @@ bool Application::SaveScene()
                      << " " << transition.BlendDuration << " " << static_cast<int>(transition.BlendEasing) << "\n";
             for (const auto& [parameter, value] : animation.BoolParameters)
                 file << "@anim_param " << std::quoted(parameter) << " " << (value ? 1 : 0) << "\n";
+        }
+        if (animation.RagdollEnabled && !animation.RagdollBodies.empty())
+        {
+            file << "@ragdoll " << std::clamp(animation.RagdollGravityScale, 0.0f, 8.0f)
+                 << " " << std::clamp(animation.RagdollBlend, 0.0f, 1.0f)
+                 << " " << std::clamp(animation.RagdollSolverIterations, 2, 12) << "\n";
+            for (const auto& body : animation.RagdollBodies)
+                file << "@ragdoll_body " << body.NodeIndex << " " << body.ParentBodyIndex
+                     << " " << (body.Enabled ? 1 : 0) << " " << body.Mass << " " << body.Radius
+                     << " " << body.MaxSwingDegrees << " " << body.RestLength << " "
+                     << body.RestDirection.x << " " << body.RestDirection.y << " "
+                     << body.RestDirection.z << " " << body.Friction << " "
+                     << body.Restitution << " " << body.BindPosition.x << " "
+                     << body.BindPosition.y << " " << body.BindPosition.z << "\n";
         }
 
         // Vínculo de prefab — só escrito quando a entidade é instância
@@ -7064,6 +7091,8 @@ bool Application::LoadScene(const std::string& path, bool additive)
         std::string parentLine;
         std::string scriptLine;
         std::string animationLine;
+        std::string ragdollLine;
+        std::vector<std::string> ragdollBodyLines;
         std::string animationMachineLine;
         std::vector<std::string> animationPositionLines;
         std::vector<std::string> animationRotationLines;
@@ -7075,6 +7104,7 @@ bool Application::LoadScene(const std::string& path, bool additive)
         std::string terrainLine;
         std::string primitiveLine;
         std::string groupLine;
+        std::string characterControllerLine;
         std::string metadataLine;
         while (std::getline(file, metadataLine))
         {
@@ -7091,6 +7121,11 @@ bool Application::LoadScene(const std::string& path, bool additive)
             if (metadataLine.rfind("@group", 0) == 0)
             {
                 groupLine = metadataLine;
+                continue;
+            }
+            if (metadataLine.rfind("@character3d", 0) == 0)
+            {
+                characterControllerLine = metadataLine;
                 continue;
             }
             if (metadataLine.rfind("@physics_filter", 0) == 0)
@@ -7209,6 +7244,16 @@ bool Application::LoadScene(const std::string& path, bool additive)
             if (metadataLine.rfind("@animation", 0) == 0)
             {
                 animationLine = metadataLine;
+                continue;
+            }
+            if (metadataLine.rfind("@ragdoll_body", 0) == 0)
+            {
+                ragdollBodyLines.push_back(metadataLine);
+                continue;
+            }
+            if (metadataLine.rfind("@ragdoll", 0) == 0)
+            {
+                ragdollLine = metadataLine;
                 continue;
             }
             if (metadataLine.rfind("@anim_machine", 0) == 0)
@@ -7817,6 +7862,31 @@ bool Application::LoadScene(const std::string& path, bool additive)
             entity.ColliderEnabled = false;
         }
 
+        if (characterControllerLine.rfind("@character3d", 0) == 0)
+        {
+            std::stringstream controllerStream(characterControllerLine.substr(12));
+            int enabled = 1;
+            int cameraRelative = 1;
+            CharacterControllerComponent controller;
+            if (controllerStream >> enabled >> cameraRelative >> controller.MoveSpeed
+                    >> controller.JumpSpeed >> controller.AirControl
+                    >> controller.MaxSlopeDegrees >> controller.GroundProbeDistance
+                    >> std::quoted(controller.HorizontalAxis)
+                    >> std::quoted(controller.VerticalAxis)
+                    >> std::quoted(controller.JumpAction))
+            {
+                entity.AddCharacterController();
+                controller.Enabled = enabled != 0;
+                controller.CameraRelative = cameraRelative != 0;
+                controller.MoveSpeed = std::clamp(controller.MoveSpeed, 0.0f, 100.0f);
+                controller.JumpSpeed = std::clamp(controller.JumpSpeed, 0.0f, 100.0f);
+                controller.AirControl = std::clamp(controller.AirControl, 0.0f, 1.0f);
+                controller.MaxSlopeDegrees = std::clamp(controller.MaxSlopeDegrees, 0.0f, 89.0f);
+                controller.GroundProbeDistance = std::clamp(controller.GroundProbeDistance, 0.01f, 2.0f);
+                entity.GetCharacterController() = std::move(controller);
+            }
+        }
+
         if (entityLine.rfind("@entity", 0) == 0)
         {
             std::stringstream entityStream(entityLine.substr(7));
@@ -8291,6 +8361,51 @@ bool Application::LoadScene(const std::string& path, bool additive)
             }
         }
 
+        if (ragdollLine.rfind("@ragdoll", 0) == 0)
+        {
+            AnimationComponent& animation = entity.GetAnimationComponent();
+            float gravityScale = 1.0f, blend = 1.0f;
+            int iterations = 6;
+            std::stringstream ragdollStream(ragdollLine.substr(8));
+            if (ragdollStream >> gravityScale >> blend >> iterations)
+            {
+                animation.RagdollEnabled = true;
+                animation.RagdollSimulating = false;
+                animation.RagdollRuntimeInitialized = false;
+                animation.RagdollGravityScale = std::isfinite(gravityScale)
+                    ? std::clamp(gravityScale, 0.0f, 8.0f) : 1.0f;
+                animation.RagdollBlend = std::isfinite(blend)
+                    ? std::clamp(blend, 0.0f, 1.0f) : 1.0f;
+                animation.RagdollSolverIterations = std::clamp(iterations, 2, 12);
+            }
+            for (const std::string& bodyLine : ragdollBodyLines)
+            {
+                AnimationComponent::RagdollBody body;
+                int enabled = 1;
+                std::stringstream bodyStream(bodyLine.substr(14));
+                if (!(bodyStream >> body.NodeIndex >> body.ParentBodyIndex >> enabled >> body.Mass
+                      >> body.Radius >> body.MaxSwingDegrees >> body.RestLength
+                      >> body.RestDirection.x >> body.RestDirection.y >> body.RestDirection.z))
+                    continue;
+                bodyStream >> body.Friction >> body.Restitution;
+                body.BindPoseValid = static_cast<bool>(bodyStream >> body.BindPosition.x
+                    >> body.BindPosition.y >> body.BindPosition.z);
+                body.Enabled = enabled != 0;
+                body.Mass = std::isfinite(body.Mass) ? std::clamp(body.Mass, 0.01f, 10000.0f) : 1.0f;
+                body.Radius = std::isfinite(body.Radius) ? std::clamp(body.Radius, 0.005f, 10.0f) : 0.08f;
+                body.Friction = std::isfinite(body.Friction) ? std::clamp(body.Friction, 0.0f, 1.0f) : 0.65f;
+                body.Restitution = std::isfinite(body.Restitution) ? std::clamp(body.Restitution, 0.0f, 1.0f) : 0.05f;
+                body.MaxSwingDegrees = std::isfinite(body.MaxSwingDegrees)
+                    ? std::clamp(body.MaxSwingDegrees, 0.0f, 180.0f) : 150.0f;
+                body.RestLength = std::isfinite(body.RestLength)
+                    ? std::clamp(body.RestLength, 0.0f, 10000.0f) : 0.0f;
+                if (glm::dot(body.RestDirection, body.RestDirection) < 1e-8f)
+                    body.RestDirection = glm::vec3(0.0f, 1.0f, 0.0f);
+                else body.RestDirection = glm::normalize(body.RestDirection);
+                animation.RagdollBodies.push_back(body);
+            }
+        }
+
         // Reassocia clipes esqueléticos ao asset GLB ao reabrir a cena. O
         // arquivo de cena mantém somente o ID/nome do clipe; os canais e o
         // esqueleto permanecem no asset importado e não são duplicados no .scene.
@@ -8298,23 +8413,29 @@ bool Application::LoadScene(const std::string& path, bool additive)
         const std::string importedExtension = std::filesystem::path(importedMeshPath).extension().string();
         if ((importedExtension == ".glb" || importedExtension == ".gltf" ||
              importedExtension == ".GLB" || importedExtension == ".GLTF") &&
-            animationLine.rfind("@animation", 0) == 0)
+            (animationLine.rfind("@animation", 0) == 0 || ragdollLine.rfind("@ragdoll", 0) == 0))
         {
             const ImportedModelData imported = ModelImporter::LoadModelData(
                 ResolveProjectFilePath(m_ProjectConfig, importedMeshPath).string());
-            if (imported.SkeletalAsset && !imported.SkeletalAsset->Clips.empty())
+            if (imported.SkeletalAsset && (!imported.SkeletalAsset->Clips.empty() ||
+                                           !imported.SkeletalAsset->JointNodeIndices.empty()))
             {
                 AnimationComponent& animation = entity.GetAnimationComponent();
                 const std::string savedClipName = animation.Clip ? animation.Clip->Name : std::string();
                 const std::string savedClipID = animation.Clip ? animation.Clip->ID : std::string();
                 animation.ImportedAsset = imported.SkeletalAsset;
-                auto clip = std::find_if(imported.SkeletalAsset->Clips.begin(), imported.SkeletalAsset->Clips.end(),
-                    [&](const auto& candidate) { return candidate && candidate->Name == savedClipName; });
-                animation.Clip = clip != imported.SkeletalAsset->Clips.end()
-                    ? *clip : imported.SkeletalAsset->Clips.front();
-                if (!savedClipID.empty()) animation.Clip->ID = savedClipID;
-                animation.ImportedClipName = animation.Clip->Name;
+                if (!imported.SkeletalAsset->Clips.empty())
+                {
+                    auto clip = std::find_if(imported.SkeletalAsset->Clips.begin(), imported.SkeletalAsset->Clips.end(),
+                        [&](const auto& candidate) { return candidate && candidate->Name == savedClipName; });
+                    animation.Clip = clip != imported.SkeletalAsset->Clips.end()
+                        ? *clip : imported.SkeletalAsset->Clips.front();
+                    if (!savedClipID.empty()) animation.Clip->ID = savedClipID;
+                    animation.ImportedClipName = animation.Clip->Name;
+                }
                 animation.SkinMatrices.assign(std::min<size_t>(imported.SkeletalAsset->JointNodeIndices.size(), 48), glm::mat4(1.0f));
+                if (animation.RagdollEnabled && !animation.RagdollBodies.empty())
+                    AnimationSystem::RefreshRagdollBindPose(entity);
             }
         }
 
@@ -8428,6 +8549,8 @@ int Application::GetSelectedEntityIndex() const
 
 void Application::SimulatePhysics(float deltaTime)
 {
+    if (m_WorldMode == WorldMode::World3D)
+        CharacterControllerSystem::Update(m_Scene, deltaTime);
     // O solver 2D/3D, broadphase, contatos e impulsos vivem em
     // Engine/Physics/PhysicsWorld. Aqui resta apenas o despacho por frame.
     m_PhysicsWorld.Update(

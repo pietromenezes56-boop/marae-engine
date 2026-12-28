@@ -23,8 +23,9 @@ public:
     bool Init();
     void Shutdown();
 
-    // Re-renderiza o ambiente quando o conteudo muda. O custo e baixo
-    // (~60 draws pequenos), mas a captura e pulada em frames intercalados.
+    // Re-renderiza o ambiente quando o conteudo muda. Atualizacao continua:
+    // a cada 5 frames para evitar degradar o framerate. Chame com force=true
+    // quando o ciclo dia/noite ou a cor do ceu mudar significativamente.
     void Update(SkyRenderer* skyRenderer,
                 const LightingManager& lighting,
                 const LightingSettings* settings,
@@ -33,6 +34,10 @@ public:
     GLuint GetIrradianceMap() const { return m_IrradianceMap; }
     GLuint GetSpecularMap() const { return m_SpecularMap; }
     bool IsReady() const { return m_Ready; }
+
+    // Marca o probe como sujo para re-capturar no proximo Update (chame quando
+    // o SkyRenderer mudar de configuracao: cor, nuvens, ciclo dia/noite).
+    void MarkDirty() { m_Dirty = true; }
 
 private:
     bool EnsureTargets();
@@ -64,4 +69,5 @@ private:
 
     bool m_Ready = false;
     int m_FrameCounter = 0;
+    bool m_Dirty = true;
 };

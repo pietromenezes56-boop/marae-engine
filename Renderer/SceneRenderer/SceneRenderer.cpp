@@ -427,6 +427,9 @@ int SceneRenderer::RunFrustumCullingRegressionTests()
 
 SceneRenderer::SceneRenderer()
 {
+    // Avoid per-frame visibility popping from the low-resolution CPU occlusion
+    // approximation. Frustum culling and static mesh instancing stay enabled.
+    m_OcclusionCuller.SetEnabled(false);
     m_GridRenderer.Create();
     m_InstancedRenderer.SetMaxInstancesPerMesh(1000);
     std::cout << "[SceneRenderer] Instanced rendering initialized (max 1000 instances per mesh)" << std::endl;
@@ -3255,9 +3258,13 @@ void SceneRenderer::Render(
             // Dedicated 2D draw path: retain layer order, base color,
             // opacity and diffuse texture while skipping 3D PBR/shadow setup.
             const Vector3& color = currentEntity.GetColorComponent().Color;
-            const glm::vec3 scale(std::abs(transform.Scale.X),
-                                  std::abs(transform.Scale.Y),
-                                  std::abs(transform.Scale.Z));
+            const glm::vec3 meshSize = meshComponent.MeshData
+                ? meshComponent.MeshData->GetBoundingHalfExtents() * 2.0f
+                : glm::vec3(1.0f);
+            const glm::vec3 scale(
+                std::abs(transform.Scale.X) * std::max(meshSize.x, 0.001f),
+                std::abs(transform.Scale.Y) * std::max(meshSize.y, 0.001f),
+                std::abs(transform.Scale.Z) * std::max(meshSize.z, 0.001f));
             const float materialAlpha = ResolvePresetMaterialAlpha(material, color);
             const float opacity = currentEntity.Opacity * materialAlpha;
             const bool transparent = opacity < 0.999f;
@@ -3313,7 +3320,16 @@ void SceneRenderer::Render(
         glm::vec4 bgColor = ResolveCanvasBgColor(
             currentEntity, material, uvMode,
             glm::vec4(entColor.X, entColor.Y, entColor.Z, 1.0f));
-        glm::vec3 objScale(std::abs(transform.Scale.X), std::abs(transform.Scale.Y), std::abs(transform.Scale.Z));
+        // UV scale modes need the real dimensions of the modeled mesh as well
+        // as Transform.Scale. Modeling edits change vertex positions directly,
+        // so transform-only dimensions made FixedDrawing appear ineffective.
+        const glm::vec3 meshSize = meshComponent.MeshData
+            ? meshComponent.MeshData->GetBoundingHalfExtents() * 2.0f
+            : glm::vec3(1.0f);
+        glm::vec3 objScale(
+            std::abs(transform.Scale.X) * std::max(meshSize.x, 0.001f),
+            std::abs(transform.Scale.Y) * std::max(meshSize.y, 0.001f),
+            std::abs(transform.Scale.Z) * std::max(meshSize.z, 0.001f));
         shader.SetUVMode(uvMode, material ? material->UVWorldScale : 1.0f, objScale, atlasGrid, bgColor, uvExtraParams);
 
         auto& tileModels = m_TileModelsScratch;

@@ -274,6 +274,9 @@ void IBLProbe::CaptureSky(SkyRenderer* skyRenderer,
     glGetIntegerv(GL_FRAMEBUFFER_BINDING, &savedFbo);
     GLint savedViewport[4] = { 0, 0, 0, 0 };
     glGetIntegerv(GL_VIEWPORT, savedViewport);
+    GLboolean savedDepthTest = glIsEnabled(GL_DEPTH_TEST);
+    GLboolean savedDepthMask = GL_FALSE;
+    glGetBooleanv(GL_DEPTH_WRITEMASK, &savedDepthMask);
 
     glBindFramebuffer(GL_FRAMEBUFFER, m_CaptureFbo);
     glViewport(0, 0, kSourceSize, kSourceSize);
@@ -301,7 +304,8 @@ void IBLProbe::CaptureSky(SkyRenderer* skyRenderer,
 
     glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(savedFbo));
     glViewport(savedViewport[0], savedViewport[1], savedViewport[2], savedViewport[3]);
-    glDepthMask(GL_TRUE);
+    if (savedDepthTest) glEnable(GL_DEPTH_TEST); else glDisable(GL_DEPTH_TEST);
+    glDepthMask(savedDepthMask);
 }
 
 void IBLProbe::DrawFilterPass(GLuint targetFbo, GLenum attachment,
@@ -328,6 +332,8 @@ void IBLProbe::DrawFilterPass(GLuint targetFbo, GLenum attachment,
     glBindTexture(GL_TEXTURE_CUBE_MAP, m_SourceMap);
     glBindVertexArray(m_FilterVAO);
     glDrawArrays(GL_TRIANGLES, 0, 3);
+
+    glDepthMask(GL_TRUE);
 }
 
 void IBLProbe::FilterIrradiance()
@@ -359,7 +365,9 @@ void IBLProbe::Update(SkyRenderer* skyRenderer,
 {
     if (!m_Ready && !Init()) return;
     ++m_FrameCounter;
-    if (!force && (m_FrameCounter % kUpdateIntervalFrames) != 0) return;
+    // So atualiza quando sujo ou forçado. Nao atualiza automaticamente
+    // a cada 5 frames — isso causava flicker por read-while-write.
+    if (!force && !m_Dirty) return;
 
     // O caller (Renderer::Render) espera o FBO de destino continuar bound.
     GLint savedFbo = 0;
@@ -369,8 +377,15 @@ void IBLProbe::Update(SkyRenderer* skyRenderer,
     FilterIrradiance();
     FilterSpecular();
 
+    // Sincroniza: garante que o driver finalizou as escritas no cubemap
+    // antes de sair (em OpenGL 3.3 sem compute shaders, Finish e a
+    // unica barreira confiavel para evitar read-while-write flicker).
+    glFinish();
+
     glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(savedFbo));
     glBindVertexArray(0);
     glUseProgram(0);
     glActiveTexture(GL_TEXTURE0);
+
+    m_Dirty = false;
 }

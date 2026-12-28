@@ -3,8 +3,8 @@ name: Build Marae Engine for Linux
 # Gera o binario portatil para Linux x64 e o anexa a um Release do GitHub.
 #
 # Como usar:
-#   git tag marae-linux-x64-2026.12.17
-#   git push origin marae-linux-x64-2026.12.17
+#   git tag v0.1.0
+#   git push origin v0.1.0
 # O workflow compila no runner Ubuntu, cria o Release da tag (se ainda nao
 # existir) e anexa MaraeEngine-Linux-x64-Portable.tar.gz.
 #
@@ -15,7 +15,7 @@ name: Build Marae Engine for Linux
 on:
   push:
     tags:
-      - "marae-linux-x64-*"
+      - "v*"
   workflow_dispatch:
     inputs:
       release_tag:
@@ -25,6 +25,10 @@ on:
 
 permissions:
   contents: write
+
+concurrency:
+  group: release-${{ github.event.inputs.release_tag || github.ref_name }}
+  cancel-in-progress: false
 
 jobs:
   build-linux:
@@ -51,6 +55,11 @@ jobs:
       - name: Build MaraeEngine
         run: cmake --build build --target MaraeEngine --parallel "$(nproc)"
 
+      - name: Install .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
       - name: Assemble portable package
         run: |
           set -euo pipefail
@@ -61,6 +70,9 @@ jobs:
 
           strip build/bin/MaraeEngine
           install -m 0755 build/bin/MaraeEngine "$PKG/bin/MaraeEngine"
+
+          dotnet publish MaraeEngine.Scripting/MaraeEngine.Scripting.csproj \
+            --configuration Release --output "$PKG/ScriptRuntime"
 
           # Recursos carregados em runtime a partir do diretorio de trabalho.
           mkdir -p "$PKG/Engine/Localization"
@@ -77,7 +89,7 @@ jobs:
           cp LICENSE "$PKG/" 2>/dev/null || true
           cp THIRD_PARTY_NOTICES.md "$PKG/" 2>/dev/null || true
           cp OPEN_SOURCE_NOTICE.md "$PKG/" 2>/dev/null || true
-          cp website/downloads/LEIA-ME-Linux.txt "$PKG/LEIA-ME.txt"
+          cp website/downloads/README-Linux.txt "$PKG/README.txt"
 
           cat > "$PKG/MaraeEngine.sh" <<'LAUNCHER'
           #!/usr/bin/env bash
@@ -105,6 +117,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.release_tag || github.ref_name }}
-          name: Marae Engine Linux x64
+          name: Marae Engine ${{ github.event.inputs.release_tag || github.ref_name }}
           files: MaraeEngine-Linux-x64-Portable.tar.gz
           fail_on_unmatched_files: true

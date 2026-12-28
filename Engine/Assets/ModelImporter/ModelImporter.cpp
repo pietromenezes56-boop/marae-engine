@@ -607,13 +607,19 @@ Entity* ModelImporter::ImportToScene(const std::string& filepath, Scene& scene, 
     }
 
     entity.PickingRadius = data.BoundingRadius;
-    if (data.SkeletalAsset && !data.SkeletalAsset->Clips.empty())
+    if (data.SkeletalAsset && (!data.SkeletalAsset->Clips.empty() ||
+                               !data.SkeletalAsset->JointNodeIndices.empty()))
     {
         AnimationComponent& animation = entity.GetAnimationComponent();
         animation.ImportedAsset = data.SkeletalAsset;
-        animation.Clip = data.SkeletalAsset->Clips.front();
-        animation.ImportedClipName = animation.Clip->Name;
-        animation.PlayOnStart = true;
+        if (!data.SkeletalAsset->Clips.empty())
+        {
+            animation.Clip = data.SkeletalAsset->Clips.front();
+            animation.ImportedClipName = animation.Clip->Name;
+            animation.PlayOnStart = true;
+        }
+        animation.SkinMatrices.assign(
+            std::min<size_t>(data.SkeletalAsset->JointNodeIndices.size(), 48), glm::mat4(1.0f));
     }
     return &entity;
 }

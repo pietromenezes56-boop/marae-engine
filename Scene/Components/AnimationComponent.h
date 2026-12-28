@@ -10,6 +10,26 @@
 
 struct AnimationComponent
 {
+	// Body and joint data are mapped to imported glTF skin joints. Runtime
+	// position/velocity are not serialized; authoring values are.
+	struct RagdollBody
+	{
+		int NodeIndex = -1;
+		int ParentBodyIndex = -1;
+		bool Enabled = true;
+		float Mass = 1.0f;
+		float Radius = 0.08f;
+		float Friction = 0.65f;
+		float Restitution = 0.05f;
+		float MaxSwingDegrees = 150.0f;
+		float RestLength = 0.0f;
+		glm::vec3 RestDirection{ 0.0f, 1.0f, 0.0f };
+		glm::vec3 BindPosition{ 0.0f };
+		bool BindPoseValid = false;
+		glm::vec3 WorldPosition{ 0.0f };
+		glm::vec3 Velocity{ 0.0f };
+	};
+
 	// Curvas de suavização usadas tanto na amostragem do clip quanto no
 	// cruzamento entre estados. Brake ("Frear") desacelera forte no fim, para
 	// o movimento/escala chegar macio ao novo estado.
@@ -55,6 +75,14 @@ struct AnimationComponent
 	const AnimationClip* CachedSkinClip = nullptr;
 	float CachedSkinSampleTime = -1.0f;
 	std::string ImportedClipName;
+	bool RagdollEnabled = false;
+	bool RagdollSimulating = false;
+	float RagdollGravityScale = 1.0f;
+	float RagdollBlend = 1.0f;
+	int RagdollSolverIterations = 6;
+	float RagdollAccumulator = 0.0f;
+	bool RagdollRuntimeInitialized = false;
+	std::vector<RagdollBody> RagdollBodies;
 	float Time = 0.0f;
 	float Speed = 1.0f;
 	float Weight = 1.0f; // for blending

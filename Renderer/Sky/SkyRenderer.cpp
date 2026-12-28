@@ -489,7 +489,10 @@ void SkyRenderer::Render(
         sunColor = sample.Color;
         sunIntensity = sample.Intensity;
         moonDirection = -sample.RayDirection;
-        moonIntensity = std::max(0.0f, lighting.Moon.Intensity) * sample.Night * 0.12f;
+        // Keep the moon disc perceptible in the sky at the Inspector's authored
+        // intensity. The 0.12 factor belongs to its weak surface illumination,
+        // not to the visible celestial disc.
+        moonIntensity = std::max(0.0f, lighting.Moon.Intensity) * sample.Night;
         if (lighting.Moon.UseTemperature)
             moonColor *= LightingSystem::ColorTemperatureToRGB(lighting.Moon.TemperatureKelvin);
         skyAmbientFactor = 0.025f + 0.975f * sample.Daylight;

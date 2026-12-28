@@ -60,7 +60,8 @@ public:
     // da consulta e o modo trigger selecionado.
     static bool Raycast(Scene& scene, const Vector3& origin, const Vector3& direction,
                         float maxDistance, uint32_t layerMask, bool includeTriggers,
-                        RaycastHit& hit);
+                        RaycastHit& hit, uint64_t ignoredEntityID = 0,
+                        int queryPhysicsLayer = -1);
 
     static int RunRegressionTests();
 

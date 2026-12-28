@@ -63,6 +63,8 @@ void Entity::CopyDataFrom(const Entity& source)
     m_HasParticleSystem = source.m_HasParticleSystem;
     m_AIComponent = source.m_AIComponent;
     m_HasAI = source.m_HasAI;
+    m_CharacterController = source.m_CharacterController;
+    m_HasCharacterController = source.m_HasCharacterController;
     PickingRadius = source.PickingRadius;
     Active = source.Active;
     Opacity = source.Opacity;

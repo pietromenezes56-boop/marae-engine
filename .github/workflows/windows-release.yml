@@ -1,0 +1,78 @@
+name: Build Marae Engine for Windows
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Existing release tag to attach the Windows package to."
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.inputs.release_tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Check out release source
+        uses: actions/checkout@v4
+
+      - name: Install .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Configure CMake
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+
+      - name: Build engine
+        run: cmake --build build --config Release --target MaraeEngine --parallel 2
+
+      - name: Assemble portable package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $package = Join-Path $env:GITHUB_WORKSPACE "MaraeEngine-Windows"
+          New-Item -ItemType Directory -Force -Path $package | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $package "Assets") | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $package "Engine/Localization") | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $package "Editor/Branding") | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $package "Editor/Thumbnails/Icons") | Out-Null
+
+          $binary = Join-Path $env:GITHUB_WORKSPACE "build/bin/Release/MaraeEngine.exe"
+          if (-not (Test-Path -LiteralPath $binary)) {
+            $binary = Join-Path $env:GITHUB_WORKSPACE "build/bin/MaraeEngine.exe"
+          }
+          if (-not (Test-Path -LiteralPath $binary)) { throw "CMake did not produce MaraeEngine.exe." }
+          Copy-Item -LiteralPath $binary -Destination (Join-Path $package "MaraeEngine.exe")
+          Copy-Item -Path "Assets/*" -Destination (Join-Path $package "Assets") -Recurse -Force
+          Copy-Item -Path "Engine/Localization/langs" -Destination (Join-Path $package "Engine/Localization") -Recurse -Force
+          Copy-Item -Path "Editor/Branding/*" -Destination (Join-Path $package "Editor/Branding") -Recurse -Force
+          Copy-Item -Path "Editor/Thumbnails/Icons/*" -Destination (Join-Path $package "Editor/Thumbnails/Icons") -Recurse -Force
+          dotnet publish "MaraeEngine.Scripting/MaraeEngine.Scripting.csproj" --configuration Release --output (Join-Path $package "ScriptRuntime")
+          Copy-Item LICENSE, TERMS_OF_USE.md, THIRD_PARTY_NOTICES.md, OPEN_SOURCE_NOTICE.md -Destination $package
+          Copy-Item "website/downloads/README-Windows.txt" -Destination (Join-Path $package "README.txt")
+          Compress-Archive -Path (Join-Path $package "*") -DestinationPath (Join-Path $env:GITHUB_WORKSPACE "MaraeEngine-Windows-x64-Portable.zip") -CompressionLevel Optimal -Force
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MaraeEngine-Windows-x64-Portable
+          path: MaraeEngine-Windows-x64-Portable.zip
+
+      - name: Attach to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/') || github.event.inputs.release_tag != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.release_tag || github.ref_name }}
+          name: Marae Engine ${{ github.event.inputs.release_tag || github.ref_name }}
+          files: MaraeEngine-Windows-x64-Portable.zip
+          fail_on_unmatched_files: true

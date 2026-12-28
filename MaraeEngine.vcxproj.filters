@@ -285,6 +285,15 @@
     <ClCompile Include="Engine\Systems\AnimationSystem.cpp">
       <Filter>Arquivos de Origem</Filter>
     </ClCompile>
+    <ClCompile Include="Engine\Systems\CharacterControllerSystem.cpp">
+      <Filter>Arquivos de Origem</Filter>
+    </ClCompile>
+    <ClInclude Include="Engine\Systems\CharacterControllerSystem.h">
+      <Filter>Arquivos de Cabeçalho</Filter>
+    </ClInclude>
+    <ClInclude Include="Scene\Components\CharacterControllerComponent.h">
+      <Filter>Arquivos de Cabeçalho</Filter>
+    </ClInclude>
     <ClCompile Include="Engine\AI\AISystem.cpp">
       <Filter>Engine</Filter>
     </ClCompile>

@@ -220,6 +220,7 @@
     <ClCompile Include="Engine\Localization\Localization.cpp" />
     <ClCompile Include="Engine\Legal\LegalNotice.cpp" />
     <ClCompile Include="Engine\Systems\AnimationSystem.cpp" />
+    <ClCompile Include="Engine\Systems\CharacterControllerSystem.cpp" />
     <ClCompile Include="Engine\Navigation\NavigationSystem.cpp" />
     <ClCompile Include="Engine\AI\AISystem.cpp" />
     <ClCompile Include="Engine\Input\InputMap.cpp" />

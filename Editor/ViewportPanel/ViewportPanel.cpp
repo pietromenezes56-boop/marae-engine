@@ -2348,14 +2348,15 @@ namespace
 
     static void DrawRagdollOverlay(
         const AnimationComponent& animation,
+        const glm::mat4& entityWorld,
+        bool useSimulationPose,
         const glm::mat4& view,
         const glm::mat4& projection,
         const ImVec2& imageMin,
         const ImVec2& imageMax,
         ImDrawList* drawList)
     {
-        if (!animation.RagdollEnabled || !animation.RagdollSimulating ||
-            animation.RagdollBodies.empty() || !drawList)
+        if (!animation.RagdollEnabled || animation.RagdollBodies.empty() || !drawList)
             return;
 
         const glm::mat4 inverseView = glm::inverse(view);
@@ -2371,12 +2372,16 @@ namespace
 
         for (const auto& body : animation.RagdollBodies)
         {
-            if (!body.Enabled || !std::isfinite(body.WorldPosition.x) ||
-                !std::isfinite(body.WorldPosition.y) || !std::isfinite(body.WorldPosition.z))
+            if (!body.Enabled || (!useSimulationPose && !body.BindPoseValid))
                 continue;
+            const glm::vec3 bodyPosition = useSimulationPose
+                ? body.WorldPosition
+                : glm::vec3(entityWorld * glm::vec4(body.BindPosition, 1.0f));
+            if (!std::isfinite(bodyPosition.x) || !std::isfinite(bodyPosition.y) ||
+                !std::isfinite(bodyPosition.z)) continue;
 
             ImVec2 center{};
-            if (!projectWorld(body.WorldPosition, center))
+            if (!projectWorld(bodyPosition, center))
                 continue;
 
             constexpr int segments = 16;
@@ -2386,7 +2391,7 @@ namespace
             {
                 const float angle = 6.28318530718f * static_cast<float>(segment) /
                     static_cast<float>(segments);
-                const glm::vec3 point = body.WorldPosition + body.Radius *
+                const glm::vec3 point = bodyPosition + body.Radius *
                     (cameraRight * std::cos(angle) + cameraUp * std::sin(angle));
                 ImVec2 screen{};
                 const bool valid = projectWorld(point, screen);
@@ -2404,11 +2409,17 @@ namespace
                 if (parent.Enabled)
                 {
                     ImVec2 parentScreen{};
-                    if (projectWorld(parent.WorldPosition, parentScreen))
+                    const glm::vec3 parentPosition = useSimulationPose
+                        ? parent.WorldPosition
+                        : glm::vec3(entityWorld * glm::vec4(parent.BindPosition, 1.0f));
+                    if (projectWorld(parentPosition, parentScreen))
                         drawList->AddLine(parentScreen, center, IM_COL32(255, 205, 75, 190), 1.2f);
                 }
             }
         }
+        if (!useSimulationPose)
+            drawList->AddText(ImVec2(imageMin.x + 12.0f, imageMin.y + 32.0f),
+                IM_COL32(100, 225, 255, 230), "RAGDOLL RIG PREVIEW");
     }
 
     static void DrawColliderOverlay(
@@ -3457,12 +3468,16 @@ void ViewportPanel::Draw(Application& app)
                 ImGui::GetWindowDrawList());
         }
 
-        if (app.GetEditorState() == Application::EditorState::Play && !modeling &&
+        if (!modeling &&
             selectedIndex >= 0 && selectedIndex < static_cast<int>(entities.size()))
         {
+            Entity& ragdollEntity = const_cast<Entity&>(entities[static_cast<size_t>(selectedIndex)]);
+            const bool useSimulationPose = app.GetEditorState() == Application::EditorState::Play &&
+                ragdollEntity.GetAnimationComponent().RagdollSimulating;
             DrawRagdollOverlay(
-                entities[static_cast<size_t>(selectedIndex)].GetAnimationComponent(),
-                view, projection, imageMin, imageMax, ImGui::GetWindowDrawList());
+                ragdollEntity.GetAnimationComponent(), GetEntityWorldMatrix(ragdollEntity),
+                useSimulationPose, view, projection, imageMin, imageMax,
+                ImGui::GetWindowDrawList());
         }
 
         constexpr bool showPhysicsPlayDebugOverlays = false;

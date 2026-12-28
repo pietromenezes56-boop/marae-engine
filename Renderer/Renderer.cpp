@@ -3,6 +3,7 @@
 #include "../Scene/Scene/Scene.h"
 #include "../Scene/Camera/Camera.h"
 #include "../Engine/Lighting/LightingManager.h"
+#include "../Engine/Lighting/LightingSystem.h"
 #include "../Scene/Components/GlobalLightComponent.h"
 #include "../Scene/Components/MaterialComponent.h"
 #include "../Scene/Entity/Entity.h"
@@ -779,8 +780,8 @@ void Renderer::Render(
     // IBL: atualiza o probe de ambiente (ceu -> cubemap -> irradiancia/GGX)
     // antes do passe principal. Ativo somente com iluminacao de ambiente
     // ligada e fora do modo 2D do editor.
-    const bool iblEnabled = !editor2DMode && !modelingIsolation &&
-        lightingSettings.EnvironmentLighting && m_IBLProbe.IsReady();
+    // TEMPORARIO: desabilitado para investigar flicker
+    const bool iblEnabled = false;
     if (iblEnabled)
     {
         m_IBLProbe.Update(&m_SkyRenderer, scene.GetLightingManager(),
@@ -810,14 +811,45 @@ void Renderer::Render(
     BlendedSettings settings = BuildFallbackFromGlobalLight(globalLight, ambientLight, shadowIntensity);
     settings.Global.SunDirection = scene.GetLightingManager().Sun.Direction;
 
+    // The scene renderer and the post-processing effects must share the same
+    // moving celestial source. Keeping the compositor on the authored static
+    // Sun.Direction during day/night made the rays and lens flare appear at a
+    // second, stale sun position.
+    glm::vec3 effectSunRadiance(
+        std::max(0.0f, scene.GetLightingManager().Sun.Color.X) *
+            std::max(0.0f, scene.GetLightingManager().Sun.Intensity),
+        std::max(0.0f, scene.GetLightingManager().Sun.Color.Y) *
+            std::max(0.0f, scene.GetLightingManager().Sun.Intensity),
+        std::max(0.0f, scene.GetLightingManager().Sun.Color.Z) *
+            std::max(0.0f, scene.GetLightingManager().Sun.Intensity));
+    const LightingSettings& celestialSettings = scene.GetLightingManager().Settings;
+    if (celestialSettings.Enabled && celestialSettings.DayNightCycleEnabled)
+    {
+        const DayNightSample celestial = LightingSystem::EvaluateDayNightCycle(celestialSettings);
+        glm::vec3 direction = celestial.RayDirection;
+        if (celestial.Daylight > 0.08f)
+        {
+            effectSunRadiance = celestial.Color * celestial.Intensity;
+        }
+        else
+        {
+            direction = -direction;
+            glm::vec3 moonColor(
+                scene.GetLightingManager().Moon.Color.X,
+                scene.GetLightingManager().Moon.Color.Y,
+                scene.GetLightingManager().Moon.Color.Z);
+            if (scene.GetLightingManager().Moon.UseTemperature)
+                moonColor *= LightingSystem::ColorTemperatureToRGB(
+                    scene.GetLightingManager().Moon.TemperatureKelvin);
+            effectSunRadiance = moonColor *
+                (std::max(0.0f, scene.GetLightingManager().Moon.Intensity) * celestial.Night * 0.12f);
+        }
+        settings.Global.SunDirection = Vector3(direction.x, direction.y, direction.z);
+    }
+
     if (useSceneEffectsComposite)
     {
-        const DirectionalLight& sun = scene.GetLightingManager().Sun;
-        const float sunIntensity = std::max(0.0f, sun.Intensity);
-        m_PostPipeline.SetSunRadiance(glm::vec3(
-            std::max(0.0f, sun.Color.X) * sunIntensity,
-            std::max(0.0f, sun.Color.Y) * sunIntensity,
-            std::max(0.0f, sun.Color.Z) * sunIntensity));
+        m_PostPipeline.SetSunRadiance(effectSunRadiance);
         m_PostPipeline.SetVolumeShadows(
             m_SceneRenderer.GetVolumeShadowMaps(),
             m_SceneRenderer.GetVolumeShadowMatrices().data(),

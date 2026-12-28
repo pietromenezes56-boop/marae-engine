@@ -13,6 +13,7 @@
 #include <memory>
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <unordered_set>
 #include <filesystem>
 #include <functional>
@@ -24,6 +25,7 @@
 #include "../../Engine/Audio/Mixer/AudioMixer.h"
 #include "../../Renderer/Mesh/MeshCache.h"
 #include "../../Renderer/MeshFactory/MeshFactory.h"
+#include "../../Renderer/Shader/Shader.h"
 #include "../Modeling/ModelingOperations.h"
 #include "../Modeling/MeshTopology.h"
 #include "../Modeling/ModelingSelection.h"
@@ -1281,8 +1283,11 @@ namespace
         while (ImGui::CalcTextSize((leading + " ").c_str()).x < fontSize + 6.0f)
             leading += " ";
         const std::string fullLabel = leading + (label ? label : "");
+        // The default is only applied once. ImCond_None forced the authored
+        // state every frame, making every Global Light section impossible to
+        // toggle with the mouse.
         if (tooltip && *tooltip)
-            ImGui::SetNextItemOpen(defaultOpen, ImGuiCond_None);
+            ImGui::SetNextItemOpen(defaultOpen, ImGuiCond_FirstUseEver);
 
         ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.20f, 0.45f, 0.78f, 0.88f));
         const bool open = ImGui::CollapsingHeader(fullLabel.c_str(), flags);
@@ -2904,6 +2909,51 @@ void InspectorPanel::DrawPhysicsInspector(
             angularVelocity[0], angularVelocity[1], angularVelocity[2]);
         app.MarkDirty();
     }
+
+    if (entity.HasCharacterController() && ImGui::CollapsingHeader(
+            UI("3D Character Controller##Physics"), ImGuiTreeNodeFlags_DefaultOpen))
+    {
+        CharacterControllerComponent& controller = entity.GetCharacterController();
+        bool controllerChanged = false;
+        controllerChanged |= ImGui::Checkbox(UI("Enabled##CharacterController"), &controller.Enabled);
+        controllerChanged |= ImGui::Checkbox(UI("Camera-relative movement##CharacterController"),
+                                             &controller.CameraRelative);
+        controllerChanged |= ImGui::SliderFloat(UI("Move speed##CharacterController"),
+            &controller.MoveSpeed, 0.0f, 20.0f, "%.2f m/s");
+        controllerChanged |= ImGui::SliderFloat(UI("Jump speed##CharacterController"),
+            &controller.JumpSpeed, 0.0f, 15.0f, "%.2f m/s");
+        controllerChanged |= ImGui::SliderFloat(UI("Air control##CharacterController"),
+            &controller.AirControl, 0.0f, 1.0f, "%.2f");
+        controllerChanged |= ImGui::SliderFloat(UI("Maximum slope##CharacterController"),
+            &controller.MaxSlopeDegrees, 0.0f, 89.0f, "%.0f deg");
+        controllerChanged |= ImGui::SliderFloat(UI("Ground probe##CharacterController"),
+            &controller.GroundProbeDistance, 0.01f, 1.0f, "%.2f m");
+
+        char horizontalAxis[64]{};
+        char verticalAxis[64]{};
+        char jumpAction[64]{};
+        std::snprintf(horizontalAxis, sizeof(horizontalAxis), "%s", controller.HorizontalAxis.c_str());
+        std::snprintf(verticalAxis, sizeof(verticalAxis), "%s", controller.VerticalAxis.c_str());
+        std::snprintf(jumpAction, sizeof(jumpAction), "%s", controller.JumpAction.c_str());
+        if (ImGui::InputText(UI("Horizontal axis##CharacterController"), horizontalAxis, sizeof(horizontalAxis)))
+        {
+            controller.HorizontalAxis = horizontalAxis;
+            controllerChanged = true;
+        }
+        if (ImGui::InputText(UI("Vertical axis##CharacterController"), verticalAxis, sizeof(verticalAxis)))
+        {
+            controller.VerticalAxis = verticalAxis;
+            controllerChanged = true;
+        }
+        if (ImGui::InputText(UI("Jump action##CharacterController"), jumpAction, sizeof(jumpAction)))
+        {
+            controller.JumpAction = jumpAction;
+            controllerChanged = true;
+        }
+        ImGui::TextDisabled(UI("Default Input Map: WASD / arrows + Space. Play mode only."));
+        if (controllerChanged)
+            app.MarkDirty();
+    }
 }
 
 void InspectorPanel::DrawAnimationInspector(
@@ -2915,6 +2965,78 @@ void InspectorPanel::DrawAnimationInspector(
 	bool changed = false;
 	changed |= ImGui::Checkbox((std::string(L("common.enabled")) + "##Animation").c_str(), &anim.Enabled);
 	changed |= ImGui::Checkbox(UI("Executar ao iniciar Play##AnimationAutoStart"), &anim.PlayOnStart);
+
+	if (anim.ImportedAsset && !anim.ImportedAsset->JointNodeIndices.empty())
+	{
+		ImGui::Separator();
+		ImGui::TextUnformatted(UI("Character Skeleton / Ragdoll"));
+		ImGui::Text(UI("Imported joints: %d (GPU skinning limit: %d)"),
+			static_cast<int>(anim.ImportedAsset->JointNodeIndices.size()), Shader::MAX_SKIN_JOINTS);
+		if (ImGui::Button(UI("Generate default physics bodies##RagdollGenerate"), ImVec2(-1.0f, 0.0f)))
+		{
+			if (AnimationSystem::BuildDefaultRagdoll(entity)) changed = true;
+		}
+		if (!anim.RagdollBodies.empty())
+		{
+			if (anim.RagdollSimulating)
+			{
+				if (ImGui::Button(UI("Stop ragdoll##RagdollStop"), ImVec2(-1.0f, 0.0f)))
+				{
+					AnimationSystem::StopRagdoll(entity);
+					changed = true;
+				}
+			}
+			else if (ImGui::Button(UI("Start ragdoll in Play##RagdollStart"), ImVec2(-1.0f, 0.0f)))
+			{
+				if (AnimationSystem::StartRagdoll(entity)) changed = true;
+			}
+			ImGui::TextWrapped(UI("Articulated PBD bodies use the scene collision layers and masks. Start, then press Play to simulate."));
+			changed |= ImGui::SliderFloat(UI("Physics blend##RagdollBlend"), &anim.RagdollBlend, 0.0f, 1.0f, "%.2f");
+			changed |= ImGui::SliderFloat(UI("Gravity scale##RagdollGravity"), &anim.RagdollGravityScale, 0.0f, 8.0f, "%.2f");
+			changed |= ImGui::SliderInt(UI("Constraint iterations##RagdollIterations"), &anim.RagdollSolverIterations, 2, 12);
+			if (ImGui::TreeNode(UI("Bone bodies and joint limits##RagdollBodies")))
+			{
+				for (size_t bodyIndex = 0; bodyIndex < anim.RagdollBodies.size(); ++bodyIndex)
+				{
+					auto& body = anim.RagdollBodies[bodyIndex];
+					const bool validNode = body.NodeIndex >= 0 &&
+						static_cast<size_t>(body.NodeIndex) < anim.ImportedAsset->Nodes.size();
+					const std::string bodyName = validNode
+						? anim.ImportedAsset->Nodes[static_cast<size_t>(body.NodeIndex)].Name
+						: std::string("Invalid bone");
+					ImGui::PushID(static_cast<int>(bodyIndex));
+					if (ImGui::TreeNode("##RagdollBone", "%s", bodyName.c_str()))
+					{
+						changed |= ImGui::Checkbox(UI("Simulated##RagdollBoneEnabled"), &body.Enabled);
+						changed |= ImGui::DragFloat(UI("Mass##RagdollBodyMass"), &body.Mass,
+							0.05f, 0.01f, 10000.0f, "%.2f kg");
+						changed |= ImGui::DragFloat(UI("Collision radius##RagdollBodyRadius"), &body.Radius,
+							0.005f, 0.005f, 10.0f, "%.3f m");
+						changed |= ImGui::SliderFloat(UI("Friction##RagdollBodyFriction"), &body.Friction,
+							0.0f, 1.0f, "%.2f");
+						changed |= ImGui::SliderFloat(UI("Restitution##RagdollBodyRestitution"), &body.Restitution,
+							0.0f, 1.0f, "%.2f");
+						changed |= ImGui::SliderFloat(UI("Max swing##RagdollSwing"),
+							&body.MaxSwingDegrees, 0.0f, 180.0f, "%.0f deg");
+						if (body.ParentBodyIndex >= 0 &&
+							static_cast<size_t>(body.ParentBodyIndex) < anim.RagdollBodies.size())
+						{
+							const auto& parentBody = anim.RagdollBodies[static_cast<size_t>(body.ParentBodyIndex)];
+							if (parentBody.NodeIndex >= 0 && static_cast<size_t>(parentBody.NodeIndex) < anim.ImportedAsset->Nodes.size())
+								ImGui::Text(UI("Parent: %s | Rest length: %.3f m"),
+									anim.ImportedAsset->Nodes[static_cast<size_t>(parentBody.NodeIndex)].Name.c_str(), body.RestLength);
+						}
+						else ImGui::TextUnformatted(UI("Root body"));
+						ImGui::TreePop();
+					}
+					ImGui::PopID();
+				}
+				ImGui::TreePop();
+			}
+		}
+		else
+			ImGui::TextDisabled(UI("Generate bodies to configure mass, radius, and joint swing limits."));
+	}
 
 	if (!anim.Clip || anim.Clip->Name.empty())
 	{
@@ -3271,6 +3393,10 @@ void InspectorPanel::DrawComponentInspector(
     else if ((componentID & mask) == 0x900000000ULL)
     {
         DrawGlobalScriptInspector(app, entity);
+    }
+    else if ((componentID & mask) == 0xA00000000ULL)
+    {
+        DrawPhysicsInspector(app, entity);
     }
 }
 
@@ -4940,73 +5066,23 @@ void InspectorPanel::Draw(Application& app)
             ImGui::TextColored(ImVec4(0.6f, 0.8f, 1.0f, 1.0f), L("component.add"));
             ImGui::Separator();
 
-            // Criar formas/câmeras cria novas entidades na cena; não anexa
-            // geometria ao objeto atualmente inspecionado.
-            MaraeUI::DrawIconLabel(MaraeUI::EditorIcon::Cube,
-                UI("Criar objeto na cena"), ImVec4(0.75f, 0.82f, 0.92f, 1.0f));
-            ImGui::Separator();
-            const auto createSceneObject = [&](const char* label, MaraeUI::EditorIcon icon,
-                const auto& create)
+            if (ImGui::CollapsingHeader(UI("Script##InspectorAddScript"), 0))
             {
-                if (MaraeUI::IconMenuItem(icon, label))
+                ScriptComponent& sc = entity.GetScriptComponent();
+                if (sc.ScriptPath.empty())
                 {
-                    create();
-                    ImGui::CloseCurrentPopup();
+                    if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Script, UI("Novo script C#"))) { app.CreateScriptForSelectedEntity(false); ImGui::CloseCurrentPopup(); }
+                    if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Script, UI("Novo script Liodas"))) { app.CreateScriptForSelectedEntity(true); ImGui::CloseCurrentPopup(); }
+                    if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Script, UI("Abrir no VS Code"))) { app.CreateScriptForSelectedEntity(); app.OpenSelectedScriptInVSCode(); ImGui::CloseCurrentPopup(); }
                 }
-            };
-
-            if (!app.Is2DWorldMode())
-            {
-                createSceneObject(UI("Cubo"), MaraeUI::EditorIcon::Cube, [&]() { app.CreateCubeEntity(); });
-                createSceneObject(UI("Esfera"), MaraeUI::EditorIcon::Sphere, [&]() { app.CreateSphereEntity(); });
-                createSceneObject(UI("Cilindro"), MaraeUI::EditorIcon::Cylinder, [&]() { app.CreateCylinderEntity(); });
-                createSceneObject(UI("Cone"), MaraeUI::EditorIcon::Cone, [&]() { app.CreateConeEntity(); });
-                createSceneObject(UI("Cápsula"), MaraeUI::EditorIcon::Capsule, [&]() { app.CreateCapsuleEntity(); });
-                createSceneObject(UI("Torus"), MaraeUI::EditorIcon::Torus, [&]() { app.CreateTorusEntity(); });
-                createSceneObject(UI("Wedge"), MaraeUI::EditorIcon::Wedge, [&]() { app.CreateWedgeEntity(); });
+                else
+                    ImGui::TextDisabled(UI("  Script: %s"), sc.ScriptPath.c_str());
             }
-
-            // Catalogo de objetos 2D: formas primitivas prontas para usar.
-            MaraeUI::DrawIconLabel(MaraeUI::EditorIcon::Image,
-                UI("Objetos 2D"), ImVec4(0.72f, 0.88f, 1.0f, 1.0f));
-            ImGui::Separator();
-            createSceneObject(UI("Quad / Plano 2D"), MaraeUI::EditorIcon::Image, [&]() { app.CreateQuadEntity(); });
-            createSceneObject(UI("Triângulo 2D"), MaraeUI::EditorIcon::Triangle, [&]() { app.CreateTriangleEntity(); });
-            createSceneObject(UI("Círculo 2D"), MaraeUI::EditorIcon::Circle, [&]() { app.Create2DShapeEntity("Circle2D"); });
-            createSceneObject(UI("Pentágono 2D"), MaraeUI::EditorIcon::Pentagon, [&]() { app.Create2DShapeEntity("Pentagon2D"); });
-            createSceneObject(UI("Hexágono 2D"), MaraeUI::EditorIcon::Hexagon, [&]() { app.Create2DShapeEntity("Hexagon2D"); });
-            createSceneObject(UI("Octógono 2D"), MaraeUI::EditorIcon::Octagon, [&]() { app.Create2DShapeEntity("Octagon2D"); });
-            createSceneObject(UI("Losango 2D"), MaraeUI::EditorIcon::Diamond, [&]() { app.Create2DShapeEntity("Diamond2D"); });
-            createSceneObject(UI("Estrela 2D"), MaraeUI::EditorIcon::Star, [&]() { app.Create2DShapeEntity("Star2D"); });
-            ImGui::Dummy({0.f, 4.f});
-            if (!app.Is2DWorldMode())
-            {
-                createSceneObject(UI("Plano 3D"), MaraeUI::EditorIcon::Plane, [&]() { app.CreatePlaneEntity(); });
-                createSceneObject(UI("Câmera"), MaraeUI::EditorIcon::Camera, [&]() { app.CreateCameraEntity(); });
-            }
-            ImGui::Dummy({0.f, 4.f});
-            ImGui::Separator();
-
-            // Script
-            MaraeUI::DrawIconLabel(MaraeUI::EditorIcon::Script, "Script", ImVec4(0.4f, 1.0f, 0.6f, 1.0f));
-            ImGui::Separator();
-            ScriptComponent& sc = entity.GetScriptComponent();
-            if (sc.ScriptPath.empty())
-            {
-                if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Script, UI("Novo script C#"))) { app.CreateScriptForSelectedEntity(false); ImGui::CloseCurrentPopup(); }
-                if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Script, UI("Novo script Liodas"))) { app.CreateScriptForSelectedEntity(true); ImGui::CloseCurrentPopup(); }
-                if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Script, UI("Abrir no VS Code"))) { app.CreateScriptForSelectedEntity(); app.OpenSelectedScriptInVSCode(); ImGui::CloseCurrentPopup(); }
-            }
-            else
-                ImGui::TextDisabled(UI("  Script: %s"), sc.ScriptPath.c_str());
-
-            ImGui::Dummy({0.f, 4.f});
 
             // Luz (apenas 3D)
-            if (!app.Is2DWorldMode())
+            if (!app.Is2DWorldMode() &&
+                ImGui::CollapsingHeader(UI("Light##InspectorAddLight"), 0))
             {
-                MaraeUI::DrawIconLabel(MaraeUI::EditorIcon::Light, UI("Luz"), ImVec4(1.0f, 0.85f, 0.3f, 1.0f));
-                ImGui::Separator();
                 if (!entity.HasLight())
                 {
                     if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Light, UI("Point Light"))) { entity.AddLight(LightType::Point); app.MarkDirty(); ImGui::CloseCurrentPopup(); }
@@ -5019,15 +5095,13 @@ void InspectorPanel::Draw(Application& app)
                     ImGui::TextDisabled(UI("  Luz já adicionada"));
                     if (ImGui::MenuItem(UI("  Remover Luz"))) { entity.RemoveLight(); app.MarkDirty(); ImGui::CloseCurrentPopup(); }
                 }
-                ImGui::Dummy({0.f, 4.f});
             }
 
             // Física usa controles próprios de acordo com o tipo de mundo.
+            if (ImGui::CollapsingHeader(
+                    app.Is2DWorldMode() ? UI("Physics 2D##InspectorAddPhysics") : UI("Physics##InspectorAddPhysics"),
+                    0))
             {
-                MaraeUI::DrawIconLabel(MaraeUI::EditorIcon::Physics,
-                    app.Is2DWorldMode() ? "Physics 2D" : "Physics",
-                    ImVec4(0.8f, 0.6f, 1.0f, 1.0f));
-                ImGui::Separator();
                 if (!entity.PhysicsEnabled)
                 {
                     if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Physics,
@@ -5040,28 +5114,46 @@ void InspectorPanel::Draw(Application& app)
                     if (ImGui::MenuItem(app.Is2DWorldMode() ? UI("  Remover corpo 2D") : UI("  Remover Rigidbody")))
                     { entity.PhysicsEnabled = false; app.MarkDirty(); ImGui::CloseCurrentPopup(); }
                 }
-                ImGui::Dummy({0.f, 4.f});
+
+            if (!app.Is2DWorldMode())
+            {
+                if (!entity.HasCharacterController())
+                {
+                    if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Physics,
+                            UI("Add 3D Character Controller")))
+                    {
+                        entity.AddCharacterController();
+                        app.MarkDirty();
+                        ImGui::CloseCurrentPopup();
+                    }
+                }
+                else if (ImGui::MenuItem(UI("  Remove Character Controller")))
+                {
+                    entity.RemoveCharacterController();
+                    app.MarkDirty();
+                    ImGui::CloseCurrentPopup();
+                }
+            }
             }
 
             // Audio Source
-            MaraeUI::DrawIconLabel(MaraeUI::EditorIcon::Audio, "Audio Source", ImVec4(0.3f, 0.8f, 1.0f, 1.0f));
-            ImGui::Separator();
-            if (!entity.HasAudio())
+            if (ImGui::CollapsingHeader(UI("Audio Source##InspectorAddAudio"), 0))
             {
-                if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Audio, UI("Adicionar Audio Source"))) { entity.AddAudio(); app.MarkDirty(); ImGui::CloseCurrentPopup(); }
+                if (!entity.HasAudio())
+                {
+                    if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Audio, UI("Adicionar Audio Source"))) { entity.AddAudio(); app.MarkDirty(); ImGui::CloseCurrentPopup(); }
+                }
+                else
+                {
+                    ImGui::TextDisabled(UI("  Audio Source já adicionado"));
+                    if (ImGui::MenuItem(UI("  Remover Audio Source"))) { app.StopAudioPreview(); entity.RemoveAudio(); app.MarkDirty(); ImGui::CloseCurrentPopup(); }
+                }
             }
-            else
-            {
-                ImGui::TextDisabled(UI("  Audio Source já adicionado"));
-                if (ImGui::MenuItem(UI("  Remover Audio Source"))) { app.StopAudioPreview(); entity.RemoveAudio(); app.MarkDirty(); ImGui::CloseCurrentPopup(); }
-            }
-            ImGui::Dummy({0.f, 4.f});
 
             // Local Light
-            if (!app.Is2DWorldMode())
+            if (!app.Is2DWorldMode() &&
+                ImGui::CollapsingHeader(UI("Local Light##InspectorAddLocalLight"), 0))
             {
-                MaraeUI::DrawIconLabel(MaraeUI::EditorIcon::Light, UI("Local Light"), ImVec4(1.0f, 0.9f, 0.4f, 1.0f));
-                ImGui::Separator();
                 ImGui::TextDisabled(UI("Configura como este objeto recebe luz"));
                 if (!entity.HasLocalLight())
                 {
@@ -5082,14 +5174,11 @@ void InspectorPanel::Draw(Application& app)
                         ImGui::CloseCurrentPopup();
                     }
                 }
-                ImGui::Dummy({0.f, 4.f});
             }
 
-            if (!app.Is2DWorldMode())
+            if (!app.Is2DWorldMode() &&
+                ImGui::CollapsingHeader(UI("Effects##InspectorAddEffects"), 0))
             {
-                MaraeUI::DrawIconLabel(MaraeUI::EditorIcon::Animation,
-                    UI("Efeitos 2D"), ImVec4(0.55f, 0.82f, 1.0f, 1.0f));
-                ImGui::Separator();
                 if (!entity.HasParticleSystem())
                 {
                     if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Animation,
@@ -5106,29 +5195,29 @@ void InspectorPanel::Draw(Application& app)
                     app.MarkDirty();
                     ImGui::CloseCurrentPopup();
                 }
-                ImGui::Dummy({0.f, 4.f});
             }
 
             // Animation
-            MaraeUI::DrawIconLabel(MaraeUI::EditorIcon::Animation, "Animation", ImVec4(1.0f, 0.6f, 0.8f, 1.0f));
-            ImGui::Separator();
-            AnimationComponent& anim = entity.GetAnimationComponent();
-            if (!anim.Clip || anim.Clip->Name.empty())
+            if (ImGui::CollapsingHeader(UI("Animation##InspectorAddAnimation"), 0))
             {
-                if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Animation, UI("Criar Animation")))
+                AnimationComponent& anim = entity.GetAnimationComponent();
+                if (!anim.Clip || anim.Clip->Name.empty())
                 {
-                    const Transform& t = entity.GetTransform();
-                    anim.SetClip(AnimationClip::CreateDefault(
-                        "New Animation", 5.0f,
-                        glm::vec3(t.Position.X, t.Position.Y, t.Position.Z),
-                        t.Rotation,
-                        glm::vec3(t.Scale.X, t.Scale.Y, t.Scale.Z)));
-                    app.MarkDirty();
-                    ImGui::CloseCurrentPopup();
+                    if (MaraeUI::IconMenuItem(MaraeUI::EditorIcon::Animation, UI("Criar Animation")))
+                    {
+                        const Transform& t = entity.GetTransform();
+                        anim.SetClip(AnimationClip::CreateDefault(
+                            "New Animation", 5.0f,
+                            glm::vec3(t.Position.X, t.Position.Y, t.Position.Z),
+                            t.Rotation,
+                            glm::vec3(t.Scale.X, t.Scale.Y, t.Scale.Z)));
+                        app.MarkDirty();
+                        ImGui::CloseCurrentPopup();
+                    }
                 }
+                else
+                    ImGui::TextDisabled(UI("  Animation já adicionada"));
             }
-            else
-                ImGui::TextDisabled(UI("  Animation já adicionada"));
 
             ImGui::EndPopup();
         }

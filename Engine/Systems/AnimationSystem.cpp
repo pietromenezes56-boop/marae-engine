@@ -3,6 +3,7 @@
 #include "../../Scene/Entity/Entity.h"
 #include "../../Scene/Components/AnimationComponent.h"
 #include "../../Renderer/Shader/Shader.h"
+#include "../Physics/PhysicsWorld.h"
 #include <glm/gtx/quaternion.hpp>
 #include <glm/glm.hpp>
 #include <cmath>
@@ -46,7 +47,9 @@ namespace
         }
     }
 
-    void UpdateImportedSkin(AnimationComponent& animation, float time)
+    void UpdateImportedSkin(AnimationComponent& animation, float time,
+                            Scene* scene = nullptr, Entity* owner = nullptr,
+                            float deltaTime = 0.0f)
     {
         const auto& asset = animation.ImportedAsset;
         if (!asset || asset->Nodes.empty() || asset->JointNodeIndices.empty()) return;
@@ -73,7 +76,9 @@ namespace
             animation.TransitionSourceNodeTranslations.size() == nodes.size() &&
             animation.TransitionSourceNodeRotations.size() == nodes.size() &&
             animation.TransitionSourceNodeScales.size() == nodes.size();
-        if (!isTransitionBlending &&
+        const bool simulateRagdoll = animation.RagdollEnabled &&
+            animation.RagdollSimulating && scene && owner && !animation.RagdollBodies.empty();
+        if (!simulateRagdoll && !isTransitionBlending &&
             animation.CachedSkinAsset == asset.get() && animation.CachedSkinClip == animation.Clip.get() &&
             animation.CachedSkinSampleTime == cacheTime && animation.SkinMatrices.size() == jointCount)
             return;
@@ -142,6 +147,218 @@ namespace
             return global[i];
         };
         for (size_t i = 0; i < nodes.size(); ++i) resolveGlobal(resolveGlobal, i);
+
+        // Position-based articulated ragdoll: bone origins are integrated at a
+        // fixed rate, parent/child distances and swing limits are solved with
+        // a small PBD loop, then bone poses are blended back into the skin.
+        if (simulateRagdoll)
+        {
+            glm::mat4 entityWorld = owner->GetTransform().WorldMatrix;
+            const glm::mat4 inverseEntityWorld = glm::inverse(entityWorld);
+            const bool validWorld = std::isfinite(entityWorld[3].x) &&
+                std::isfinite(entityWorld[3].y) && std::isfinite(entityWorld[3].z);
+            if (validWorld)
+            {
+                if (!animation.RagdollRuntimeInitialized)
+                {
+                    for (auto& body : animation.RagdollBodies)
+                    {
+                        if (body.NodeIndex < 0 || static_cast<size_t>(body.NodeIndex) >= global.size())
+                            continue;
+                        const glm::vec3 skeletonPosition(global[static_cast<size_t>(body.NodeIndex)][3]);
+                        body.WorldPosition = glm::vec3(entityWorld * glm::vec4(skeletonPosition, 1.0f));
+                        body.Velocity = glm::vec3(0.0f);
+                    }
+                    animation.RagdollRuntimeInitialized = true;
+                    animation.RagdollAccumulator = 0.0f;
+                }
+
+                constexpr float ragdollStep = 1.0f / 60.0f;
+                constexpr int maximumCatchupSteps = 6;
+                animation.RagdollAccumulator = std::min(
+                    animation.RagdollAccumulator + std::clamp(deltaTime, 0.0f, 0.1f),
+                    ragdollStep * static_cast<float>(maximumCatchupSteps));
+                int stepCount = 0;
+                const uint32_t collisionMask = owner->PhysicsCollisionMask;
+                auto resolveWorldCollision = [&](AnimationComponent::RagdollBody& body,
+                                                 const glm::vec3& previousPosition,
+                                                 glm::vec3& contactNormal)
+                {
+                    const glm::vec3 displacement = body.WorldPosition - previousPosition;
+                    const float distance = glm::length(displacement);
+                    PhysicsWorld::RaycastHit hit;
+                    bool collided = false;
+                    if (distance > 1e-5f && PhysicsWorld::Raycast(*scene,
+                        Vector3(previousPosition.x, previousPosition.y, previousPosition.z),
+                        Vector3(displacement.x / distance, displacement.y / distance, displacement.z / distance),
+                        distance + body.Radius, collisionMask, false, hit, owner->GetID(), owner->PhysicsLayer))
+                    {
+                        const glm::vec3 normal(hit.Normal.X, hit.Normal.Y, hit.Normal.Z);
+                        contactNormal = normal;
+                        body.WorldPosition = glm::vec3(hit.Point.X, hit.Point.Y, hit.Point.Z) +
+                            normal * (body.Radius + 0.002f);
+                        collided = true;
+                    }
+                    if (!collided)
+                    {
+                        if (PhysicsWorld::Raycast(*scene,
+                            Vector3(body.WorldPosition.x, body.WorldPosition.y, body.WorldPosition.z),
+                            Vector3(0.0f, -1.0f, 0.0f), body.Radius + 0.01f,
+                            collisionMask, false, hit, owner->GetID(), owner->PhysicsLayer) &&
+                            hit.Distance <= body.Radius + 0.01f)
+                        {
+                            const glm::vec3 normal(hit.Normal.X, hit.Normal.Y, hit.Normal.Z);
+                            contactNormal = normal;
+                            body.WorldPosition = glm::vec3(hit.Point.X, hit.Point.Y, hit.Point.Z) +
+                                normal * (body.Radius + 0.002f);
+                        }
+                    }
+                };
+
+                while (animation.RagdollAccumulator >= ragdollStep && stepCount++ < maximumCatchupSteps)
+                {
+                    std::vector<glm::vec3> previousPositions(animation.RagdollBodies.size());
+                    std::vector<glm::vec3> contactNormals(animation.RagdollBodies.size(), glm::vec3(0.0f));
+                    for (size_t i = 0; i < animation.RagdollBodies.size(); ++i)
+                    {
+                        auto& body = animation.RagdollBodies[i];
+                        previousPositions[i] = body.WorldPosition;
+                        if (!body.Enabled) continue;
+                        body.Velocity.y -= 9.81f * std::clamp(animation.RagdollGravityScale, 0.0f, 8.0f) * ragdollStep;
+                        body.Velocity *= std::exp(-0.08f * ragdollStep);
+                        body.WorldPosition += body.Velocity * ragdollStep;
+                        resolveWorldCollision(body, previousPositions[i], contactNormals[i]);
+                    }
+
+                    const int iterations = std::clamp(animation.RagdollSolverIterations, 2, 12);
+                    for (int iteration = 0; iteration < iterations; ++iteration)
+                    {
+                        for (size_t i = 0; i < animation.RagdollBodies.size(); ++i)
+                        {
+                            auto& child = animation.RagdollBodies[i];
+                            const int parentIndex = child.ParentBodyIndex;
+                            if (!child.Enabled || parentIndex < 0 ||
+                                static_cast<size_t>(parentIndex) >= animation.RagdollBodies.size()) continue;
+                            auto& parent = animation.RagdollBodies[static_cast<size_t>(parentIndex)];
+                            if (!parent.Enabled || child.RestLength <= 1e-5f) continue;
+                            glm::vec3 delta = child.WorldPosition - parent.WorldPosition;
+                            float length = glm::length(delta);
+                            if (length < 1e-6f) continue;
+                            glm::vec3 direction = delta / length;
+                            const glm::vec3 restDirection = glm::normalize(glm::mat3(entityWorld) * child.RestDirection);
+                            const float maxAngle = glm::radians(std::clamp(child.MaxSwingDegrees, 0.0f, 180.0f));
+                            const float angle = std::acos(std::clamp(glm::dot(restDirection, direction), -1.0f, 1.0f));
+                            if (angle > maxAngle)
+                            {
+                                glm::vec3 axis = glm::cross(restDirection, direction);
+                                if (glm::dot(axis, axis) < 1e-8f)
+                                    axis = glm::cross(restDirection, glm::vec3(0.0f, 0.0f, 1.0f));
+                                if (glm::dot(axis, axis) < 1e-8f)
+                                    axis = glm::cross(restDirection, glm::vec3(0.0f, 1.0f, 0.0f));
+                                direction = glm::normalize(glm::angleAxis(maxAngle, glm::normalize(axis)) * restDirection);
+                            }
+                            const float inverseChildMass = 1.0f / std::max(child.Mass, 0.001f);
+                            const float inverseParentMass = 1.0f / std::max(parent.Mass, 0.001f);
+                            const float inverseMassSum = inverseChildMass + inverseParentMass;
+                            const glm::vec3 error = child.WorldPosition -
+                                (parent.WorldPosition + direction * child.RestLength);
+                            child.WorldPosition -= error * (inverseChildMass / inverseMassSum);
+                            parent.WorldPosition += error * (inverseParentMass / inverseMassSum);
+                        }
+                        // Non-adjacent body spheres cannot pass through each other.
+                        for (size_t a = 0; a < animation.RagdollBodies.size(); ++a)
+                            for (size_t b = a + 1; b < animation.RagdollBodies.size(); ++b)
+                            {
+                                auto& bodyA = animation.RagdollBodies[a];
+                                auto& bodyB = animation.RagdollBodies[b];
+                                if (!bodyA.Enabled || !bodyB.Enabled ||
+                                    bodyA.ParentBodyIndex == static_cast<int>(b) ||
+                                    bodyB.ParentBodyIndex == static_cast<int>(a)) continue;
+                                glm::vec3 delta = bodyB.WorldPosition - bodyA.WorldPosition;
+                                const float distance = glm::length(delta);
+                                const float minimum = bodyA.Radius + bodyB.Radius;
+                                if (distance >= minimum || minimum <= 1e-5f) continue;
+                                const glm::vec3 normal = distance > 1e-6f
+                                    ? delta / distance : glm::vec3(0.0f, 1.0f, 0.0f);
+                                const float correction = minimum - distance;
+                                const float inverseMassA = 1.0f / std::max(bodyA.Mass, 0.001f);
+                                const float inverseMassB = 1.0f / std::max(bodyB.Mass, 0.001f);
+                                const float inverseMassSum = inverseMassA + inverseMassB;
+                                bodyA.WorldPosition -= normal * (correction * inverseMassA / inverseMassSum);
+                                bodyB.WorldPosition += normal * (correction * inverseMassB / inverseMassSum);
+                            }
+                    }
+                    for (auto& body : animation.RagdollBodies)
+                    {
+                        const size_t index = static_cast<size_t>(&body - animation.RagdollBodies.data());
+                        if (body.Enabled)
+                            resolveWorldCollision(body, body.WorldPosition, contactNormals[index]);
+                    }
+                    for (size_t i = 0; i < animation.RagdollBodies.size(); ++i)
+                    {
+                        auto& body = animation.RagdollBodies[i];
+                        if (!body.Enabled) continue;
+                        body.Velocity = (body.WorldPosition - previousPositions[i]) / ragdollStep;
+                        const glm::vec3 normal = contactNormals[i];
+                        if (glm::dot(normal, normal) > 1e-8f)
+                        {
+                            const float normalSpeed = glm::dot(body.Velocity, normal);
+                            if (normalSpeed < 0.0f)
+                                body.Velocity -= normal * ((1.0f + std::clamp(body.Restitution, 0.0f, 1.0f)) * normalSpeed);
+                            const float remainingNormalSpeed = glm::dot(body.Velocity, normal);
+                            const glm::vec3 tangentVelocity = body.Velocity - normal * remainingNormalSpeed;
+                            const float frictionStep = std::clamp(body.Friction * 8.0f * ragdollStep, 0.0f, 1.0f);
+                            body.Velocity -= tangentVelocity * frictionStep;
+                        }
+                        if (!std::isfinite(body.Velocity.x) || !std::isfinite(body.Velocity.y) ||
+                            !std::isfinite(body.Velocity.z)) body.Velocity = glm::vec3(0.0f);
+                    }
+                    animation.RagdollAccumulator -= ragdollStep;
+                }
+
+                const float blend = std::clamp(animation.RagdollBlend, 0.0f, 1.0f);
+                std::vector<glm::vec3> sampledPositions(global.size());
+                std::vector<glm::quat> sampledRotations(global.size());
+                for (size_t i = 0; i < global.size(); ++i)
+                {
+                    sampledPositions[i] = glm::vec3(global[i][3]);
+                    sampledRotations[i] = glm::normalize(glm::quat_cast(global[i]));
+                }
+                for (const auto& body : animation.RagdollBodies)
+                {
+                    if (!body.Enabled || body.NodeIndex < 0 || static_cast<size_t>(body.NodeIndex) >= global.size())
+                        continue;
+                    const size_t nodeIndex = static_cast<size_t>(body.NodeIndex);
+                    const glm::vec3 simulatedPosition = glm::vec3(inverseEntityWorld *
+                        glm::vec4(body.WorldPosition, 1.0f));
+                    glm::quat simulatedRotation = sampledRotations[nodeIndex];
+                    if (body.ParentBodyIndex >= 0 &&
+                        static_cast<size_t>(body.ParentBodyIndex) < animation.RagdollBodies.size())
+                    {
+                        const auto& parentBody = animation.RagdollBodies[static_cast<size_t>(body.ParentBodyIndex)];
+                        if (parentBody.NodeIndex >= 0 && static_cast<size_t>(parentBody.NodeIndex) < global.size())
+                        {
+                            const glm::vec3 sourceSegment = sampledPositions[nodeIndex] -
+                                sampledPositions[static_cast<size_t>(parentBody.NodeIndex)];
+                            const glm::vec3 physicalSegment = simulatedPosition - glm::vec3(inverseEntityWorld *
+                                glm::vec4(parentBody.WorldPosition, 1.0f));
+                            if (glm::dot(sourceSegment, sourceSegment) > 1e-8f &&
+                                glm::dot(physicalSegment, physicalSegment) > 1e-8f)
+                                simulatedRotation = glm::rotation(glm::normalize(sourceSegment),
+                                    glm::normalize(physicalSegment)) * simulatedRotation;
+                        }
+                    }
+                    const glm::vec3 position = glm::mix(sampledPositions[nodeIndex], simulatedPosition, blend);
+                    glm::quat sourceRotation = sampledRotations[nodeIndex];
+                    if (glm::dot(sourceRotation, simulatedRotation) < 0.0f) simulatedRotation = -simulatedRotation;
+                    const glm::quat rotation = glm::normalize(glm::slerp(sourceRotation, simulatedRotation, blend));
+                    const glm::vec3 c0(global[nodeIndex][0]), c1(global[nodeIndex][1]), c2(global[nodeIndex][2]);
+                    const glm::vec3 scale(glm::length(c0), glm::length(c1), glm::length(c2));
+                    global[nodeIndex] = glm::translate(glm::mat4(1.0f), position) *
+                        glm::mat4_cast(rotation) * glm::scale(glm::mat4(1.0f), scale);
+                }
+            }
+        }
 
         glm::mat4 inverseMesh(1.0f);
         if (asset->MeshNodeIndex >= 0 && static_cast<size_t>(asset->MeshNodeIndex) < global.size())
@@ -235,6 +452,147 @@ namespace
     }
 }
 
+bool AnimationSystem::BuildDefaultRagdoll(Entity& entity)
+{
+    AnimationComponent& animation = entity.GetAnimationComponent();
+    const auto& asset = animation.ImportedAsset;
+    if (!asset || asset->Nodes.empty() || asset->JointNodeIndices.empty()) return false;
+
+    const size_t count = std::min<size_t>(asset->JointNodeIndices.size(), Shader::MAX_SKIN_JOINTS);
+    std::vector<glm::mat4> bindGlobal(asset->Nodes.size(), glm::mat4(1.0f));
+    std::vector<uint8_t> visit(asset->Nodes.size(), 0);
+    auto resolveBind = [&](auto&& self, size_t index) -> const glm::mat4&
+    {
+        if (visit[index] == 2) return bindGlobal[index];
+        if (visit[index] == 1) return bindGlobal[index];
+        visit[index] = 1;
+        const auto& node = asset->Nodes[index];
+        const glm::mat4 local = glm::translate(glm::mat4(1.0f), node.BindTranslation) *
+            glm::mat4_cast(node.BindRotation) * glm::scale(glm::mat4(1.0f), node.BindScale);
+        bindGlobal[index] = node.Parent >= 0 && static_cast<size_t>(node.Parent) < asset->Nodes.size()
+            ? self(self, static_cast<size_t>(node.Parent)) * local : local;
+        visit[index] = 2;
+        return bindGlobal[index];
+    };
+    for (size_t i = 0; i < asset->Nodes.size(); ++i) resolveBind(resolveBind, i);
+
+    std::unordered_map<int, int> bodyByNode;
+    animation.RagdollBodies.clear();
+    animation.RagdollBodies.reserve(count);
+    for (size_t i = 0; i < count; ++i)
+    {
+        const int nodeIndex = asset->JointNodeIndices[i];
+        if (nodeIndex < 0 || static_cast<size_t>(nodeIndex) >= asset->Nodes.size()) continue;
+        AnimationComponent::RagdollBody body;
+        body.NodeIndex = nodeIndex;
+        bodyByNode[nodeIndex] = static_cast<int>(animation.RagdollBodies.size());
+        animation.RagdollBodies.push_back(body);
+    }
+    for (size_t i = 0; i < animation.RagdollBodies.size(); ++i)
+    {
+        auto& body = animation.RagdollBodies[i];
+        int parentNode = asset->Nodes[static_cast<size_t>(body.NodeIndex)].Parent;
+        while (parentNode >= 0 && static_cast<size_t>(parentNode) < asset->Nodes.size())
+        {
+            const auto found = bodyByNode.find(parentNode);
+            if (found != bodyByNode.end())
+            {
+                body.ParentBodyIndex = found->second;
+                break;
+            }
+            parentNode = asset->Nodes[static_cast<size_t>(parentNode)].Parent;
+        }
+        if (body.ParentBodyIndex >= 0)
+        {
+            const auto& parent = animation.RagdollBodies[static_cast<size_t>(body.ParentBodyIndex)];
+            const glm::vec3 parentPosition(bindGlobal[static_cast<size_t>(parent.NodeIndex)][3]);
+            const glm::vec3 position(bindGlobal[static_cast<size_t>(body.NodeIndex)][3]);
+            const glm::vec3 segment = position - parentPosition;
+            body.RestLength = glm::length(segment);
+            if (body.RestLength > 1e-5f) body.RestDirection = segment / body.RestLength;
+            body.Radius = std::clamp(body.RestLength * 0.22f, 0.025f, 0.18f);
+        }
+        else
+        {
+            body.Radius = 0.12f;
+            body.RestLength = 0.0f;
+        }
+        body.BindPosition = glm::vec3(bindGlobal[static_cast<size_t>(body.NodeIndex)][3]);
+        body.BindPoseValid = true;
+        body.Mass = body.ParentBodyIndex < 0 ? 2.5f : 1.0f;
+        body.Friction = 0.65f;
+        body.Restitution = 0.05f;
+        body.MaxSwingDegrees = 150.0f;
+    }
+    animation.RagdollEnabled = true;
+    animation.RagdollSimulating = false;
+    animation.RagdollRuntimeInitialized = false;
+    animation.RagdollAccumulator = 0.0f;
+    animation.CachedSkinSampleTime = -1.0f;
+    return !animation.RagdollBodies.empty();
+}
+
+bool AnimationSystem::RefreshRagdollBindPose(Entity& entity)
+{
+    AnimationComponent& animation = entity.GetAnimationComponent();
+    const auto& asset = animation.ImportedAsset;
+    if (!asset || asset->Nodes.empty() || animation.RagdollBodies.empty()) return false;
+
+    std::vector<glm::mat4> bindGlobal(asset->Nodes.size(), glm::mat4(1.0f));
+    std::vector<uint8_t> visit(asset->Nodes.size(), 0);
+    auto resolveBind = [&](auto&& self, size_t index) -> const glm::mat4&
+    {
+        if (visit[index] == 2) return bindGlobal[index];
+        if (visit[index] == 1) return bindGlobal[index];
+        visit[index] = 1;
+        const auto& node = asset->Nodes[index];
+        const glm::mat4 local = glm::translate(glm::mat4(1.0f), node.BindTranslation) *
+            glm::mat4_cast(node.BindRotation) * glm::scale(glm::mat4(1.0f), node.BindScale);
+        bindGlobal[index] = node.Parent >= 0 && static_cast<size_t>(node.Parent) < asset->Nodes.size()
+            ? self(self, static_cast<size_t>(node.Parent)) * local : local;
+        visit[index] = 2;
+        return bindGlobal[index];
+    };
+    for (size_t i = 0; i < asset->Nodes.size(); ++i) resolveBind(resolveBind, i);
+
+    bool refreshed = false;
+    const glm::mat4 entityWorld = entity.GetTransform().WorldMatrix;
+    for (auto& body : animation.RagdollBodies)
+    {
+        if (body.NodeIndex < 0 || static_cast<size_t>(body.NodeIndex) >= bindGlobal.size())
+            continue;
+        body.BindPosition = glm::vec3(bindGlobal[static_cast<size_t>(body.NodeIndex)][3]);
+        body.BindPoseValid = true;
+        body.WorldPosition = glm::vec3(entityWorld * glm::vec4(body.BindPosition, 1.0f));
+        body.Velocity = glm::vec3(0.0f);
+        refreshed = true;
+    }
+    return refreshed;
+}
+
+bool AnimationSystem::StartRagdoll(Entity& entity)
+{
+    AnimationComponent& animation = entity.GetAnimationComponent();
+    if (animation.RagdollBodies.empty() && !BuildDefaultRagdoll(entity)) return false;
+    animation.RagdollEnabled = true;
+    animation.RagdollSimulating = true;
+    animation.RagdollRuntimeInitialized = false;
+    animation.RagdollAccumulator = 0.0f;
+    animation.Playing = false;
+    animation.CachedSkinSampleTime = -1.0f;
+    return true;
+}
+
+void AnimationSystem::StopRagdoll(Entity& entity)
+{
+    AnimationComponent& animation = entity.GetAnimationComponent();
+    animation.RagdollSimulating = false;
+    animation.RagdollRuntimeInitialized = false;
+    animation.RagdollAccumulator = 0.0f;
+    for (auto& body : animation.RagdollBodies) body.Velocity = glm::vec3(0.0f);
+    animation.CachedSkinSampleTime = -1.0f;
+}
+
 static void DecomposeTransform(const glm::mat4& m, glm::vec3& outPos, glm::quat& outRot, glm::vec3& outScale)
 {
     // translation
@@ -285,7 +643,7 @@ void AnimationSystem::BeginPlay(Scene& scene)
             animation.Pause();
         }
         if (animation.ImportedAsset)
-            UpdateImportedSkin(animation, animation.Time);
+            UpdateImportedSkin(animation, animation.Time, &scene, &entity, 0.0f);
     }
 }
 
@@ -295,7 +653,7 @@ void AnimationSystem::ApplyPoseAtTime(Entity& entity, float time, float deltaTim
     if (!ac.Enabled || !ac.Clip) return;
     if (ac.ImportedAsset && !ac.Clip->NodeTracks.empty())
     {
-        UpdateImportedSkin(ac, time);
+        UpdateImportedSkin(ac, time, nullptr, &entity, 0.0f);
         return;
     }
 
@@ -389,7 +747,7 @@ void AnimationSystem::Update(Scene& scene, float deltaTime)
                 [&](const auto& clip) { return clip && clip->Name == ac.ImportedClipName; });
             ac.Clip = selected != ac.ImportedAsset->Clips.end() ? *selected : ac.ImportedAsset->Clips.front();
         }
-        if (!ac.Clip) { UpdateImportedSkin(ac, ac.Time); continue; }
+        if (!ac.Clip) { UpdateImportedSkin(ac, ac.Time, &scene, &ent, deltaTime); continue; }
 
         if (ac.Playing && ac.StateMachineEnabled && !ac.CurrentState.empty())
         {
@@ -474,6 +832,6 @@ void AnimationSystem::Update(Scene& scene, float deltaTime)
                 ac.Playing = false;
         }
         if (ac.ImportedAsset)
-            UpdateImportedSkin(ac, ac.Time);
+            UpdateImportedSkin(ac, ac.Time, &scene, &ent, deltaTime);
     }
 }

@@ -108,6 +108,7 @@ set(MARAE_SOURCES
     Engine/Scripting/ScriptDebugger.cpp
     Engine/Scripting/ScriptingRuntime.cpp
     Engine/Systems/AnimationSystem.cpp
+    Engine/Systems/CharacterControllerSystem.cpp
     Engine/UI/UIInputBridge.cpp
     Engine/UI/UIRenderer.cpp
     Engine/Voxel/VoxelWorld.cpp

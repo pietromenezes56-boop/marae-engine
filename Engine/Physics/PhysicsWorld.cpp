@@ -3782,7 +3782,8 @@ namespace
 
 bool PhysicsWorld::Raycast(Scene& scene, const Vector3& rayOrigin,
                            const Vector3& rayDirection, float maxDistance,
-                           uint32_t layerMask, bool includeTriggers, RaycastHit& hit)
+                           uint32_t layerMask, bool includeTriggers, RaycastHit& hit,
+                           uint64_t ignoredEntityID, int queryPhysicsLayer)
 {
     hit = RaycastHit{};
     const glm::vec3 worldDirection(rayDirection.X, rayDirection.Y, rayDirection.Z);
@@ -3796,11 +3797,17 @@ bool PhysicsWorld::Raycast(Scene& scene, const Vector3& rayOrigin,
 
     for (Entity& entity : scene.GetEntities())
     {
-        if (entity.IsEditorOnly() || entity.IsFolder || entity.IsModel || !entity.Active ||
+        if ((ignoredEntityID != 0 && entity.GetID() == ignoredEntityID) ||
+            entity.IsEditorOnly() || entity.IsFolder || entity.IsModel || !entity.Active ||
             !entity.ColliderEnabled || (entity.IsTrigger && !includeTriggers))
             continue;
         const uint32_t entityLayer = 1u << static_cast<uint32_t>(std::clamp(entity.PhysicsLayer, 0, 31));
         if ((layerMask & entityLayer) == 0u) continue;
+        if (queryPhysicsLayer >= 0)
+        {
+            const uint32_t sourceLayer = 1u << static_cast<uint32_t>(std::clamp(queryPhysicsLayer, 0, 31));
+            if ((entity.PhysicsCollisionMask & sourceLayer) == 0u) continue;
+        }
 
         Transform& transform = entity.GetTransform();
         const glm::vec3 scale(std::abs(transform.Scale.X), std::abs(transform.Scale.Y),
