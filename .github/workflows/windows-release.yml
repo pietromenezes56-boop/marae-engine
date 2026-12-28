@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   build-windows:
-    runs-on: windows-latest
+    runs-on: windows-2022
     steps:
       - name: Check out release source
         uses: actions/checkout@v4
