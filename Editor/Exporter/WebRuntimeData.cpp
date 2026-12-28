@@ -1,8 +1,11 @@
 #include "WebRuntimeData.h"
 
+#include <string>
+
 namespace
 {
-const char kIndexHtml[] = R"HTML(<!DOCTYPE html>
+const char* const kIndexHtmlParts[] = {
+    R"HTML(<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
@@ -187,7 +190,8 @@ function buildGeometries() {
   {
     const g = makeGeo(); const S=24, R=0.5, H=0.5;
     const down=[0,-1,0], up=[0,1,0];
-    for (let i=0;i<S;i++) {
+)HTML",
+    R"HTML(    for (let i=0;i<S;i++) {
       const a0=2*Math.PI*i/S, a1=2*Math.PI*(i+1)/S;
       const x0=Math.cos(a0)*R, z0=Math.sin(a0)*R;
       const x1=Math.cos(a1)*R, z1=Math.sin(a1)*R;
@@ -374,7 +378,8 @@ const program = gl.createProgram();
 gl.attachShader(program, compile(gl.VERTEX_SHADER, VS));
 gl.attachShader(program, compile(gl.FRAGMENT_SHADER, FS));
 gl.linkProgram(program);
-if (!gl.getProgramParameter(program, gl.LINK_STATUS))
+)HTML",
+    R"HTML(if (!gl.getProgramParameter(program, gl.LINK_STATUS))
   throw new Error('Link: ' + gl.getProgramInfoLog(program));
 gl.useProgram(program);
 
@@ -559,7 +564,8 @@ const MAX_LIGHTS_G = 8;
 // ============================================================
 // Input
 // ============================================================
-canvas.addEventListener('pointerdown', e => {
+)HTML",
+    R"HTML(canvas.addEventListener('pointerdown', e => {
   dragging=true; lastX=e.clientX; lastY=e.clientY;
   canvas.setPointerCapture(e.pointerId);
 });
@@ -734,7 +740,8 @@ function frame(now) {
       if (!resp.ok) {
         throw new Error('web_scene.json não encontrado (HTTP '+resp.status+'). Certifique-se de que o arquivo foi exportado corretamente.');
       }
-      console.log('[Marae] Parsing JSON da cena...');
+)HTML",
+    R"HTML(      console.log('[Marae] Parsing JSON da cena...');
       data = await resp.json();
     }
     console.log('[Marae] Cena carregada:', data.entities ? data.entities.length : 0, 'entidades');
@@ -761,10 +768,18 @@ function frame(now) {
 </script>
 </body>
 </html>
-)HTML";
+)HTML",
+};
+
 }
 
 const char* WebRuntimeData::GetIndexHtml()
 {
-    return kIndexHtml;
+    static const std::string html = [] {
+        std::string result;
+        for (const char* part : kIndexHtmlParts)
+            result += part;
+        return result;
+    }();
+    return html.c_str();
 }
