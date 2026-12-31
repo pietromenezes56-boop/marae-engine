@@ -14,7 +14,8 @@ public:
 	void Destroy();
 
 	void Render(const glm::mat4& view, const glm::mat4& projection, const glm::vec3& camPos,
-		bool showAxis = true, bool showGrid = true, float gridRenderDistance = 500.0f);
+		bool showAxis = true, bool showGrid = true, float gridRenderDistance = 500.0f,
+		GLuint sceneDepth = 0);
 
 private:
 	GLuint m_Program = 0;
@@ -45,6 +46,9 @@ private:
 	GLint m_locCameraPos = -1;
 	GLint m_locFadeStart = -1;
 	GLint m_locFadeEnd = -1;
+	GLint m_locSceneDepth = -1;
+	GLint m_locUseSceneDepth = -1;
+	GLint m_locOpacity = -1;
 	GLint m_locGridSpacing = -1;
 	GLint m_locLineWidth = -1;
 	GLint m_locMajorStep = -1;

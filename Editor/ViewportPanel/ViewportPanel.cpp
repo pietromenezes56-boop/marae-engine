@@ -227,6 +227,9 @@ namespace
             ImGui::Text(UI("Luz global/sol: %zu | Partículas: %zu | Terrenos: %zu | Câmeras: %zu"),
                 globalLightingCount, particleCount, terrainCount, cameraCount);
             const auto& renderStats = app.GetRenderer().GetSceneRenderer().GetLastStats();
+            const auto& sceneRenderer = app.GetRenderer().GetSceneRenderer();
+            ImGui::Text(UI("Mapa de sombra direcional alocado: %u × %u"),
+                sceneRenderer.GetShadowMapSize(), sceneRenderer.GetShadowMapSize());
             ImGui::Text(UI("Cena %.2f ms | Sombras %.2f ms | Draw calls %u | Triângulos %u"),
                 renderStats.RenderTimeMs, renderStats.ShadowTimeMs,
                 renderStats.DrawCalls, renderStats.Triangles);

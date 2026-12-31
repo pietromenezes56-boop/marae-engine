@@ -18,6 +18,7 @@
 #include "../../Engine/Lighting/LightingManager.h"
 #include "../GridRenderer/GridRenderer.h"
 #include "../../Hub/ProjectManager.h"
+#include "../../Engine/Renderer/PostProcessing/CommonStructs.h"
 
 class Material;
 
@@ -125,15 +126,30 @@ public:
 
     const RenderStats& GetLastStats() const { return m_LastStats; }
 
+    // Editor guides are composited after scene effects and never enter lighting.
+    void RenderEditorGuides(const glm::mat4& view, const glm::mat4& projection,
+        bool showAxis, bool showGrid, float distance, GLuint sceneDepth)
+    {
+        if (!showAxis && !showGrid) return;
+        const glm::vec3 cameraPosition = glm::vec3(glm::inverse(view)[3]);
+        m_GridRenderer.Render(view, projection, cameraPosition, showAxis, showGrid, distance, sceneDepth);
+    }
+
     // ── Informações de sombra (usadas pelo Profiler da Cena) ──────────────
     unsigned int GetShadowMapSize() const { return m_ShadowMapSize; }
     unsigned int GetPointShadowMapSize() const { return m_PointShadowMapSize; }
     int GetPointShadowMapCount() const { return m_PointShadowMapCount; }
     int GetActiveCascadeCount() const { return m_ActiveCascadeCount; }
     int GetVolumeShadowCount() const { return m_VolumeShadowCount; }
+    const glm::vec3& GetEffectiveVolumeSunDirection() const { return m_EffectiveVolumeSunDirection; }
+    const glm::vec3& GetEffectiveVolumeSunRadiance() const { return m_EffectiveVolumeSunRadiance; }
     const GLuint* GetVolumeShadowMaps() const { return m_ShadowMap; }
     const auto& GetVolumeShadowMatrices() const { return m_CachedCascadeMatrices; }
     const auto& GetVolumeShadowFarPlanes() const { return m_VolumeShadowFarPlanes; }
+    const std::array<VolumetricLocalLight, kMaxVolumetricLocalLights>& GetVolumetricLocalLights() const { return m_VolumetricLocalLights; }
+    int GetVolumetricLocalLightCount() const { return m_VolumetricLocalLightCount; }
+    const GLuint* GetLocalShadowMaps() const { return m_PointShadowMaps; }
+    int GetActiveLocalShadowCount() const { return m_ActiveLocalShadowCount; }
     bool AreShadowsEnabled() const { return m_UseShadows; }
 
     // Instanced rendering control
@@ -197,6 +213,11 @@ private:
     std::array<glm::mat4, Shader::MAX_SHADOW_CASCADES> m_CachedCascadeMatrices{};
     std::array<float, Shader::MAX_SHADOW_CASCADES> m_VolumeShadowFarPlanes{};
     int m_VolumeShadowCount = 0;
+    glm::vec3 m_EffectiveVolumeSunDirection{ 0.0f, -1.0f, 0.0f };
+    glm::vec3 m_EffectiveVolumeSunRadiance{ 0.0f };
+    std::array<VolumetricLocalLight, kMaxVolumetricLocalLights> m_VolumetricLocalLights{};
+    int m_VolumetricLocalLightCount = 0;
+    int m_ActiveLocalShadowCount = 0;
     // Alcance em unidades de mundo do depth ortográfico de cada cascata
     // (farPlane - nearPlane). O shader usa para converter o vão
     // oclusor→receptor em penumbra física.

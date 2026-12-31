@@ -70,8 +70,7 @@ int ShadowSystem::ResolveCascadeCount(float shadowDistance, int requestedCascade
     if (shadowDistance <= nearCascadeLength + 0.01f)
         return 1;
 
-    // Mantém a primeira cascata fixa em 10 m para preservar a nitidez da borda
-    // perto da câmera e distribui o alcance adicional nas cascatas seguintes.
+    // Distribui o alcance adicional nas cascatas seguintes.
     int distanceCascadeCount = 2;
     if (shadowDistance > 60.0f)
         distanceCascadeCount = 4;
@@ -82,7 +81,6 @@ int ShadowSystem::ResolveCascadeCount(float shadowDistance, int requestedCascade
 
 std::array<float, 4> ShadowSystem::ResolveCascadeFarPlanes(float shadowDistance, int cascadeCount)
 {
-    constexpr float nearDistance = 0.1f;
     constexpr float nearCascadeLength = 10.0f;
 
     shadowDistance = std::clamp(shadowDistance, 10.0f, 10000.0f);

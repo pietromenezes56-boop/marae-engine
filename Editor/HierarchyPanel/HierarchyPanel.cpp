@@ -150,6 +150,19 @@ namespace
         }
     }
 
+    MaraeUI::EditorIcon LightIcon(Entity& entity)
+    {
+        if (entity.IsGlobalLight()) return MaraeUI::EditorIcon::DirectionalLight;
+        if (!entity.HasLight()) return MaraeUI::EditorIcon::Light;
+        switch (entity.GetLightComponent().Type)
+        {
+        case LightType::Spot: return MaraeUI::EditorIcon::SpotLight;
+        case LightType::Directional: return MaraeUI::EditorIcon::DirectionalLight;
+        case LightType::Area: return MaraeUI::EditorIcon::AreaLight;
+        default: return MaraeUI::EditorIcon::Light;
+        }
+    }
+
     MaraeUI::EditorIcon EntityIcon(Entity& entity)
     {
         if (entity.IsFolder) return MaraeUI::EditorIcon::Folder;
@@ -174,7 +187,7 @@ namespace
             }
         }
         if (entity.IsGlobalScript()) return MaraeUI::EditorIcon::Script;
-        if (entity.IsGlobalLight() || entity.HasLight()) return MaraeUI::EditorIcon::Light;
+        if (entity.IsGlobalLight() || entity.HasLight()) return LightIcon(entity);
 
         const std::string& primitive = entity.GetMeshComponent().PrimitiveType;
         if (primitive == "Cube") return MaraeUI::EditorIcon::Cube;
@@ -1139,8 +1152,10 @@ void HierarchyPanel::DrawComponentNode(
     );
     const ImVec2 rowMin = ImGui::GetItemRectMin();
     const ImVec2 rowMax = ImGui::GetItemRectMax();
-    const float iconSize = std::max(11.0f, std::min(14.0f, rowMax.y - rowMin.y - 3.0f));
-    MaraeUI::DrawEditorIcon(ImGui::GetWindowDrawList(), ComponentIcon(componentName),
+    const float iconSize = std::max(11.0f, std::min(16.0f, rowMax.y - rowMin.y - 2.0f));
+    const auto icon = std::strcmp(componentName, "Light") == 0 ||
+        std::strcmp(componentName, "Global Light") == 0 ? LightIcon(entity) : ComponentIcon(componentName);
+    MaraeUI::DrawEditorIcon(ImGui::GetWindowDrawList(), icon,
         ImVec2(rowMin.x + 18.0f, rowMin.y + (rowMax.y - rowMin.y - iconSize) * 0.5f), iconSize);
     ImGui::PopStyleColor(4);
 
@@ -1262,7 +1277,7 @@ void HierarchyPanel::DrawEntityNode(
         s_HierarchySelectionRows.push_back({
             entityIndex, ImVec2(left, rowMin.y), ImVec2(right, rowMax.y) });
     }
-    const float iconSize = std::max(11.0f, std::min(14.0f, rowMax.y - rowMin.y - 3.0f));
+    const float iconSize = std::max(11.0f, std::min(16.0f, rowMax.y - rowMin.y - 2.0f));
     MaraeUI::DrawEditorIcon(ImGui::GetWindowDrawList(), EntityIcon(entity),
         ImVec2(rowMin.x + 18.0f, rowMin.y + (rowMax.y - rowMin.y - iconSize) * 0.5f), iconSize);
 
@@ -1819,8 +1834,6 @@ static void DrawCreateEntityPopup(Application& app)
                     {
                         if (e.IsEditorOnly() || e.IsGlobalLight() || e.IsGlobalScript())
                             continue;
-                        if (e.GetName() == "Grid" || e.GetName() == "Axis")
-                            continue;
                         bool isSelfOrDescendant = false;
                         for (uint64_t childID : s_PendingParentForChildrenIDs)
                         {
@@ -2082,7 +2095,7 @@ void HierarchyPanel::Draw(
                 ImVec2(ImGui::GetWindowPos().x + ImGui::GetStyle().WindowPadding.x, rowMin.y),
                 ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowSize().x -
                     ImGui::GetStyle().WindowPadding.x, rowMax.y) });
-            const float iconSize = std::max(11.0f, std::min(14.0f, rowMax.y - rowMin.y - 3.0f));
+            const float iconSize = std::max(11.0f, std::min(16.0f, rowMax.y - rowMin.y - 2.0f));
             MaraeUI::DrawEditorIcon(ImGui::GetWindowDrawList(), EntityIcon(entity),
                 ImVec2(rowMin.x + 18.0f, rowMin.y + (rowMax.y - rowMin.y - iconSize) * 0.5f), iconSize);
             ImGui::PopStyleColor(3);

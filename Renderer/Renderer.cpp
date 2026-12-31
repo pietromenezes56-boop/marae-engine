@@ -98,6 +98,10 @@ namespace
         s.Global.VolumetricLightDensity = gl.Lighting.VolumetricLightDensity;
         s.Global.VolumetricLightAnisotropy = gl.Lighting.VolumetricLightAnisotropy;
         s.Global.VolumetricLightMaxDistance = gl.Lighting.VolumetricLightMaxDistance;
+        s.Global.VolumetricHeightFalloff = gl.Lighting.VolumetricHeightFalloff;
+        s.Global.VolumetricBaseHeight = gl.Lighting.VolumetricBaseHeight;
+        s.Global.VolumetricDensityVariation = gl.Lighting.VolumetricDensityVariation;
+        s.Global.VolumetricVariationScale = gl.Lighting.VolumetricVariationScale;
         s.Global.VolumetricLightTint = gl.Lighting.VolumetricLightTint;
         s.Global.LensFlareEnabled = gl.Lighting.LensFlareEnabled;
         s.Global.LensFlareIntensity = gl.Lighting.LensFlareIntensity;
@@ -562,6 +566,13 @@ void Renderer::Render(
     else
         glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    if (useSceneEffectsComposite)
+    {
+        const GLfloat noEmission[] = { 0.0f, 0.0f, 0.0f, 0.0f };
+        glClearBufferfv(GL_COLOR, 1, noEmission);
+        // The sky has no material emission output.
+        glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+    }
 
     if (!editor2DMode && !modelingIsolation)
     {
@@ -575,6 +586,8 @@ void Renderer::Render(
         m_LastSkyRenderMs = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - skyStart).count();
     }
+    if (useSceneEffectsComposite)
+        glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     else
         m_LastSkyRenderMs = 0.0;
 
@@ -811,41 +824,11 @@ void Renderer::Render(
     BlendedSettings settings = BuildFallbackFromGlobalLight(globalLight, ambientLight, shadowIntensity);
     settings.Global.SunDirection = scene.GetLightingManager().Sun.Direction;
 
-    // The scene renderer and the post-processing effects must share the same
-    // moving celestial source. Keeping the compositor on the authored static
-    // Sun.Direction during day/night made the rays and lens flare appear at a
-    // second, stale sun position.
-    glm::vec3 effectSunRadiance(
-        std::max(0.0f, scene.GetLightingManager().Sun.Color.X) *
-            std::max(0.0f, scene.GetLightingManager().Sun.Intensity),
-        std::max(0.0f, scene.GetLightingManager().Sun.Color.Y) *
-            std::max(0.0f, scene.GetLightingManager().Sun.Intensity),
-        std::max(0.0f, scene.GetLightingManager().Sun.Color.Z) *
-            std::max(0.0f, scene.GetLightingManager().Sun.Intensity));
-    const LightingSettings& celestialSettings = scene.GetLightingManager().Settings;
-    if (celestialSettings.Enabled && celestialSettings.DayNightCycleEnabled)
-    {
-        const DayNightSample celestial = LightingSystem::EvaluateDayNightCycle(celestialSettings);
-        glm::vec3 direction = celestial.RayDirection;
-        if (celestial.Daylight > 0.08f)
-        {
-            effectSunRadiance = celestial.Color * celestial.Intensity;
-        }
-        else
-        {
-            direction = -direction;
-            glm::vec3 moonColor(
-                scene.GetLightingManager().Moon.Color.X,
-                scene.GetLightingManager().Moon.Color.Y,
-                scene.GetLightingManager().Moon.Color.Z);
-            if (scene.GetLightingManager().Moon.UseTemperature)
-                moonColor *= LightingSystem::ColorTemperatureToRGB(
-                    scene.GetLightingManager().Moon.TemperatureKelvin);
-            effectSunRadiance = moonColor *
-                (std::max(0.0f, scene.GetLightingManager().Moon.Intensity) * celestial.Night * 0.12f);
-        }
-        settings.Global.SunDirection = Vector3(direction.x, direction.y, direction.z);
-    }
+    // Use the same directional source as the scene, including day/night and
+    // directional light components.
+    const glm::vec3& effectSunRadiance = m_SceneRenderer.GetEffectiveVolumeSunRadiance();
+    const glm::vec3& effectSunDirection = m_SceneRenderer.GetEffectiveVolumeSunDirection();
+    settings.Global.SunDirection = Vector3(effectSunDirection.x, effectSunDirection.y, effectSunDirection.z);
 
     if (useSceneEffectsComposite)
     {
@@ -855,6 +838,11 @@ void Renderer::Render(
             m_SceneRenderer.GetVolumeShadowMatrices().data(),
             m_SceneRenderer.GetVolumeShadowFarPlanes().data(),
             m_SceneRenderer.GetVolumeShadowCount());
+        m_PostPipeline.SetLocalVolumes(
+            m_SceneRenderer.GetVolumetricLocalLights().data(),
+            m_SceneRenderer.GetVolumetricLocalLightCount(),
+            m_SceneRenderer.GetLocalShadowMaps(),
+            m_SceneRenderer.GetActiveLocalShadowCount());
         m_PostPipeline.Execute(
             settings,
             view,
@@ -866,6 +854,12 @@ void Renderer::Render(
     // A UI 2D é desenhada por cima do resultado final (depois do
     // pés-processamento) para não sofrer color grading/blur e para aparecer
     // igual no editor e no jogo exportado.
+    // Draw editor-only guides after scene effects, with scene-depth occlusion.
+    glBindFramebuffer(GL_FRAMEBUFFER, targetFBO);
+    glViewport(0, 0, viewportWidth, viewportHeight);
+    m_SceneRenderer.RenderEditorGuides(view, projection, showAxis, showGrid,
+        gridRenderDistance, useSceneEffectsComposite ? m_PostPipeline.GetSceneDepth() : 0);
+
     if (renderUI)
     {
         glBindFramebuffer(GL_FRAMEBUFFER, targetFBO);

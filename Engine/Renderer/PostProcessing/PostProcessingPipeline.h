@@ -32,16 +32,17 @@ public:
 
     GLuint GetSceneFBO()    const { return m_SceneFBO; }
     GLuint GetSceneTex()    const { return m_SceneHDR; }
+    GLuint GetSceneEmissionTex() const { return m_SceneEmission; }
     GLuint GetSceneDepth()  const { return m_SceneDepth; }
     bool IsValid() const { return m_Valid; }
     int GetWidth()  const { return m_Width; }
     int GetHeight() const { return m_Height; }
-
     void SetLUTTexture(GLuint texID);
     void SetElapsedTime(float t) { m_ElapsedTime = t; }
     void SetVolumeShadows(const GLuint* maps, const glm::mat4* matrices,
                           const float* farPlanes, int count);
     void SetSunRadiance(const glm::vec3& radiance) { m_SunRadiance = radiance; }
+    void SetLocalVolumes(const VolumetricLocalLight* lights, int count, const GLuint* maps, int mapCount);
 
     void Execute(const BlendedSettings& settings,
                  const glm::mat4& view,
@@ -61,6 +62,7 @@ public:
 private:
     bool CreateBuffers(int width, int height);
     bool EnsureTemporalBuffers();
+    bool EnsureVolumeBuffer(int width, int height);
     void DestroyBuffers();
 
     void BlitToTarget(GLuint sourceTex, GLuint targetFBO);
@@ -75,10 +77,19 @@ private:
     std::array<float, 4> m_VolumeShadowFarPlanes{};
     int m_VolumeShadowCount = 0;
     glm::vec3 m_SunRadiance = glm::vec3(1.0f);
+    std::array<VolumetricLocalLight, kMaxVolumetricLocalLights> m_LocalVolumes{};
+    std::array<GLuint, kMaxVolumetricLocalShadowMaps> m_LocalVolumeMaps{};
+    int m_LocalVolumeCount = 0;
+    int m_LocalVolumeMapCount = 0;
 
     GLuint m_SceneFBO    = 0;
     GLuint m_SceneHDR    = 0;
+    GLuint m_SceneEmission = 0;
     GLuint m_SceneDepth  = 0;
+    GLuint m_VolumeFBO = 0;
+    GLuint m_VolumeTex = 0;
+    int m_VolumeWidth = 0;
+    int m_VolumeHeight = 0;
 
     // Temporal history used only when TAA is enabled; invalidated on resize or toggle-off.
     GLuint m_TAAHistoryFBO = 0;

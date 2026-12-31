@@ -28,14 +28,23 @@ static const char* s_FS =
 "uniform vec3 u_CameraPos;\n"
 "uniform float u_FadeStart;\n"
 "uniform float u_FadeEnd;\n"
+"uniform sampler2D u_SceneDepth;\n"
+"uniform bool u_UseSceneDepth;\n"
+"uniform float u_Opacity;\n"
 "in vec3 v_WorldPos;\n"
 "out vec4 FragColor;\n"
 "void main() {\n"
+"    if (u_UseSceneDepth) {\n"
+"        ivec2 size = textureSize(u_SceneDepth, 0);\n"
+"        ivec2 pixel = clamp(ivec2(gl_FragCoord.xy), ivec2(0), size - 1);\n"
+"        float sceneZ = texelFetch(u_SceneDepth, pixel, 0).r;\n"
+"        if (gl_FragCoord.z > sceneZ + 0.00002) discard;\n"
+"    }\n"
 "    vec2 dxz = v_WorldPos.xz - u_CameraPos.xz;\n"
 "    float distXZ = length(dxz);\n"
 "    float alpha = 1.0 - smoothstep(u_FadeStart, u_FadeEnd, distXZ);\n"
 "    if (alpha <= 0.001) discard;\n"
-"    FragColor = vec4(u_Color, alpha);\n"
+"    FragColor = vec4(u_Color, alpha * u_Opacity);\n"
 "}\n";
 
 GridRenderer::GridRenderer()
@@ -103,6 +112,10 @@ bool GridRenderer::Create()
 	m_locCameraPos   = glGetUniformLocation(m_Program, "u_CameraPos");
 	m_locFadeStart   = glGetUniformLocation(m_Program, "u_FadeStart");
 	m_locFadeEnd     = glGetUniformLocation(m_Program, "u_FadeEnd");
+	m_locSceneDepth  = glGetUniformLocation(m_Program, "u_SceneDepth");
+	m_locUseSceneDepth = glGetUniformLocation(m_Program, "u_UseSceneDepth");
+	m_locOpacity = glGetUniformLocation(m_Program, "u_Opacity");
+	if (m_locSceneDepth >= 0) glUniform1i(m_locSceneDepth, 0);
 	m_locGridSpacing = glGetUniformLocation(m_Program, "u_GridSpacing");
 	m_locLineWidth = glGetUniformLocation(m_Program, "u_LineWidth");
 	m_locMajorStep = glGetUniformLocation(m_Program, "u_MajorStep");
@@ -130,10 +143,13 @@ void GridRenderer::Destroy()
 }
 
 void GridRenderer::Render(const glm::mat4& view, const glm::mat4& projection,
-	const glm::vec3& camPos, bool showAxis, bool showGrid, float gridRenderDistance)
+	const glm::vec3& camPos, bool showAxis, bool showGrid, float gridRenderDistance,
+	GLuint sceneDepth)
 {
 	if (m_Program == 0)
 		return;
+	GLint prevProgram = 0;
+	glGetIntegerv(GL_CURRENT_PROGRAM, &prevProgram);
 	glUseProgram(m_Program);
 
 	const float gridRadius = (gridRenderDistance > 1.0f) ? gridRenderDistance : 500.0f;
@@ -218,10 +234,13 @@ void GridRenderer::Render(const glm::mat4& view, const glm::mat4& projection,
 	GLboolean prevBlend;     glGetBooleanv(GL_BLEND,          &prevBlend);
 	GLboolean prevDepthMask; glGetBooleanv(GL_DEPTH_WRITEMASK,&prevDepthMask);
 	GLint     prevDepthFunc; glGetIntegerv(GL_DEPTH_FUNC,     &prevDepthFunc);
-	GLint     prevProgram = 0; glGetIntegerv(GL_CURRENT_PROGRAM, &prevProgram);
 	GLint     prevVAO = 0; glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &prevVAO);
 	GLint     prevArrayBuffer = 0; glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &prevArrayBuffer);
 	GLint     prevActiveTexture = GL_TEXTURE0; glGetIntegerv(GL_ACTIVE_TEXTURE, &prevActiveTexture);
+	glActiveTexture(GL_TEXTURE0);
+	GLint prevTexture = 0; glGetIntegerv(GL_TEXTURE_BINDING_2D, &prevTexture);
+	glBindTexture(GL_TEXTURE_2D, sceneDepth);
+	if (m_locUseSceneDepth >= 0) glUniform1i(m_locUseSceneDepth, sceneDepth != 0);
 	GLint     prevBlendSrc = GL_ONE; glGetIntegerv(GL_BLEND_SRC_RGB, &prevBlendSrc);
 	GLint     prevBlendDst = GL_ZERO; glGetIntegerv(GL_BLEND_DST_RGB, &prevBlendDst);
 	GLint     prevPolygonMode[2] = { GL_FILL, GL_FILL };
@@ -233,9 +252,9 @@ void GridRenderer::Render(const glm::mat4& view, const glm::mat4& projection,
 	// -------------------------------------------------------------------
 	// 1. GRID — depth test normal, bias NDC = 0
 	// -------------------------------------------------------------------
-	glEnable(GL_DEPTH_TEST);
+	if (sceneDepth) glDisable(GL_DEPTH_TEST); else glEnable(GL_DEPTH_TEST);
 	glDepthFunc(GL_LEQUAL);
-	glDepthMask(GL_TRUE);
+	glDepthMask(GL_FALSE);
 	glEnable(GL_BLEND);
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
@@ -244,6 +263,7 @@ void GridRenderer::Render(const glm::mat4& view, const glm::mat4& projection,
 
 	if (showGrid && m_MinorVertexCount > 0)
 	{
+		if (m_locOpacity >= 0) glUniform1f(m_locOpacity, 0.48f);
 		glBindBuffer(GL_ARRAY_BUFFER, m_MinorVBO);
 		glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
 		if (m_locColor >= 0) glUniform3fv(m_locColor, 1, glm::value_ptr(minorColor));
@@ -253,6 +273,7 @@ void GridRenderer::Render(const glm::mat4& view, const glm::mat4& projection,
 
 	if (showGrid && m_MajorVertexCount > 0)
 	{
+		if (m_locOpacity >= 0) glUniform1f(m_locOpacity, 0.70f);
 		glBindBuffer(GL_ARRAY_BUFFER, m_MajorVBO);
 		glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
 		if (m_locColor >= 0) glUniform3fv(m_locColor, 1, glm::value_ptr(majorColor));
@@ -265,6 +286,7 @@ void GridRenderer::Render(const glm::mat4& view, const glm::mat4& projection,
 	// os eixos simplesmente não aparecem ou aparecem só o trecho visível.
 	if (showAxis && m_AxisVBO != 0)
 	{
+		if (m_locOpacity >= 0) glUniform1f(m_locOpacity, 1.0f);
 		const int centerXi = static_cast<int>(std::round(camPos.x));
 		const int centerZi = static_cast<int>(std::round(camPos.z));
 		const float centerX = static_cast<float>(centerXi);
@@ -365,6 +387,7 @@ void GridRenderer::Render(const glm::mat4& view, const glm::mat4& projection,
 	glPolygonMode(GL_BACK, prevPolygonMode[1]);
 	glLineWidth(prevLineWidth);
 
+	glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(prevTexture));
 	glActiveTexture(prevActiveTexture);
 	glBindBuffer(GL_ARRAY_BUFFER, static_cast<GLuint>(prevArrayBuffer));
 	glBindVertexArray(static_cast<GLuint>(prevVAO));

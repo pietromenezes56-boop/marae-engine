@@ -4,6 +4,7 @@
 #include "../../../Core/Application.h"
 #include "../../../Scene/Entity/Entity.h"
 #include "../../Thumbnails/ThumbnailManager.h"
+#include "../../UI/EditorIcons.h"
 #include "../../../Assets/AssetDatabase/AssetDatabase.h"
 #include "../../../Assets/MaterialDatabase/MaterialDatabase.h"
 #include "../../../Engine/Assets/GUID/GUID.h"
@@ -314,6 +315,18 @@ namespace
         if (!asset->GUID.empty())
             ImGui::TextWrapped(UI("GUID: %s"), asset->GUID.c_str());
 
+        if (app.GetWindow().GetGraphicsAPI() == GraphicsAPI::OpenGL &&
+            (asset->Type == AssetType::Texture || asset->Type == AssetType::Mesh ||
+             asset->Type == AssetType::Material))
+        {
+            const GLuint preview = ThumbnailManager::GetAssetThumbnail(*asset);
+            if (preview)
+            {
+                ImGui::SeparatorText("Preview");
+                ImGui::Image((ImTextureID)(intptr_t)preview, ImVec2(144, 144), ImVec2(0, 1), ImVec2(1, 0));
+            }
+        }
+
         if (asset->Type == AssetType::Material)
         {
             Material* material = MaterialDatabase::GetMaterialByGUID(asset->GUID);
@@ -376,6 +389,7 @@ void AssetBrowserPanel::Draw(Application& app)
     static bool refreshRequested = false;
     static bool validateRequested = false;
     static bool includeSubfolders = false;
+    static float thumbnailSize = 112.0f;
     static std::vector<fs::path> folderCache;
     static std::map<fs::path, std::vector<fs::path>> folderChildren;
     static std::string actionMessage;
@@ -512,6 +526,16 @@ void AssetBrowserPanel::Draw(Application& app)
         refreshRequested = true;
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip(UI("Rescan project assets and rebuild the folder tree."));
+    ImGui::SameLine();
+    if (ImGui::SmallButton("View##AssetViewOptions"))
+        ImGui::OpenPopup("##AssetViewOptionsPopup");
+    if (ImGui::BeginPopup("##AssetViewOptionsPopup"))
+    {
+        ImGui::TextUnformatted("Thumbnail size");
+        ImGui::SetNextItemWidth(150.0f);
+        ImGui::SliderFloat("##AssetThumbnailSize", &thumbnailSize, 72.0f, 160.0f, "%.0f px");
+        ImGui::EndPopup();
+    }
 
     if (createCSharpScript)
     {
@@ -1064,7 +1088,7 @@ void AssetBrowserPanel::Draw(Application& app)
 
     const auto& assets = AssetDatabase::GetAssets();
     const float uiFontSize = ImGui::GetFontSize();
-    const float cellSize = std::clamp(uiFontSize * 5.5f, 96.0f, 132.0f);
+    const float cellSize = std::clamp(thumbnailSize, 72.0f, 160.0f);
     const float spacing = std::max(10.0f, uiFontSize * 0.8f);
     const float panelWidth = ImGui::GetContentRegionAvail().x;
     const int columnCount = std::max(1, static_cast<int>(panelWidth / (cellSize + spacing)));
@@ -1088,16 +1112,33 @@ void AssetBrowserPanel::Draw(Application& app)
 
         const std::string buttonID = "##Asset_" + std::to_string(index);
         const bool thumbnailVisible = ImGui::IsRectVisible(ImVec2(cellSize, cellSize));
-        GLuint textureID = asset.Type == AssetType::Texture
-            ? (thumbnailVisible
-                ? ThumbnailManager::GetTextureThumbnail(asset.Path)
-                : ThumbnailManager::GetIcon(AssetType::Texture))
-            : ThumbnailManager::GetIcon(asset.Type);
-
-        const bool assetClicked = app.GetWindow().GetGraphicsAPI() == GraphicsAPI::OpenGL
-            ? ImGui::ImageButton(buttonID.c_str(), (ImTextureID)(intptr_t)textureID,
-                                 ImVec2(cellSize, cellSize), ImVec2(0, 1), ImVec2(1, 0))
-            : ImGui::Button(buttonID.c_str(), ImVec2(cellSize, cellSize));
+        const bool openGL = app.GetWindow().GetGraphicsAPI() == GraphicsAPI::OpenGL;
+        const GLuint textureID = openGL && thumbnailVisible
+            ? ThumbnailManager::GetAssetThumbnail(asset) : 0;
+        bool assetClicked = false;
+        if (textureID)
+        {
+            assetClicked = ImGui::ImageButton(buttonID.c_str(), (ImTextureID)(intptr_t)textureID,
+                ImVec2(cellSize, cellSize), ImVec2(0, 1), ImVec2(1, 0));
+        }
+        else
+        {
+            assetClicked = ImGui::Button(buttonID.c_str(), ImVec2(cellSize, cellSize));
+            const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+            using Icon = MaraeUI::EditorIcon;
+            const Icon icon = asset.Type == AssetType::Script ? Icon::Script :
+                asset.Type == AssetType::Audio ? Icon::Audio :
+                asset.Type == AssetType::Scene ? Icon::Plane :
+                asset.Type == AssetType::Prefab ? Icon::Model :
+                asset.Type == AssetType::Material ? Icon::Sphere :
+                asset.Type == AssetType::Mesh ? Icon::Cube :
+                asset.Type == AssetType::Texture ? Icon::Image : Icon::Empty;
+            const float iconSize = std::min(b.x-a.x, b.y-a.y) * 0.48f;
+            MaraeUI::DrawEditorIcon(ImGui::GetWindowDrawList(), icon,
+                ImVec2((a.x+b.x-iconSize)*0.5f, (a.y+b.y-iconSize)*0.5f), iconSize);
+        }
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s\n%s\n%s", asset.Name.c_str(), AssetTypeLabel(asset), asset.Path.c_str());
         if (assetClicked)
         {
             m_SelectedAsset = &asset;
@@ -1131,7 +1172,9 @@ void AssetBrowserPanel::Draw(Application& app)
         }
 
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 8.0f);
-        ImGui::TextColored(ImVec4(0.45f, 0.80f, 1.0f, 1.0f), "%s", AssetIcon(asset.Type));
+        const std::string badge = asset.Type == AssetType::Script
+            ? fs::path(asset.Path).extension().string() : AssetIcon(asset.Type);
+        ImGui::TextColored(ImVec4(0.45f, 0.80f, 1.0f, 1.0f), "%s", badge.c_str());
         ImGui::TextWrapped(UI("%s"), asset.Name.c_str());
 
         if (selected)

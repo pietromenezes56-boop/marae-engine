@@ -1,4 +1,4 @@
-﻿#include "../Engine/Localization/Localization.h"
+#include "../Engine/Localization/Localization.h"
 #include "../Engine/Legal/LegalNotice.h"
 #include "../Engine/Scripting/ScriptingRuntime.h"
 #include "Application.h"
@@ -1528,14 +1528,6 @@ Application::Application(const ProjectConfig& config)
     // A cena inicial é carregada uma única vez pelo SceneManager abaixo. Fazer
     // LoadScene aqui também lia e reconstruía a mesma cena duas vezes durante
     // a inicialização, prolongando o splash em projetos maiores.
-    // Axis era um mesh auxiliar antigo e não deve existir como entidade da cena.
-    // Os eixos atuais continuam sendo desenhados pelo GridRenderer.
-    for (int i = static_cast<int>(m_Scene.GetEntities().size()) - 1; i >= 0; --i)
-    {
-        const std::string& name = m_Scene.GetEntities()[static_cast<size_t>(i)].GetName();
-        if (name == "Axis" || name == "Axis X" || name == "Axis Y" || name == "Axis Z")
-            m_Scene.DeleteEntity(i);
-    }
     m_SelectedEntity = -1;
     m_SelectedID = 0;
     RenderLoadingSplash(0.94f, "Finishing project...");
@@ -5950,7 +5942,6 @@ bool Application::SaveScene()
     for (const auto& entity : entities)
     {
         if (entity.IsEditorOnly()) continue;
-        if (entity.GetName() == "Grid" || entity.GetName() == "Axis") continue;
 
         const Transform& transform = const_cast<Entity&>(entity).GetTransform();
         file << entity.GetName() << "\n";
@@ -6073,7 +6064,7 @@ bool Application::SaveScene()
                  << light.ContactShadowStrength << " "
                  << (light.IndirectContribution ? 1 : 0) << " "
                  << (light.DistanceSoftening ? 1 : 0) << " "
-                 << light.ShadowStrength << "\n";
+                 << light.ShadowStrength << " " << light.VolumetricScattering << "\n";
         }
         if (entity.HasAudio())
         {
@@ -6376,7 +6367,11 @@ bool Application::SaveScene()
                  << gl.Lighting.LensFlareTint.Y << " "
                  << gl.Lighting.LensFlareTint.Z << " "
                  << gl.Lighting.LightEffectsQuality << " "
-                 << gl.Lighting.GodRaysExposure << " 1\n";
+                 << gl.Lighting.GodRaysExposure << " 1 "
+                 << gl.Lighting.VolumetricHeightFalloff << " "
+                 << gl.Lighting.VolumetricBaseHeight << " "
+                 << gl.Lighting.VolumetricDensityVariation << " "
+                 << gl.Lighting.VolumetricVariationScale << "\n";
             break;
         }
     }
@@ -6896,6 +6891,10 @@ bool Application::LoadScene(const std::string& path, bool additive)
             int skyPaletteVersion = 0;
             if (ss)
                 ss >> skyPaletteVersion;
+            float volumeHeightFalloff = 0.0f, volumeBaseHeight = 0.0f;
+            float volumeVariation = 0.0f, volumeVariationScale = 0.1f;
+            if (ss && (ss >> volumeHeightFalloff >> volumeBaseHeight >> volumeVariation >> volumeVariationScale)) {}
+
             if (skyPaletteVersion == 0 &&
                 skyZenithR == 1.0f && skyZenithG == 1.0f && skyZenithB == 1.0f &&
                 skyHorizonR == 1.0f && skyHorizonG == 1.0f && skyHorizonB == 1.0f &&
@@ -6955,10 +6954,14 @@ bool Application::LoadScene(const std::string& path, bool additive)
                     gl.Lighting.LightShaftsWeight = std::clamp(lightShaftsWeight, 0.05f, 1.5f);
                     gl.Lighting.LightShaftsSoftness = std::clamp(lightShaftsSoftness, 0.0f, 1.0f);
                     gl.Lighting.VolumetricLightEnabled = volumetricLightEnabled != 0;
-                    gl.Lighting.VolumetricLightIntensity = std::clamp(volumetricLightIntensity, 0.0f, 5.0f);
+                    gl.Lighting.VolumetricLightIntensity = std::clamp(volumetricLightIntensity, 0.0f, 20.0f);
                     gl.Lighting.VolumetricLightDensity = std::clamp(volumetricLightDensity, 0.0f, 1.0f);
                     gl.Lighting.VolumetricLightAnisotropy = std::clamp(volumetricLightAnisotropy, 0.0f, 0.95f);
                     gl.Lighting.VolumetricLightMaxDistance = std::clamp(volumetricLightMaxDistance, 1.0f, 1000.0f);
+                    gl.Lighting.VolumetricHeightFalloff = std::clamp(volumeHeightFalloff, 0.0f, 1.0f);
+                    gl.Lighting.VolumetricBaseHeight = std::clamp(volumeBaseHeight, -10000.0f, 10000.0f);
+                    gl.Lighting.VolumetricDensityVariation = std::clamp(volumeVariation, 0.0f, 1.0f);
+                    gl.Lighting.VolumetricVariationScale = std::clamp(volumeVariationScale, 0.001f, 10.0f);
                     gl.Lighting.VolumetricLightTint = Vector3(volumetricLightTintR, volumetricLightTintG, volumetricLightTintB);
                     gl.Lighting.LensFlareEnabled = lensFlareEnabled != 0;
                     gl.Lighting.LensFlareIntensity = std::clamp(lensFlareIntensity, 0.0f, 3.0f);
@@ -8079,6 +8082,9 @@ bool Application::LoadScene(const std::string& path, bool additive)
             if (lightStream >> entity.GetLightComponent().ShadowStrength)
                 entity.GetLightComponent().ShadowStrength = std::clamp(
                     entity.GetLightComponent().ShadowStrength, 0.0f, 1.0f);
+            if (lightStream >> entity.GetLightComponent().VolumetricScattering)
+                entity.GetLightComponent().VolumetricScattering = std::clamp(
+                    entity.GetLightComponent().VolumetricScattering, 0.0f, 10.0f);
             entity.GetLightComponent().Enabled = enabled != 0;
             if (type >= static_cast<int>(LightType::Point) &&
                 type <= static_cast<int>(LightType::Area))

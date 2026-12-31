@@ -21,11 +21,51 @@ namespace MaraeUI
         Lock, Unlock, Inspector, Apply, Revert, Unlink, Reset
     };
 
+}
+
+#include "LucideVectors.h"
+
+namespace MaraeUI
+{
     inline void DrawEditorIcon(ImDrawList* draw, EditorIcon icon, ImVec2 topLeft,
                                float size, ImU32 color = IM_COL32(190, 205, 224, 255))
     {
         if (!draw || size <= 0.0f)
             return;
+
+        const auto vectorIcon = LucideVectors::Find(icon);
+        if (vectorIcon.count > 0)
+        {
+            // Use the editor palette for category recognition. Disabled and
+            // explicitly tinted controls retain their supplied color.
+            if (color == IM_COL32(190, 205, 224, 255))
+            {
+                switch (icon)
+                {
+                case EditorIcon::Light: case EditorIcon::SpotLight:
+                case EditorIcon::DirectionalLight: case EditorIcon::AreaLight:
+                    color = IM_COL32(255, 204, 105, 255); break;
+                case EditorIcon::Physics: color = IM_COL32(168, 153, 255, 255); break;
+                case EditorIcon::Script: color = IM_COL32(102, 218, 166, 255); break;
+                default: break;
+                }
+            }
+            const float scale = size / 24.0f;
+            const float thickness = std::max(1.25f, size * 0.075f);
+            for (int i = 0; i < vectorIcon.count; ++i)
+            {
+                const auto stroke = LucideVectors::strokes[vectorIcon.first + i];
+                ImVec2 vertices[128];
+                const int count = std::min(stroke.count, 128);
+                for (int j = 0; j < count; ++j)
+                {
+                    const auto p = LucideVectors::points[stroke.first + j];
+                    vertices[j] = ImVec2(topLeft.x + p.x * scale, topLeft.y + p.y * scale);
+                }
+                draw->AddPolyline(vertices, count, color, ImDrawFlags_None, thickness);
+            }
+            return;
+        }
 
         const float cx = topLeft.x + size * 0.5f;
         const float cy = topLeft.y + size * 0.5f;

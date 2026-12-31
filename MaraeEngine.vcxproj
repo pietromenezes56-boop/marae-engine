@@ -203,6 +203,7 @@
     <ClCompile Include="Editor\Picking\Picking.cpp" />
     <ClCompile Include="Editor\Picking\Ray.cpp" />
     <ClCompile Include="Editor\Thumbnails\ThumbnailManager.cpp" />
+    <ClCompile Include="Editor\Thumbnails\AssetPreviewRenderer.cpp" />
     <ClCompile Include="Editor\UndoRedo\UndoRedoManager.cpp" />
     <ClCompile Include="Editor\ViewportPanel\ViewportPanel.cpp" />
     <ClCompile Include="Engine\Animation\Animation.cpp" />
@@ -366,6 +367,7 @@
     <ClInclude Include="Editor\Picking\Ray.h" />
     <ClInclude Include="Editor\Snap\SnapSettings.h" />
     <ClInclude Include="Editor\Thumbnails\ThumbnailManager.h" />
+    <ClInclude Include="Editor\Thumbnails\AssetPreviewRenderer.h" />
     <ClInclude Include="Editor\UndoRedo\UndoRedoManager.h" />
     <ClInclude Include="Editor\ViewportPanel\ViewportPanel.h" />
     <ClInclude Include="Engine\Legal\LegalNotice.h" />

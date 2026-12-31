@@ -1,4 +1,4 @@
-Marae Engine 0.1.0 — Windows x64
+Marae Engine 1.2.0 — Windows x64
 
 INSTALLATION
 1. Extract MaraeEngine-Windows-x64-Portable.zip to a folder you can write to.

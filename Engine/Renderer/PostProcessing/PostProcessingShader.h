@@ -56,6 +56,7 @@ public:
     void SetMotionBlur(const MotionBlurSettings& m);
     void SetShadowIntensity(float v);
     void SetFogOnlyPass(bool enabled);
+    void SetVolumePass(bool enabled, bool useTexture);
     void SetTemporalHistoryValid(bool valid);
     void SetAdvancedEffectQuality(int qualityLevel);
     void SetTemporalHistoryUVOffset(const glm::vec2& offset);
@@ -65,6 +66,7 @@ public:
     void SetSunDirectionWorld(const glm::vec3& sunDirection);
     void SetSunRadiance(const glm::vec3& radiance);
     void SetVolumeShadows(const glm::mat4* matrices, const float* farPlanes, int count);
+    void SetLocalVolumes(const VolumetricLocalLight* lights, int count);
 
 private:
     bool CompileProgram(GLuint& outProgram, const char* label, const char* vs, const char* fs);
@@ -76,12 +78,14 @@ private:
     void CacheToneMapOnlyLocations();
 
     GLuint m_Programs[(unsigned int)Pass::Count] = { 0 };
+    Pass m_ActivePass = Pass::Count;
 
     struct CompositeLocs {
         int srcTex = -1;
         int bloomTex = -1;
         int lutTex = -1;
         int depthTex = -1;
+        int emissionTex = -1;
         int viewport = -1;
         int time = -1;
         int shadowIntensity = -1;
@@ -109,6 +113,8 @@ private:
         int fogProjection = -1;
         int fogCameraPosition = -1;
         int fogOnlyPass = -1;
+        int volumePass = -1;
+        int volumeTextureEnabled = -1;
 
         int ssaoEnabled = -1;
         int ssaoIntensity = -1;
@@ -200,11 +206,18 @@ private:
         int volLightAnisotropy = -1;
         int volLightMaxDistance = -1;
         int volLightTint = -1;
+        int volHeightFalloff = -1, volBaseHeight = -1;
+        int volDensityVariation = -1, volVariationScale = -1;
         int sunDirWorld = -1;
         int sunRadiance = -1;
         int volumeShadowCount = -1;
         int volumeShadowMatrices = -1;
         int volumeShadowFar = -1;
+        int localVolumeCount = -1;
+        int localVolumePosition = -1;
+        int localVolumeDirection = -1;
+        int localVolumeColor = -1;
+        int localVolumeParams = -1;
 
         // Lens Flare (reflexos na lente)
         int lensFlareEnabled = -1;

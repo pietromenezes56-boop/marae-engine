@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 
 project(MaraeEngine
-    VERSION 0.1.0
+    VERSION 1.2.0
     DESCRIPTION "Marae Engine - motor de jogos com editor integrado"
     LANGUAGES C CXX)
 
@@ -70,6 +70,7 @@ set(MARAE_SOURCES
     Editor/Picking/Picking.cpp
     Editor/Picking/Ray.cpp
     Editor/Thumbnails/ThumbnailManager.cpp
+    Editor/Thumbnails/AssetPreviewRenderer.cpp
     Editor/UndoRedo/UndoRedoManager.cpp
     Editor/ViewportPanel/ViewportPanel.cpp
     Engine/AI/AISystem.cpp

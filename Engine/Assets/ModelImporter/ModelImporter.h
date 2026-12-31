@@ -32,7 +32,9 @@ public:
     static ImportedModelData LoadOBJ(const std::string& filepath);
 
     static ImportedModelData LoadGLTF(const std::string& filepath);
-    static ImportedModelData LoadFBX(const std::string& filepath);
+    // A preview cache directory keeps conversions outside the source asset folder.
+    static ImportedModelData LoadFBX(const std::string& filepath,
+                                     const std::string& previewCacheDirectory = {});
     static ImportedModelData LoadModelData(const std::string& filepath);
 
     // Mesh 2D nativo: JSON com vertices [x,y,z,u,v] e triangles [a,b,c].

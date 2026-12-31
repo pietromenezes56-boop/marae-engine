@@ -22,6 +22,9 @@ public:
         const std::string& path
     );
 
+    // Returns 0 while a preview is being generated or if it is unavailable.
+    static GLuint GetAssetThumbnail(const AssetInfo& asset);
+
 private:
 
     static GLuint LoadTexture(

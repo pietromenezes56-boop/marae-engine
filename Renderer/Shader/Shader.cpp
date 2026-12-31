@@ -238,7 +238,8 @@ bool Shader::Create()
         "in vec4 FragPosShadowCascade[4];\n"
         "in float ViewDepth;\n"
         "\n"
-        "out vec4 FragColor;\n"
+        "layout(location = 0) out vec4 FragColor;\n"
+        "layout(location = 1) out vec4 EmissionBuffer;\n"
         "\n"
         "// ---- uniforms USADOS ativamente (iluminação e fog) ----\n"
         "uniform int   u_GlobalFogEnabled;\n"
@@ -934,6 +935,7 @@ bool Shader::Create()
         "    {\n"
         "        vec3 unlitColor = u_ParticleTextured != 0 ? texColor.rgb * u_Color : u_Color;\n"
         "        FragColor = vec4(unlitColor, alpha);\n"
+        "        EmissionBuffer = vec4(0.0);\n"
         "        return;\n"
         "    }\n"
         "    if (u_ContactCount > 0 && IsHiddenContactSurface()) discard;\n"
@@ -1211,6 +1213,7 @@ bool Shader::Create()
         "    // no tone map final. Saida e LINEAR HDR para o FBO RGBA16F.\n"
         "\n"
         "    FragColor = vec4(max(finalColor, vec3(0.0)), alpha);\n"
+        "    EmissionBuffer = vec4(max(emission, vec3(0.0)) * exp2(u_SceneExposure), alpha);\n"
         "}\n";
 
     unsigned int vertexShader = glCreateShader(GL_VERTEX_SHADER);

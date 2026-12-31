@@ -3,6 +3,7 @@
 #include "../../../Math/Vector3.h"
 #include <cstdint>
 #include <string>
+#include <array>
 #include "../../../Hub/ProjectManager.h"
 
 enum class PassId : uint8_t { SSAO=0, BLOOM=1, DOF=2, MOTIONBLUR=3, COLORGRADING=4, LUT=5, TONEMAP=6, VIGNETTE=7, CHROMATIC=8, FILMGRAIN=9, SHARPEN=10, LENSDISTORT=11, COUNT=12 };
@@ -176,6 +177,11 @@ struct GlobalLightingSettings {
     float VolumetricLightDensity = 0.06f;
     float VolumetricLightAnisotropy = 0.62f;
     float VolumetricLightMaxDistance = 120.0f;
+    // Height falloff is in inverse world units. Zero keeps uniform density.
+    float VolumetricHeightFalloff = 0.0f;
+    float VolumetricBaseHeight = 0.0f;
+    float VolumetricDensityVariation = 0.0f;
+    float VolumetricVariationScale = 0.1f;
     Vector3 VolumetricLightTint = Vector3(1.0f, 0.95f, 0.86f);
 
     // Lens Flare: reflexos luminosos produzidos pela incidência direta de uma
@@ -194,6 +200,24 @@ struct GlobalLightingSettings {
     // independentemente da qualidade global da cena.
     int LightEffectsQuality = 2;
 };
+
+// Local lights used by the post-process volumetric pass. ShadowIndex refers
+// to the matching point-shadow cubemap, or -1 for an unshadowed light.
+struct VolumetricLocalLight {
+    Vector3 Position = Vector3(0.0f, 0.0f, 0.0f);
+    Vector3 Direction = Vector3(0.0f, -1.0f, 0.0f);
+    Vector3 Color = Vector3(1.0f, 1.0f, 1.0f);
+    float Intensity = 0.0f;
+    float ScatteringIntensity = 1.0f;
+    float Range = 1.0f;
+    float InnerCos = 1.0f;
+    float OuterCos = 0.0f;
+    int Type = 0; // 0 point, 1 spot
+    int ShadowIndex = -1;
+};
+
+constexpr int kMaxVolumetricLocalLights = 16;
+constexpr int kMaxVolumetricLocalShadowMaps = 4;
 
 struct BlendedSettings {
     GlobalLightingSettings    Global;

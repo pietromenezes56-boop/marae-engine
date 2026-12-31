@@ -86,6 +86,10 @@ namespace
         BlendField(base.VolumetricLightDensity,    v.VolumetricLightDensity,    w, v.Override);
         BlendField(base.VolumetricLightAnisotropy, v.VolumetricLightAnisotropy, w, v.Override);
         BlendField(base.VolumetricLightMaxDistance,v.VolumetricLightMaxDistance,w, v.Override);
+        BlendField(base.VolumetricHeightFalloff, v.VolumetricHeightFalloff, w, v.Override);
+        BlendField(base.VolumetricBaseHeight, v.VolumetricBaseHeight, w, v.Override);
+        BlendField(base.VolumetricDensityVariation, v.VolumetricDensityVariation, w, v.Override);
+        BlendField(base.VolumetricVariationScale, v.VolumetricVariationScale, w, v.Override);
         BlendField(base.VolumetricLightTint,       v.VolumetricLightTint,       w, v.Override);
         BlendField(base.LensFlareEnabled,     v.LensFlareEnabled,     w, v.Override);
         BlendField(base.LensFlareIntensity,   v.LensFlareIntensity,   w, v.Override);

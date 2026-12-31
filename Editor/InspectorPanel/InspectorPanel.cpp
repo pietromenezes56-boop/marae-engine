@@ -2344,6 +2344,18 @@ void InspectorPanel::DrawLightInspector(
         app.MarkDirty();
     }
 
+    {
+        if (ImGui::SliderFloat(UI("Volumetric scattering##Light"), &light.VolumetricScattering, 0.0f, 10.0f, "%.2fx"))
+        {
+            ForEachInspectorBatchComponent<LightComponent>([&](LightComponent& target) {
+                target.VolumetricScattering = light.VolumetricScattering;
+            });
+            app.MarkDirty();
+        }
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Scales this light's contribution to volumetric effects.");
+    }
+
     if (light.Type != LightType::Directional &&
         ImGui::DragFloat((std::string(L("inspector.range")) + "##Light").c_str(), &light.Range, 0.5f, 0.1f, 10000.0f, "%.2f"))
     {
@@ -6574,8 +6586,12 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
         if (ImGui::Checkbox(UI("Ativar Volumétrico##VolumetricLightEnabled"), &global.Lighting.VolumetricLightEnabled)) touch();
         if (global.Lighting.VolumetricLightEnabled)
         {
-            if (ImGui::SliderFloat(UI("Intensidade Volumétrica##VLIntensity"), &global.Lighting.VolumetricLightIntensity, 0.0f, 4.0f, "%.2f")) touch();
+            if (ImGui::SliderFloat(UI("Intensidade Volumétrica##VLIntensity"), &global.Lighting.VolumetricLightIntensity, 0.0f, 20.0f, "%.2f")) touch();
             if (ImGui::SliderFloat(UI("Densidade##VLDensity"), &global.Lighting.VolumetricLightDensity, 0.0f, 0.5f, "%.3f")) touch();
+            if (ImGui::DragFloat(UI("Height falloff##VLHeightFalloff"), &global.Lighting.VolumetricHeightFalloff, 0.001f, 0.0f, 1.0f, "%.3f")) touch();
+            if (ImGui::DragFloat(UI("Base height##VLBaseHeight"), &global.Lighting.VolumetricBaseHeight, 0.1f, -10000.0f, 10000.0f, "%.1f m")) touch();
+            if (ImGui::SliderFloat(UI("Density variation##VLVariation"), &global.Lighting.VolumetricDensityVariation, 0.0f, 1.0f, "%.2f")) touch();
+            if (ImGui::DragFloat(UI("Variation scale##VLVariationScale"), &global.Lighting.VolumetricVariationScale, 0.01f, 0.001f, 10.0f, "%.3f")) touch();
             if (ImGui::SliderFloat(UI("Anisotropia (Mie)##VLAnisotropy"), &global.Lighting.VolumetricLightAnisotropy, 0.0f, 0.95f, "%.2f")) touch();
             ImGui::SameLine();
             ImGui::TextDisabled("(?)");
@@ -6615,7 +6631,13 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
         ImGui::TextColored(ImVec4(0.85f, 0.85f, 1.0f, 1.0f), UI("Qualidade dos Efeitos de Luz"));
         const char* lightQualityItems[] = { UI("Baixa"), UI("Média"), UI("Alta"), UI("Ultra") };
         if (ImGui::Combo(UI("Qualidade##LightEffectsQuality"), &global.Lighting.LightEffectsQuality, lightQualityItems, 4)) touch();
-        ImGui::TextDisabled(UI("Ajusta a contagem de amostras do volumétrico e dos feixes (fidelidade x desempenho)."));
+        const char* qualityHelp[] = {
+            UI("Baixa: 12 amostras e resolução de 25%. Maior FPS."),
+            UI("Média: 20 amostras e resolução de 50%."),
+            UI("Alta: 28 amostras e resolução de 50%, com filtragem de sombras."),
+            UI("Ultra: 36 amostras e resolução de 75%, com filtragem de sombras.")
+        };
+        ImGui::TextWrapped("%s", qualityHelp[std::clamp(global.Lighting.LightEffectsQuality, 0, 3)]);
     }
 
     if (SectionCatalog(MaraeUI::EditorIcon::Image, UI("Correção de cor da tela"),

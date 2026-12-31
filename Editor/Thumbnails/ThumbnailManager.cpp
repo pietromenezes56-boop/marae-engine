@@ -1,11 +1,15 @@
 #include "ThumbnailManager.h"
+#include "AssetPreviewRenderer.h"
 #include "../../Assets/AssetDatabase/AssetDatabase.h"
+#include "../../Assets/MaterialDatabase/MaterialDatabase.h"
 
 #include "../ThirdParty/stb/stb_image.h"
 #include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <vector>
+#include <future>
+#include <chrono>
 
 GLuint ThumbnailManager::s_TextureIcon = 0;
 GLuint ThumbnailManager::s_MeshIcon = 0;
@@ -20,8 +24,30 @@ uint64_t ThumbnailManager::s_FrameIndex = 0;
 namespace
 {
     constexpr int kMaxThumbnailDimension = 128;   // reduzido: menos VRAM por thumbnail
-    constexpr size_t kMaxCachedThumbnails = 24;   // reduzido: cache maximo ~6MB
-    constexpr uint64_t kThumbnailIdleFrames = 60; // reduzido: descarta mais rapido
+    constexpr size_t kMaxCachedThumbnails = 128;
+    constexpr uint64_t kThumbnailIdleFrames = 600;
+    std::future<AssetPreviewPixels> s_PreviewJob;
+    std::string s_PreviewKey;
+    uint64_t s_LastTextureLoadFrame = 0;
+
+    GLuint UploadPreview(AssetPreviewPixels pixels)
+    {
+        constexpr int size = AssetPreviewPixels::Size;
+        if (pixels.RGBA.size() != size * size * 4) return 0;
+        // OpenGL thumbnails use bottom-up storage, like LoadTexture.
+        for (int y = 0; y < size / 2; ++y)
+            for (int x = 0; x < size * 4; ++x)
+                std::swap(pixels.RGBA[y * size * 4 + x], pixels.RGBA[(size - 1 - y) * size * 4 + x]);
+        GLuint texture = 0;
+        glGenTextures(1, &texture);
+        glBindTexture(GL_TEXTURE_2D, texture);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, size, size, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.RGBA.data());
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        return texture;
+    }
 
     void DeleteThumbnail(GLuint texture)
     {
@@ -35,6 +61,11 @@ GLuint ThumbnailManager::LoadTexture(const char* path)
     int width = 0;
     int height = 0;
     int channels = 0;
+
+    // Avoid decoding very large or invalid files just to display a card.
+    if (!stbi_info(path, &width, &height, &channels) || width <= 0 || height <= 0 ||
+        static_cast<uint64_t>(width) * static_cast<uint64_t>(height) > 64000000ull)
+        return 0;
 
     stbi_set_flip_vertically_on_load(true);
 
@@ -55,8 +86,9 @@ GLuint ThumbnailManager::LoadTexture(const char* path)
     // Asset cards are at most ~132 px wide. Keep a 256 px GPU copy for
     // high-DPI sharpness instead of uploading multi-megapixel images.
     std::vector<unsigned char> resized;
-    const int targetWidth = std::max(1, std::min(width, kMaxThumbnailDimension));
-    const int targetHeight = std::max(1, std::min(height, kMaxThumbnailDimension));
+    const float ratio = std::min(1.0f, float(kMaxThumbnailDimension) / float(std::max(width, height)));
+    const int targetWidth = std::max(1, int(std::lround(width * ratio)));
+    const int targetHeight = std::max(1, int(std::lround(height * ratio)));
     const unsigned char* uploadData = data;
     if (targetWidth != width || targetHeight != height)
     {
@@ -123,16 +155,23 @@ GLuint ThumbnailManager::LoadTexture(const char* path)
         GL_CLAMP_TO_EDGE
     );
 
+    // Fit the source into a square card without stretching its aspect ratio.
+    std::vector<unsigned char> square(kMaxThumbnailDimension * kMaxThumbnailDimension * 4, 0);
+    const int offsetX = (kMaxThumbnailDimension - targetWidth) / 2;
+    const int offsetY = (kMaxThumbnailDimension - targetHeight) / 2;
+    for (int y = 0; y < targetHeight; ++y)
+        std::copy_n(uploadData + y * targetWidth * 4, targetWidth * 4,
+            square.data() + ((y + offsetY) * kMaxThumbnailDimension + offsetX) * 4);
     glTexImage2D(
         GL_TEXTURE_2D,
         0,
         GL_RGBA8,
-        targetWidth,
-        targetHeight,
+        kMaxThumbnailDimension,
+        kMaxThumbnailDimension,
         0,
         GL_RGBA,
         GL_UNSIGNED_BYTE,
-        uploadData
+        square.data()
     );
 
     glGenerateMipmap(GL_TEXTURE_2D);
@@ -173,6 +212,14 @@ void ThumbnailManager::Initialize()
 void ThumbnailManager::BeginFrame()
 {
     ++s_FrameIndex;
+    if (s_PreviewJob.valid() &&
+        s_PreviewJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+    {
+        GLuint texture = 0;
+        try { texture = UploadPreview(s_PreviewJob.get()); } catch (...) {}
+        s_ThumbnailCache[s_PreviewKey] = { texture, s_FrameIndex };
+        s_PreviewKey.clear();
+    }
 }
 
 void ThumbnailManager::EndFrame()
@@ -209,6 +256,12 @@ void ThumbnailManager::EndFrame()
 
 void ThumbnailManager::Shutdown()
 {
+    if (s_PreviewJob.valid())
+    {
+        s_PreviewJob.wait();
+        try { s_PreviewJob.get(); } catch (...) {}
+    }
+    s_PreviewKey.clear();
     for (const auto& entry : s_ThumbnailCache)
         DeleteThumbnail(entry.second.Texture);
     s_ThumbnailCache.clear();
@@ -275,4 +328,60 @@ GLuint ThumbnailManager::GetTextureThumbnail(
         s_ThumbnailCache[path] = { texture, s_FrameIndex };
 
     return texture;
+}
+
+GLuint ThumbnailManager::GetAssetThumbnail(const AssetInfo& asset)
+{
+    if (asset.Type != AssetType::Texture && asset.Type != AssetType::Mesh &&
+        asset.Type != AssetType::Material) return 0;
+    const std::string absolute = AssetDatabase::ResolveAssetPath(asset.Path).string();
+    const std::string key = absolute + "#" + std::to_string(asset.LastWriteTime);
+    auto found = s_ThumbnailCache.find(key);
+    if (found != s_ThumbnailCache.end())
+    {
+        found->second.LastUsedFrame = s_FrameIndex;
+        return found->second.Texture;
+    }
+    if (asset.Type == AssetType::Texture)
+    {
+        // Decoding large images can be expensive. Spread visible cards
+        // across frames instead of decoding an entire folder at once.
+        if (s_LastTextureLoadFrame == s_FrameIndex) return 0;
+        s_LastTextureLoadFrame = s_FrameIndex;
+        const GLuint texture = LoadTexture(absolute.c_str());
+        s_ThumbnailCache[key] = { texture, s_FrameIndex };
+        return texture;
+    }
+    // At most one CPU job at a time. Only visible cards request previews.
+    if (s_PreviewJob.valid()) return 0;
+    s_PreviewKey = key;
+    if (asset.Type == AssetType::Mesh)
+    {
+        s_PreviewJob = std::async(std::launch::async, [absolute] {
+            return AssetPreviewRenderer::Model(absolute);
+        });
+    }
+    else
+    {
+        Material* material = MaterialDatabase::GetMaterialByGUID(asset.GUID);
+        if (!material) material = MaterialDatabase::GetMaterialByName(asset.Name);
+        if (!material)
+        {
+            s_ThumbnailCache[key] = { 0, s_FrameIndex };
+            s_PreviewKey.clear();
+            return 0;
+        }
+        const std::array<float, 4> color{material->Color[0], material->Color[1],
+            material->Color[2], material->Color[3]};
+        const float metallic = material->PBRParametersEnabled ? material->Metallic :
+            (material->Type == MaterialType::Metal || material->Type == MaterialType::Mirror ? 1.0f : 0.0f);
+        const float roughness = material->PBRParametersEnabled ? material->Roughness :
+            (material->Type == MaterialType::Glass || material->Type == MaterialType::Mirror ? 0.08f : 0.45f);
+        const std::string texturePath = material->TexturePath.empty() || material->TexturePath == "[PaintCanvas]"
+            ? std::string{} : AssetDatabase::ResolveAssetPath(material->TexturePath).string();
+        s_PreviewJob = std::async(std::launch::async, [color, metallic, roughness, texturePath] {
+            return AssetPreviewRenderer::Material(color, metallic, roughness, texturePath);
+        });
+    }
+    return 0;
 }

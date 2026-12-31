@@ -1077,11 +1077,27 @@ ImportedModelData ModelImporter::LoadGLTF(const std::string& filepath)
     return result;
 }
 
-ImportedModelData ModelImporter::LoadFBX(const std::string& filepath)
+ImportedModelData ModelImporter::LoadFBX(const std::string& filepath,
+                                        const std::string& previewCacheDirectory)
 {
     ImportedModelData result;
     const fs::path source = fs::path(ResolveExistingPath(filepath));
     if (!fs::exists(source)) return result;
+
+    if (!previewCacheDirectory.empty())
+    {
+        const fs::path cached = fs::path(previewCacheDirectory) / "preview.glb";
+        std::error_code error;
+        if (fs::exists(cached, error) && !error)
+        {
+            const auto cachedTime = fs::last_write_time(cached, error);
+            if (!error)
+            {
+                const auto sourceTime = fs::last_write_time(source, error);
+                if (!error && cachedTime >= sourceTime) return LoadGLTF(cached.string());
+            }
+        }
+    }
 
     fs::path blender;
 #ifdef _WIN32
@@ -1104,8 +1120,16 @@ ImportedModelData ModelImporter::LoadFBX(const std::string& filepath)
     if (source.string().find('"') != std::string::npos || blender.string().find('"') != std::string::npos)
         return result;
 
-    const fs::path output = source.parent_path() / (source.stem().string() + ".marae.glb");
-    const fs::path script = fs::temp_directory_path() / "marae_fbx_to_glb.py";
+    std::error_code cacheError;
+    if (!previewCacheDirectory.empty())
+        fs::create_directories(previewCacheDirectory, cacheError);
+    if (cacheError) return result;
+    const fs::path output = previewCacheDirectory.empty()
+        ? source.parent_path() / (source.stem().string() + ".marae.glb")
+        : fs::path(previewCacheDirectory) / "preview.glb";
+    const fs::path script = previewCacheDirectory.empty()
+        ? fs::temp_directory_path() / "marae_fbx_to_glb.py"
+        : fs::path(previewCacheDirectory) / "convert.py";
     {
         std::ofstream file(script, std::ios::trunc);
         file << "import bpy, sys\n"

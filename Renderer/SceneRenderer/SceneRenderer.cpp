@@ -1378,6 +1378,7 @@ void SceneRenderer::Render(
         lighting.Sun.Color.Z
     );
     float directionalIntensity = std::max(0.0f, lighting.Sun.Intensity);
+    float directionalVolumeScale = 1.0f;
     if (lighting.Sun.UseTemperature)
         directionalColor *= LightingSystem::ColorTemperatureToRGB(lighting.Sun.TemperatureKelvin);
 
@@ -1410,10 +1411,12 @@ void SceneRenderer::Render(
         if (component.UseTemperature)
             directionalColor *= LightingSystem::ColorTemperatureToRGB(component.TemperatureKelvin);
         directionalIntensity = std::max(0.0f, component.Intensity);
+        directionalVolumeScale = std::clamp(component.VolumetricScattering, 0.0f, 10.0f);
         break;
     }
     if (advancedLightingEnabled && lightingSettings.DayNightCycleEnabled)
     {
+        directionalVolumeScale = 1.0f;
         const DayNightSample solar = LightingSystem::EvaluateDayNightCycle(lightingSettings);
         if (solar.Daylight > 0.08f)
         {
@@ -1434,6 +1437,10 @@ void SceneRenderer::Render(
             directionalIntensity = std::max(0.0f, lighting.Moon.Intensity) * solar.Night * 0.12f;
         }
     }
+
+    m_EffectiveVolumeSunDirection = lightDirection;
+    m_EffectiveVolumeSunRadiance = glm::max(directionalColor, glm::vec3(0.0f)) *
+        directionalIntensity * directionalVolumeScale;
 
     if (!useShadows)
     {
@@ -1491,11 +1498,8 @@ void SceneRenderer::Render(
     {
         for (const Entity& entity : entities)
         {
-            const std::string& entityName = entity.GetName();
             if (entity.IsEditorOnly() || entity.HasUI() ||
-                !isEntityActiveInHierarchy(entity) || entityName == "Grid" ||
-                entityName == "Axis" || entityName == "Axis X" ||
-                entityName == "Axis Y" || entityName == "Axis Z")
+                !isEntityActiveInHierarchy(entity))
                 continue;
             const size_t entityIdx = static_cast<size_t>(&entity - entities.data());
             const float shadowOpacity = m_EntityShadowOpacityScratch[entityIdx];
@@ -1621,6 +1625,7 @@ void SceneRenderer::Render(
 
     struct RenderPointLight
     {
+        float VolumetricScattering = 1.0f;
         glm::vec3 Position{ 0.0f };
         glm::vec3 Color{ 1.0f };
         float Intensity = 0.0f;
@@ -1635,6 +1640,7 @@ void SceneRenderer::Render(
 
     struct RenderSpotLight
     {
+        float VolumetricScattering = 1.0f;
         glm::vec3 Position{ 0.0f };
         glm::vec3 Direction{ 0.0f, -1.0f, 0.0f };
         glm::vec3 Color{ 1.0f };
@@ -1799,6 +1805,7 @@ void SceneRenderer::Render(
             const Transform& transform = ent.GetTransform();
             const glm::mat4& model = (ei < m_EntityModelsScratch.size()) ? m_EntityModelsScratch[ei] : buildEntityModel(ent);
             RenderPointLight& target = pointLights[pointLightCount];
+            target.VolumetricScattering = std::clamp(light.VolumetricScattering, 0.0f, 10.0f);
             // A luz segue a posicao mundial da entidade, inclusive quando esta
             // ligada a um pai. Usar apenas Transform::Position fazia o shadow map
             // ser renderizado em um lugar e a iluminação ser aplicada em outro.
@@ -1849,6 +1856,7 @@ void SceneRenderer::Render(
                 localDirection = glm::vec3(0.0f, -1.0f, 0.0f);
 
             RenderSpotLight& target = spotLights[spotLightCount];
+            target.VolumetricScattering = std::clamp(light.VolumetricScattering, 0.0f, 10.0f);
             // A posicao da fonte precisa estar no mesmo espaco mundial usado pelo
             // WorldPos do shader e pelo cubemap de sombra.
             target.Position = glm::vec3(model[3]);
@@ -1887,6 +1895,37 @@ void SceneRenderer::Render(
         }
     }
 
+    m_VolumetricLocalLightCount = 0;
+    for (int i = 0; i < pointLightCount &&
+         m_VolumetricLocalLightCount < kMaxVolumetricLocalLights; ++i)
+    {
+        const RenderPointLight& source = pointLights[i];
+        VolumetricLocalLight& target = m_VolumetricLocalLights[m_VolumetricLocalLightCount++];
+        target.Position = Vector3(source.Position.x, source.Position.y, source.Position.z);
+        target.Color = Vector3(source.Color.x, source.Color.y, source.Color.z);
+        target.Intensity = source.Intensity;
+        target.ScatteringIntensity = source.VolumetricScattering;
+        target.Range = source.Radius;
+        target.Type = 0;
+        target.ShadowIndex = source.ShadowIndex;
+    }
+    for (int i = 0; i < spotLightCount &&
+         m_VolumetricLocalLightCount < kMaxVolumetricLocalLights; ++i)
+    {
+        const RenderSpotLight& source = spotLights[i];
+        VolumetricLocalLight& target = m_VolumetricLocalLights[m_VolumetricLocalLightCount++];
+        target.Position = Vector3(source.Position.x, source.Position.y, source.Position.z);
+        target.Direction = Vector3(source.Direction.x, source.Direction.y, source.Direction.z);
+        target.Color = Vector3(source.Color.x, source.Color.y, source.Color.z);
+        target.Intensity = source.Intensity;
+        target.ScatteringIntensity = source.VolumetricScattering;
+        target.Range = source.Range;
+        target.InnerCos = source.InnerCos;
+        target.OuterCos = source.OuterCos;
+        target.Type = 1;
+        target.ShadowIndex = source.ShadowIndex;
+    }
+
     // Cada shadow map local tem sua própria assinatura e lista de casters.
     // Mover um objeto fora do alcance de uma luz não invalida aquela projeção;
     // as listas também evitam percorrer todos os meshes nas seis faces do cubemap.
@@ -1905,6 +1944,7 @@ void SceneRenderer::Render(
             name == "Axis Y" || name == "Axis Z";
     };
     const auto localShadowPrepareStart = std::chrono::steady_clock::now();
+    m_ActiveLocalShadowCount = localShadowsEnabled ? localShadowCount : 0;
     if (localShadowsEnabled)
     {
         for (int sourceIndex = 0; sourceIndex < localShadowCount; ++sourceIndex)
@@ -2092,9 +2132,7 @@ void SceneRenderer::Render(
                     continue;
 
                 if (ent.IsEditorOnly() || ent.HasUI() || ent.HasCamera() ||
-                    !isEntityActiveInHierarchy(ent) || m_EntityShadowOpacityScratch[i] <= 0.001f ||
-                    ent.GetName() == "Grid" || ent.GetName() == "Axis" ||
-                    ent.GetName() == "Axis X" || ent.GetName() == "Axis Y" || ent.GetName() == "Axis Z")
+                    !isEntityActiveInHierarchy(ent) || m_EntityShadowOpacityScratch[i] <= 0.001f)
                 {
                     continue;
                 }
@@ -3149,8 +3187,8 @@ void SceneRenderer::Render(
             glFrontFace(reversedWinding ? GL_CW : GL_CCW);
         }
 
-                const bool isGrid = (currentEntity.GetName() == "Grid");
-        const bool isAxis = (currentEntity.GetName() == "Axis" ||
+        const bool isGrid = currentEntity.IsEditorOnly() && currentEntity.GetName() == "Grid";
+        const bool isAxis = currentEntity.IsEditorOnly() && (currentEntity.GetName() == "Axis" ||
                              currentEntity.GetName() == "Axis X" ||
                              currentEntity.GetName() == "Axis Y" ||
                              currentEntity.GetName() == "Axis Z");
@@ -3960,22 +3998,6 @@ void SceneRenderer::Render(
     if (editor2DMode && depthWasEnabled)
     {
         glEnable(GL_DEPTH_TEST);
-    }
-
-    // O grid e os eixos são uma sobreposição de editor, não entidades da cena.
-    // Desenhá-los após os meshes mantém a cena visível mesmo com ambos
-    // desligados e deixa o depth test decidir corretamente o que fica à frente.
-    if (showGrid || showAxis)
-    {
-        const glm::mat4 inverseView = glm::inverse(view);
-        const glm::vec3 cameraPosition = glm::vec3(inverseView[3]);
-        m_GridRenderer.Render(
-            view,
-            projection,
-            cameraPosition,
-            showAxis,
-            showGrid,
-            gridRenderDistance);
     }
 
     glFrontFace(GL_CCW);

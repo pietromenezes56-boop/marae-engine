@@ -29,6 +29,8 @@ struct LightComponent
     // Cor e intensidade
     float Color[3]  = { 1.0f, 1.0f, 1.0f };
     float Intensity = 1.0f;
+    // Scales only the contribution to volumetric lighting.
+    float VolumetricScattering = 1.0f;
 
     bool UseTemperature = false;
     float TemperatureKelvin = 6500.0f;

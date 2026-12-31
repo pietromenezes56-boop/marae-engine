@@ -16,5 +16,6 @@ Marae Engine bundles or uses the third-party components listed below. Their auth
 | stb_image | Public Domain or MIT, notice in header | ThirdParty/stb/stb_image.h |
 | Microsoft.CodeAnalysis 4.8.0 | MIT; package notice included | ThirdParty/microsoft-codeanalysis/ThirdPartyNotices.rtf |
 | .NET 8 native host (`nethost.dll`) | MIT; package notices included | ThirdParty/dotnet-host/ |
+| Lucide icons 0.468.0 | ISC; portions derived from Feather under MIT | Editor/UI/Lucide/LICENSE |
 
 When redistributing binaries, include the notices required by the applicable component licenses.
