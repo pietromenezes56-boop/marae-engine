@@ -1,4 +1,4 @@
-# Marae Engine 1.2 — stability review
+# Marae Engine 0.2 — stability review
 
 ## Scope
 

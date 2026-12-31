@@ -1,4 +1,4 @@
-Marae Engine 1.2.0 — Linux x64
+Marae Engine 0.2.0 — Linux x64
 
 INSTALLATION
 1. Extract the archive:
@@ -20,5 +20,5 @@ REQUIREMENTS
 On Ubuntu/Debian:
   sudo apt install zenity dotnet-runtime-8.0
 
-The source code and build instructions are available in the v1.2.0 source
+The source code and build instructions are available in the v0.2.0 source
 archive. This is an early release; back up project files before testing.
