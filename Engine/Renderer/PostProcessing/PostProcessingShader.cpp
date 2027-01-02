@@ -22,7 +22,8 @@ namespace
         "#version 330 core\n"
         "\n"
         "in vec2 vUV;\n"
-        "out vec4 FragColor;\n"
+        "layout(location = 0) out vec4 FragColor;\n"
+        "layout(location = 1) out float VolumeDepth;\n"
         "\n"
         "uniform sampler2D u_SrcTex;\n"
         "uniform sampler2D u_BloomTex;\n"
@@ -178,6 +179,10 @@ namespace
         "\n"
         "// ---- Volumetric Light (scattering atmosferico world space) ----\n"
         "uniform int u_VolumePass, u_VolumeTextureEnabled;\n"
+        "uniform sampler2D u_VolumeNoise;\n"
+        "uniform mat4 u_VolumePreviousVP;\n"
+        "uniform int u_VolumeHistoryValid;\n"
+        "uniform int u_VolumeSteps;\n"
         "uniform sampler2D u_VolumeTex;\n"
         "uniform int   u_VL_Enabled;\n"
         "uniform float u_VL_Intensity;\n"
@@ -228,56 +233,21 @@ namespace
         "    if (cascade == 2) return texture(u_VolumeShadow2, uv).r;\n"
         "    return texture(u_VolumeShadow3, uv).r;\n"
         "}\n"
-        "float VolumeCascadeVisibility(int c, vec3 p, float softness)\n"
-        "{\n"
-        "    float bias = 0.00035;\n"
-        "    float centerVisibility = step(p.z - bias, VolumeShadowDepth(c, p.xy));\n"
-        "    if (u_LightQuality < 2) return centerVisibility;\n"
-        "    vec2 texel = c == 0 ? 1.0 / vec2(textureSize(u_VolumeShadow0, 0)) :\n"
-        "                 c == 1 ? 1.0 / vec2(textureSize(u_VolumeShadow1, 0)) :\n"
-        "                 c == 2 ? 1.0 / vec2(textureSize(u_VolumeShadow2, 0)) :\n"
-        "                          1.0 / vec2(textureSize(u_VolumeShadow3, 0));\n"
-        "    vec2 d = texel * mix(0.5, 2.0, softness);\n"
-        "    float around = step(p.z - bias, VolumeShadowDepth(c, p.xy + vec2(-d.x, 0.0))) +\n"
-        "                   step(p.z - bias, VolumeShadowDepth(c, p.xy + vec2( d.x, 0.0))) +\n"
-        "                   step(p.z - bias, VolumeShadowDepth(c, p.xy + vec2(0.0, -d.y))) +\n"
-        "                   step(p.z - bias, VolumeShadowDepth(c, p.xy + vec2(0.0,  d.y)));\n"
-        "    return centerVisibility * 0.4 + around * 0.15;\n"
-        "}\n"
-        "float VolumeCoverage(vec3 p)\n"
-        "{\n"
-        "    vec3 edge = min(p, 1.0 - p);\n"
-        "    return smoothstep(0.001, 0.015, min(min(edge.x, edge.y), edge.z));\n"
-        "}\n"
         "float VolumeVisibility(vec3 world, float viewDepth, float softness)\n"
         "{\n"
-        "    if (u_VolumeShadowCount == 0) return 1.0;\n"
         "    for (int c = 0; c < 4; ++c)\n"
         "    {\n"
         "        if (c >= u_VolumeShadowCount) break;\n"
-        "        // A point beyond the first split belongs to a later cascade.\n"
         "        if (viewDepth > u_VolumeShadowFar[c]) continue;\n"
         "        vec3 p;\n"
         "        if (!VolumeShadowCoord(c, world, p)) continue;\n"
-        "        float vis = VolumeCascadeVisibility(c, p, softness);\n"
-        "        float coverage = VolumeCoverage(p);\n"
-        "        float split = u_VolumeShadowFar[c];\n"
-        "        float blend = smoothstep(split * 0.90, split, viewDepth);\n"
-        "        if (c + 1 < u_VolumeShadowCount)\n"
-        "        {\n"
-        "            vec3 nextP;\n"
-        "            if (VolumeShadowCoord(c + 1, world, nextP))\n"
-        "            {\n"
-        "                float transition = max(blend, 1.0 - coverage);\n"
-        "                if (transition > 0.0)\n"
-        "                    return mix(vis, VolumeCascadeVisibility(c + 1, nextP, softness), transition);\n"
-        "            }\n"
-        "        }\n"
-        "        // Outside available shadow coverage, do not invent illuminated fog.\n"
-        "        float endFade = c == u_VolumeShadowCount - 1 ? 1.0 - blend : 1.0;\n"
-        "        return vis * coverage * endFade;\n"
+        "        // One depth read per sample, including cascade transitions.\n"
+        "        float visibility = step(p.z - 0.00035, VolumeShadowDepth(c, p.xy));\n"
+        "        float fade = c == u_VolumeShadowCount - 1 ?\n"
+        "            1.0 - smoothstep(u_VolumeShadowFar[c] * 0.90, u_VolumeShadowFar[c], viewDepth) : 1.0;\n"
+        "        return visibility * fade;\n"
         "    }\n"
-        "    return 0.0;\n"
+        "    return u_VolumeShadowCount == 0 ? 1.0 : 0.0;\n"
         "}\n"
         "float LocalVolumeDepth(int index, vec3 direction)\n"
         "{\n"
@@ -285,6 +255,51 @@ namespace
         "    if (index == 1) return texture(u_LocalVolumeShadow1, direction).r;\n"
         "    if (index == 2) return texture(u_LocalVolumeShadow2, direction).r;\n"
         "    return texture(u_LocalVolumeShadow3, direction).r;\n"
+        "}\n"
+        "// Intersect the viewing ray with the light sphere and, for spots, its cone.\n"
+        "bool VolumeLightInterval(vec3 origin, vec3 ray, int l, float limit, out vec2 interval)\n"
+        "{\n"
+        "    vec3 o = origin - u_LocalVolumePosition[l].xyz;\n"
+        "    float radius = u_LocalVolumePosition[l].w;\n"
+        "    float b = dot(o, ray);\n"
+        "    float disc = b*b - dot(o,o) + radius*radius;\n"
+        "    if (disc <= 0.0) return false;\n"
+        "    float root = sqrt(disc);\n"
+        "    float lo = max(0.0, -b-root), hi = min(limit, -b+root);\n"
+        "    if (hi <= lo) return false;\n"
+        "    interval = vec2(lo, hi);\n"
+        "    if (u_LocalVolumeParams[l].y <= 0.5) return true;\n"
+        "    vec3 axis = u_LocalVolumeDirection[l].xyz;\n"
+        "    float k = max(u_LocalVolumeDirection[l].w, 0.0001);\n"
+        "    float oa = dot(o,axis), ra = dot(ray,axis);\n"
+        "    float A = ra*ra-k*k, B = 2.0*(oa*ra-k*k*dot(o,ray)), C = oa*oa-k*k*dot(o,o);\n"
+        "    float cuts[5];\n"
+        "    cuts[0]=lo; cuts[1]=hi; cuts[2]=hi; cuts[3]=hi; cuts[4]=hi;\n"
+        "    if (abs(ra) > 0.00001) cuts[2] = clamp(-oa/ra,lo,hi);\n"
+        "    if (abs(A) < 0.00001)\n"
+        "    {\n"
+        "        if (abs(B) > 0.00001) cuts[3] = clamp(-C/B,lo,hi);\n"
+        "    }\n"
+        "    else\n"
+        "    {\n"
+        "        float d = B*B-4.0*A*C;\n"
+        "        if (d > 0.0) {\n"
+        "            cuts[3] = clamp((-B-sqrt(d))/(2.0*A),lo,hi);\n"
+        "            cuts[4] = clamp((-B+sqrt(d))/(2.0*A),lo,hi);\n"
+        "        }\n"
+        "    }\n"
+        "    for (int i=0;i<5;i++) for (int j=i+1;j<5;j++)\n"
+        "        if (cuts[j]<cuts[i]) { float v=cuts[i]; cuts[i]=cuts[j]; cuts[j]=v; }\n"
+        "    float first=hi, last=lo;\n"
+        "    for (int i=0;i<4;i++)\n"
+        "    {\n"
+        "        float mid=(cuts[i]+cuts[i+1])*0.5;\n"
+        "        vec3 v=o+ray*mid;\n"
+        "        if (cuts[i+1]>cuts[i] && dot(v,axis)>=k*length(v))\n"
+        "        { first=min(first,cuts[i]); last=max(last,cuts[i+1]); }\n"
+        "    }\n"
+        "    interval=vec2(first,last);\n"
+        "    return last>first;\n"
         "}\n"
         "float VolumeDensityAt(vec3 world, float density)\n"
         "{\n"
@@ -637,9 +652,10 @@ namespace
         "}\n"
         "\n"
         "// Frustum slices are packed into an atlas with eight columns.\n"
-        "vec3 IntegrateLightVolumes(vec2 preUV)\n"
+        "vec4 IntegrateLightVolumes(vec2 preUV)\n"
         "{\n"
         "    vec3 col = vec3(0.0);\n"
+        "    float finalTransmittance = 1.0;\n"
         "    // Integrate sunlight in the participating medium up to the visible surface.\n"
         "    // God rays and shafts share the shadowed integral instead of adding radial screen blur.\n"
         "    bool rayEffect = u_GodRaysEnabled != 0 && u_GodRaysIntensity > 0.001;\n"
@@ -661,13 +677,13 @@ namespace
         "            coverage = max(coverage, u_LocalVolumePosition[l].w + length(u_LocalVolumePosition[l].xyz - u_FogCameraPosition));\n"
         "        }\n"
         "        float maxDist = min(rayLength, coverage);\n"
-        "        if (volumeEffect && !rayEffect && !shaftEffect) maxDist = min(maxDist, max(u_VL_MaxDistance, 1.0));\n"
+        "        if (volumeEffect) maxDist = min(maxDist, max(u_VL_MaxDistance, 1.0));\n"
         "        // The sky already contains atmospheric scattering. Integrate only the\n"
         "        // nearby participating medium in front of it, not the far plane.\n"
         "        if (depth >= 0.99999) maxDist = min(maxDist, 20.0);\n"
-        "        int steps = 12 + clamp(u_LightQuality, 0, 3) * 8;\n"
-        "        // Fixed per-pixel offset avoids frame-to-frame random flicker.\n"
-        "        float jitter = 0.5;\n"
+        "        int steps = clamp(u_VolumeSteps, 16, 24);\n"
+        "        // Stable tiled blue noise avoids temporal shimmer without CPU work.\n"
+        "        float jitter = (texelFetch(u_VolumeNoise, ivec2(gl_FragCoord.xy) & ivec2(31), 0).r * 255.0 + 0.5) / 256.0;\n"
         "        float g = clamp(volumeEffect ? u_VL_Anisotropy : u_GodRaysMieG, 0.0, 0.95);\n"
         "        float mu = clamp(dot(rayWorld, -normalize(u_SunDirWorld)), -1.0, 1.0);\n"
         "        float phase = (1.0 - g*g) / (12.5663706 * pow(max(1.0 + g*g - 2.0*g*mu, 0.001), 1.5));\n"
@@ -679,55 +695,89 @@ namespace
         "        float rayScatter = 0.0;\n"
         "        float shaftScatter = 0.0;\n"
         "        vec3 localScatter = vec3(0.0);\n"
-        "        for (int i = 0; i < 36; ++i)\n"
+        "        vec4 shadowStart[4], shadowDirection[4];\n"
+        "        for (int c=0; c<4; ++c)\n"
+        "        {\n"
+        "            if (c>=u_VolumeShadowCount) break;\n"
+        "            shadowStart[c]=u_VolumeShadowMatrices[c]*vec4(u_FogCameraPosition,1.0);\n"
+        "            shadowDirection[c]=u_VolumeShadowMatrices[c]*vec4(rayWorld,0.0);\n"
+        "        }\n"
+        "        float ds=maxDist/float(steps);\n"
+        "        float constantExtinction=exp(-density*ds);\n"
+        "        bool varyingDensity=volumeEffect && (u_VL_HeightFalloff>0.0 || u_VL_DensityVariation>0.0);\n"
+        "        float rayDecay=pow(clamp(u_GodRaysDecay,0.01,1.0),8.0/float(steps));\n"
+        "        float shaftDecay=pow(clamp(u_LS_Decay,0.01,1.0),8.0/float(steps));\n"
+        "        float rayFade=1.0, shaftFade=1.0;\n"
+        "        for (int i = 0; i < 24; ++i)\n"
         "        {\n"
         "            if (i >= steps) break;\n"
-        "            float a = float(i) / float(steps);\n"
-        "            float b = float(i + 1) / float(steps);\n"
-        "            float stepLen = (b*b - a*a) * maxDist;\n"
-        "            float t = mix(a*a, b*b, jitter) * maxDist;\n"
+        "            float t = (float(i)+jitter)*ds;\n"
         "            vec3 viewPoint = rayView * t;\n"
         "            vec3 world = (u_FogInverseView * vec4(viewPoint, 1.0)).xyz;\n"
-        "            float visibility = u_VolumeShadowCount > 0 ? VolumeVisibility(world, -viewPoint.z,\n"
-        "                shaftEffect ? clamp(u_LS_Softness, 0.0, 1.0) : 0.35) : 1.0;\n"
-        "            float sampleDensity = volumeEffect ? VolumeDensityAt(world, density) : density;\n"
-        "            float extinction = exp(-sampleDensity * stepLen);\n"
+        "            float visibility=1.0;\n"
+        "            if (u_VolumeShadowCount>0)\n"
+        "            {\n"
+        "                visibility=0.0;\n"
+        "                for (int c=0;c<4;++c)\n"
+        "                {\n"
+        "                    if (c>=u_VolumeShadowCount) break;\n"
+        "                    if (-viewPoint.z>u_VolumeShadowFar[c]) continue;\n"
+        "                    vec4 clip=shadowStart[c]+shadowDirection[c]*t;\n"
+        "                    if (abs(clip.w)<0.000001) continue;\n"
+        "                    vec3 p=clip.xyz/clip.w*0.5+0.5;\n"
+        "                    if (any(lessThan(p,vec3(0.001))) || any(greaterThan(p,vec3(0.999)))) continue;\n"
+        "                    visibility=step(p.z-0.00035,VolumeShadowDepth(c,p.xy));\n"
+        "                    if (c==u_VolumeShadowCount-1) visibility*=1.0-smoothstep(u_VolumeShadowFar[c]*0.9,u_VolumeShadowFar[c],-viewPoint.z);\n"
+        "                    break;\n"
+        "                }\n"
+        "            }\n"
+        "            float extinction=varyingDensity ? exp(-VolumeDensityAt(world,density)*ds) : constantExtinction;\n"
         "            // Keep fully lit beam cores unchanged, but attenuate the partially shadowed\n"
         "            // penumbra. This tightens the visible shaft without adding light or bloom.\n"
         "            float beamVisibility = visibility;\n"
         "            float beamContribution = transmittance * (1.0 - extinction) * beamVisibility;\n"
         "            if (volumeEffect && t <= u_VL_MaxDistance) scatter += beamContribution;\n"
-        "            if (rayEffect && u_VolumeShadowCount > 0) rayScatter += beamContribution * pow(clamp(u_GodRaysDecay, 0.01, 1.0), 8.0 * t / max(maxDist, 0.001));\n"
-        "            if (shaftEffect && u_VolumeShadowCount > 0) shaftScatter += beamContribution * pow(clamp(u_LS_Decay, 0.01, 1.0), 8.0 * t / max(maxDist, 0.001));\n"
-        "            if (volumeEffect || shaftEffect)\n"
-        "            for (int l = 0; l < 16; ++l)\n"
-        "            {\n"
-        "                if (l >= u_LocalVolumeCount) break;\n"
-        "                vec3 fromLight = world - u_LocalVolumePosition[l].xyz;\n"
-        "                float dist = length(fromLight);\n"
-        "                float range = max(u_LocalVolumePosition[l].w, 0.001);\n"
-        "                if (dist >= range || dist < 0.001) continue;\n"
-        "                vec3 lightDir = fromLight / dist;\n"
-        "                float shape = 1.0 - smoothstep(0.0, 1.0, dist / range);\n"
-        "                if (u_LocalVolumeParams[l].y > 0.5)\n"
-        "                {\n"
-        "                    float cone = dot(lightDir, u_LocalVolumeDirection[l].xyz);\n"
-        "                    shape *= smoothstep(u_LocalVolumeDirection[l].w, max(u_LocalVolumeParams[l].x, u_LocalVolumeDirection[l].w + 0.0001), cone);\n"
-        "                }\n"
-        "                if (shape <= 0.0001) continue;\n"
-        "                int shadowIndex = int(u_LocalVolumeParams[l].z);\n"
-        "                float visible = 1.0;\n"
-        "                if (shadowIndex >= 0 && shadowIndex < 4)\n"
-        "                {\n"
-        "                    float blocker = LocalVolumeDepth(shadowIndex, lightDir) * range;\n"
-        "                    visible = 1.0 - smoothstep(blocker + 0.02, blocker + 0.08, dist);\n"
-        "                }\n"
-        "                float localPhase = LocalVolumePhase(rayWorld, -lightDir, g);\n"
-        "                float attenuation = shape / (1.0 + dist * dist * 0.18 * min(1.0, 100.0 / (range * range)));\n"
-        "                localScatter += u_LocalVolumeColor[l].rgb * u_LocalVolumeColor[l].w * u_LocalVolumeParams[l].w * attenuation * visible * localPhase * transmittance * (1.0 - extinction);\n"
-        "            }\n"
+        "            if (rayEffect && u_VolumeShadowCount > 0) { rayScatter += beamContribution*rayFade; rayFade*=rayDecay; }\n"
+        "            if (shaftEffect && u_VolumeShadowCount > 0) { shaftScatter += beamContribution*shaftFade; shaftFade*=shaftDecay; }\n"
         "            transmittance *= extinction;\n"
         "            if (transmittance < 0.01) break;\n"
+        "        }\n"
+        "        finalTransmittance = volumeEffect ? transmittance : 1.0;\n"
+        "        if (volumeEffect || shaftEffect)\n"
+        "        for (int l=0;l<16;l++)\n"
+        "        {\n"
+        "            if (l>=u_LocalVolumeCount) break;\n"
+        "            vec2 interval;\n"
+        "            if (!VolumeLightInterval(u_FogCameraPosition, rayWorld, l, maxDist, interval)) continue;\n"
+        "            float ds=(interval.y-interval.x)/float(steps);\n"
+        "            float range=max(u_LocalVolumePosition[l].w,0.001);\n"
+        "            for (int i=0;i<24;i++)\n"
+        "            {\n"
+        "                if (i>=steps) break;\n"
+        "                float t=interval.x+(float(i)+jitter)*ds;\n"
+        "                vec3 world=u_FogCameraPosition+rayWorld*t;\n"
+        "                vec3 fromLight=world-u_LocalVolumePosition[l].xyz;\n"
+        "                float dist=length(fromLight);\n"
+        "                if (dist<0.0001) continue;\n"
+        "                vec3 lightDir=fromLight/dist;\n"
+        "                float shape=1.0-smoothstep(0.0,1.0,dist/range);\n"
+        "                if (u_LocalVolumeParams[l].y>0.5)\n"
+        "                    shape*=smoothstep(u_LocalVolumeDirection[l].w,\n"
+        "                        max(u_LocalVolumeParams[l].x,u_LocalVolumeDirection[l].w+0.0001),\n"
+        "                        dot(lightDir,u_LocalVolumeDirection[l].xyz));\n"
+        "                int shadowIndex=int(u_LocalVolumeParams[l].z);\n"
+        "                float visible=1.0;\n"
+        "                if (shadowIndex>=0 && shadowIndex<4)\n"
+        "                {\n"
+        "                    float blocker=LocalVolumeDepth(shadowIndex,lightDir)*range;\n"
+        "                    visible=step(dist,blocker+0.02);\n"
+        "                }\n"
+        "                float sigma=VolumeDensityAt(world,density);\n"
+        "                float contribution=exp(-sigma*t)*(1.0-exp(-sigma*ds));\n"
+        "                float attenuation=shape/(1.0+dist*dist*0.18*min(1.0,100.0/(range*range)));\n"
+        "                localScatter+=u_LocalVolumeColor[l].rgb*u_LocalVolumeColor[l].w*u_LocalVolumeParams[l].w\n"
+        "                    *attenuation*visible*LocalVolumePhase(rayWorld,-lightDir,g)*contribution;\n"
+        "            }\n"
         "        }\n"
         "        vec3 light = vec3(0.0);\n"
         "        if (volumeEffect) light += u_VL_Tint * scatter * u_VL_Intensity;\n"
@@ -739,30 +789,65 @@ namespace
         "        col += light * phase * u_SunRadiance * skyScatterScale;\n"
         "        col += localScatter * (volumeEffect ? u_VL_Tint * u_VL_Intensity : u_GodRaysTint * u_LS_Intensity * u_LS_Weight);\n"
         "    }\n"
-        "    return col;\n"
+        "    return vec4(col, finalTransmittance);\n"
         "}\n"
         "\n"
         // Reconstruct low-resolution scattering without mixing across depth edges.
-        "vec3 SampleVolume(vec2 uv)\n"
+        "vec4 SampleVolume(vec2 uv)\n"
         "{\n"
         "    vec2 size = vec2(textureSize(u_VolumeTex, 0));\n"
         "    vec2 p = uv * size - 0.5;\n"
         "    vec2 base = floor(p), f = fract(p);\n"
         "    float depth = texture(u_DepthTex, uv).r;\n"
-        "    vec3 sum = vec3(0.0); float weights = 0.0;\n"
+        "    vec4 sum = vec4(0.0); float weights = 0.0;\n"
+        "    vec4 nearestLight = vec4(0.0, 0.0, 0.0, 1.0); float nearestDepth = 1e30;\n"
         "    for (int y = 0; y < 2; ++y) for (int x = 0; x < 2; ++x)\n"
         "    {\n"
         "        vec2 q = clamp((base + vec2(x, y) + 0.5) / size, 0.5 / size, 1.0 - 0.5 / size);\n"
         "        vec2 w = mix(1.0 - f, f, vec2(x, y));\n"
         "        float d = texture(u_DepthTex, q).r;\n"
-        "        float weight = w.x * w.y * exp(-abs(d - depth) * 2000.0);\n"
-        "        sum += texture(u_VolumeTex, q).rgb * weight; weights += weight;\n"
+        "        // Compare relative depth. Raw depth differences vary strongly with distance.\n"
+        "        float delta = abs(d - depth) / max(1.0 - depth, 0.0001);\n"
+        "        vec4 light = texture(u_VolumeTex, q);\n"
+        "        if (delta < nearestDepth) { nearestDepth = delta; nearestLight = light; }\n"
+        "        float depthWeight = 1.0 / (1.0 + delta * 32.0);\n"
+        "        float weight = w.x * w.y * depthWeight * depthWeight;\n"
+        "        sum += light * weight; weights += weight;\n"
         "    }\n"
-        "    return weights > 0.00001 ? sum / weights : vec3(0.0);\n"
+        "    // A thin surface may miss all four depth samples. Do not erase its light.\n"
+        "    return weights > 0.00001 ? sum / weights : nearestLight;\n"
         "}\n"
         "void main()\n"
         "{\n"
-        "    if (u_VolumePass != 0) { FragColor = vec4(IntegrateLightVolumes(vUV), 1.0); return; }\n"
+        "    if (u_VolumePass == 1) { VolumeDepth = texture(u_DepthTex, vUV).r; FragColor = IntegrateLightVolumes(vUV); return; }\n"
+        "    if (u_VolumePass == 2)\n"
+        "    {\n"
+        "        float depth = texture(u_DepthTex, vUV).r;\n"
+        "        VolumeDepth = depth;\n"
+        "        vec4 current = texture(u_VolumeTex, vUV);\n"
+        "        FragColor = current;\n"
+        "        if (u_VolumeHistoryValid == 0) return;\n"
+        "        vec3 viewEnd = ReconstructViewPosition(vUV, min(depth, 0.9999));\n"
+        "        vec3 endWorld = (u_FogInverseView * vec4(viewEnd, 1.0)).xyz;\n"
+        "        vec3 midWorld = mix(u_FogCameraPosition, endWorld, min(0.5, u_VL_MaxDistance / max(length(viewEnd), 0.001) * 0.5));\n"
+        "        vec4 oldClip = u_VolumePreviousVP * vec4(midWorld, 1.0);\n"
+        "        vec4 surfaceClip = u_VolumePreviousVP * vec4(endWorld, 1.0);\n"
+        "        if (oldClip.w <= 0.0 || surfaceClip.w <= 0.0) return;\n"
+        "        vec2 oldUV = oldClip.xy / oldClip.w * 0.5 + 0.5;\n"
+        "        vec2 surfaceUV = surfaceClip.xy / surfaceClip.w * 0.5 + 0.5;\n"
+        "        if (any(lessThan(oldUV, vec2(0))) || any(greaterThan(oldUV, vec2(1))) ||\n"
+        "            any(lessThan(surfaceUV, vec2(0))) || any(greaterThan(surfaceUV, vec2(1)))) return;\n"
+        "        float expected = surfaceClip.z / surfaceClip.w * 0.5 + 0.5;\n"
+        "        float oldDepth = texture(u_TAAHistoryDepth, surfaceUV).r;\n"
+        "        if (abs(oldDepth - expected) > max(0.0002, (1.0 - expected) * 0.03)) return;\n"
+        "        vec2 texel = 1.0 / vec2(textureSize(u_VolumeTex, 0));\n"
+        "        vec4 lo = current, hi = current;\n"
+        "        for (int y = -1; y <= 1; ++y) for (int x = -1; x <= 1; ++x)\n"
+        "        { vec4 c = texture(u_VolumeTex, clamp(vUV + vec2(x,y)*texel, 0.0, 1.0)); lo=min(lo,c); hi=max(hi,c); }\n"
+        "        vec4 history = clamp(texture(u_TAAHistoryColor, oldUV), lo, hi);\n"
+        "        FragColor = mix(current, history, 0.9);\n"
+        "        return;\n"
+        "    }\n"
         "    if (u_FogOnlyPass != 0)\n"
         "    {\n"
         "        vec3 sceneEffects = ApplySceneEffects(SampleSource(vUV), vUV);\n"
@@ -836,6 +921,9 @@ namespace
         "        col = acc / totalW;\n"
         "    }\n"
         "\n"
+        "    // Composite participating media in scene-linear space before tone mapping.\n"
+        "    vec4 volume = u_VolumeTextureEnabled != 0 ? SampleVolume(preUV) : vec4(0.0, 0.0, 0.0, 1.0);\n"
+        "    col = col * clamp(volume.a, 0.0, 1.0) + max(volume.rgb, vec3(0.0));\n"
         "    // 4. Bloom additive composite\n"
         "    if (u_B_Enabled != 0 && u_B_Intensity > 0.0)\n"
         "    {\n"
@@ -845,13 +933,6 @@ namespace
         "    }\n"
         "\n"
         "    bool rayEffect = u_GodRaysEnabled != 0 && u_GodRaysIntensity > 0.001;\n"
-        "    vec3 volumeLight = u_VolumeTextureEnabled != 0 ? SampleVolume(preUV) : IntegrateLightVolumes(preUV);\n"
-        "    // Preserve low and medium scattering. Compress only bright peaks,\n"
-        "    // consistently for sky and geometry so shafts do not disappear at silhouettes.\n"
-        "    volumeLight = max(volumeLight, vec3(0.0));\n"
-        "    float peak = max(volumeLight.r, max(volumeLight.g, volumeLight.b));\n"
-        "    volumeLight /= 1.0 + max(peak - 0.25, 0.0) / 0.75;\n"
-        "    col += volumeLight;\n"
         "    if (rayEffect && u_GodRaysSunInFront > 0.0 && u_GodRaysHaloIntensity > 0.001)\n"
         "    {\n"
         "        // Angular halo extent is independent of effect intensity and screen size.\n"
@@ -1204,6 +1285,28 @@ bool PostProcessingShader::Create()
     return ok;
 }
 
+bool PostProcessingShader::CreateVolumeProgram(bool resolve)
+{
+    InvalidateLocations();
+    std::string source(kCompositeFS);
+    const size_t main = source.find("void main()\n");
+    const size_t resolveStart = source.find("    if (u_VolumePass == 2)", main);
+    const size_t resolveEnd = source.find("    if (u_FogOnlyPass != 0)", resolveStart);
+    if (main == std::string::npos || resolveStart == std::string::npos || resolveEnd == std::string::npos)
+        return false;
+    const std::string resolveBody = source.substr(resolveStart, resolveEnd - resolveStart);
+    source.resize(main);
+    source += "void main()\n{\n";
+    if (resolve) source += resolveBody;
+    else source += "    VolumeDepth = texture(u_DepthTex, vUV).r;\n    FragColor = IntegrateLightVolumes(vUV);\n";
+    source += "}\n";
+    if (!CompileProgram(m_Programs[(unsigned int)Pass::Composite],
+                        resolve ? "pp_volume_resolve" : "pp_volume_march", kFullscreenVS, source.c_str()))
+        return false;
+    CacheCompositeLocations();
+    return true;
+}
+
 void PostProcessingShader::Destroy()
 {
     for (auto& p : m_Programs)
@@ -1260,8 +1363,13 @@ void PostProcessingShader::CacheCompositeLocations()
     L.fogOnlyPass = GL(u_FogOnlyPass);
     L.volumePass = GL(u_VolumePass);
     L.volumeTextureEnabled = GL(u_VolumeTextureEnabled);
+    L.volumePreviousVP = GL(u_VolumePreviousVP);
+    L.volumeHistoryValid = GL(u_VolumeHistoryValid);
+    L.volumeSteps = GL(u_VolumeSteps);
     const int volumeTex = GL(u_VolumeTex);
     if (volumeTex >= 0) glUniform1i(volumeTex, 15);
+    const int volumeNoise = GL(u_VolumeNoise);
+    if (volumeNoise >= 0) glUniform1i(volumeNoise, 4);
     L.ssaoEnabled = GL(u_SSAOEnabled);
     L.ssaoIntensity = GL(u_SSAOIntensity);
     L.ssaoRadius = GL(u_SSAORadius);
@@ -1513,6 +1621,19 @@ void PostProcessingShader::SetVolumePass(bool enabled, bool useTexture)
         glUniform1i(m_CompLocs.volumeTextureEnabled, useTexture ? 1 : 0);
 }
 
+void PostProcessingShader::SetVolumeHistory(const glm::mat4& previousViewProjection, bool valid)
+{
+    if (m_CompLocs.volumePreviousVP >= 0)
+        glUniformMatrix4fv(m_CompLocs.volumePreviousVP, 1, GL_FALSE, glm::value_ptr(previousViewProjection));
+    if (m_CompLocs.volumeHistoryValid >= 0)
+        glUniform1i(m_CompLocs.volumeHistoryValid, valid ? 1 : 0);
+}
+
+void PostProcessingShader::SetVolumeResolve()
+{
+    if (m_CompLocs.volumePass >= 0) glUniform1i(m_CompLocs.volumePass, 2);
+}
+
 void PostProcessingShader::SetTemporalHistoryValid(bool valid)
 {
     if (m_CompLocs.taaHistoryValid >= 0)
@@ -1660,6 +1781,7 @@ void PostProcessingShader::SetGlobalLighting(const GlobalLightingSettings& g)
     U3F(L.lensFlareTint, g.LensFlareTint);
 
     U1I(L.lightQuality, std::clamp(g.LightEffectsQuality, 0, 3));
+    U1I(L.volumeSteps, std::clamp(g.VolumetricSteps, 16, 24));
 }
 
 void PostProcessingShader::SetColorGrading(const ColorGradingSettings& c)
@@ -1687,17 +1809,21 @@ void PostProcessingShader::SetColorGrading(const ColorGradingSettings& c)
 
 void PostProcessingShader::SetToneMapping(const ToneMappingSettings& t)
 {
+    if (m_ActivePass == Pass::ToneMapOnly)
+    {
+        auto& T = m_TMOnlyLocs;
+        U1I(T.tEnabled, t.Enabled ? 1 : 0);
+        U1I(T.tOp, static_cast<int>(t.Op));
+        U1F(T.tReinhardWhite, t.ReinhardWhitePoint);
+        U1F(T.tIntensity, t.Intensity);
+        return;
+    }
     auto& L = m_CompLocs;
     U1I(L.tEnabled, t.Enabled ? 1 : 0);
     U1I(L.tOp, static_cast<int>(t.Op));
     U1F(L.tReinhardWhite, t.ReinhardWhitePoint);
     U1F(L.tIntensity, t.Intensity);
 
-    auto& T = m_TMOnlyLocs;
-    U1I(T.tEnabled, t.Enabled ? 1 : 0);
-    U1I(T.tOp, static_cast<int>(t.Op));
-    U1F(T.tReinhardWhite, t.ReinhardWhitePoint);
-    U1F(T.tIntensity, t.Intensity);
 }
 
 void PostProcessingShader::SetLUT(const LUTSettings& l)
@@ -1709,20 +1835,28 @@ void PostProcessingShader::SetLUT(const LUTSettings& l)
 
 void PostProcessingShader::SetBloom(const BloomSettings& b)
 {
+    if (m_ActivePass == Pass::BloomExtract)
+    {
+        if (m_BloomExLocs.threshold >= 0) glUniform1f(m_BloomExLocs.threshold, b.Threshold);
+        if (m_BloomExLocs.knee >= 0) glUniform1f(m_BloomExLocs.knee, b.Knee);
+        return;
+    }
+    if (m_ActivePass == Pass::BloomBlur)
+    {
+        if (m_BloomBlurLocs.radius >= 0) glUniform1f(m_BloomBlurLocs.radius, b.Radius);
+        return;
+    }
+    if (m_ActivePass == Pass::BloomComposite)
+    {
+        if (m_BloomCompLocs.intensity >= 0) glUniform1f(m_BloomCompLocs.intensity, b.Intensity);
+        if (m_BloomCompLocs.dirtIntensity >= 0) glUniform1f(m_BloomCompLocs.dirtIntensity, b.DirtIntensity);
+        return;
+    }
     auto& L = m_CompLocs;
     U1I(L.bEnabled, b.Enabled ? 1 : 0);
     U1F(L.bIntensity, b.Intensity);
     U1F(L.bDirtIntensity, b.DirtIntensity);
 
-    auto& BE = m_BloomExLocs;
-    U1F(BE.threshold, b.Threshold);
-    U1F(BE.knee, b.Knee);
-
-    auto& BC = m_BloomCompLocs;
-    U1F(BC.intensity, b.Intensity);
-    U1F(BC.dirtIntensity, b.DirtIntensity);
-
-    if (m_BloomBlurLocs.radius >= 0) glUniform1f(m_BloomBlurLocs.radius, b.Radius);
 }
 
 void PostProcessingShader::SetVignette(const VignetteSettings& v)

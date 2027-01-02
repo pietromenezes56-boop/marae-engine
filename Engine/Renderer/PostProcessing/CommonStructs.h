@@ -177,6 +177,9 @@ struct GlobalLightingSettings {
     float VolumetricLightDensity = 0.06f;
     float VolumetricLightAnisotropy = 0.62f;
     float VolumetricLightMaxDistance = 120.0f;
+    // 0 = quarter, 1 = half, 2 = three-quarter resolution per axis.
+    int VolumetricResolution = 1;
+    int VolumetricSteps = 16;
     // Height falloff is in inverse world units. Zero keeps uniform density.
     float VolumetricHeightFalloff = 0.0f;
     float VolumetricBaseHeight = 0.0f;

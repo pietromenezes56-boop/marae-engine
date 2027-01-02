@@ -442,7 +442,7 @@ void ProjectHub::RenderMainWindow()
         if (m_FontBold) ImGui::PopFont();
 
         if (m_FontSmall) ImGui::PushFont(m_FontSmall);
-        const char* ver = "v0.2.0 alpha";
+        const char* ver = "v0.2.1 alpha";
         ImGui::SetCursorPosX((SIDEBAR_W - ImGui::CalcTextSize(ver).x) * 0.5f);
         ImGui::PushStyleColor(ImGuiCol_Text, C_TXT_M);
         ImGui::TextUnformatted(ver);

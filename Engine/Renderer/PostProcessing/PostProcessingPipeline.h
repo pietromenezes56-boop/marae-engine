@@ -2,6 +2,7 @@
 
 #include <glad/glad.h>
 #include "PostProcessingShader.h"
+#include "GpuPassTimer.h"
 #include "CommonStructs.h"
 #include "../../../Math/Vector3.h"
 #include <cstdint>
@@ -39,6 +40,15 @@ public:
     int GetHeight() const { return m_Height; }
     void SetLUTTexture(GLuint texID);
     void SetElapsedTime(float t) { m_ElapsedTime = t; }
+    void SetVolumeProfiling(bool enabled);
+    struct VolumeProfile
+    {
+        uint64_t Count = 0;
+        double SumMs = 0.0;
+        double MaxMs = 0.0;
+    };
+    const VolumeProfile& GetVolumeProfile() const { return m_VolumeProfile; }
+    void ResetVolumeProfile() { m_VolumeProfile = {}; }
     void SetVolumeShadows(const GLuint* maps, const glm::mat4* matrices,
                           const float* farPlanes, int count);
     void SetSunRadiance(const glm::vec3& radiance) { m_SunRadiance = radiance; }
@@ -63,6 +73,7 @@ private:
     bool CreateBuffers(int width, int height);
     bool EnsureTemporalBuffers();
     bool EnsureVolumeBuffer(int width, int height);
+    bool EnsureVolumeHistory();
     void DestroyBuffers();
 
     void BlitToTarget(GLuint sourceTex, GLuint targetFBO);
@@ -88,6 +99,13 @@ private:
     GLuint m_SceneDepth  = 0;
     GLuint m_VolumeFBO = 0;
     GLuint m_VolumeTex = 0;
+    GLuint m_VolumeNoise = 0;
+    GLuint m_VolumeHistoryFBO[2]{};
+    GLuint m_VolumeHistoryColor[2]{};
+    GLuint m_VolumeHistoryDepth[2]{};
+    glm::mat4 m_PreviousVolumeVP{1.0f};
+    bool m_VolumeHistoryValid = false;
+    int m_VolumeHistoryIndex = 0;
     int m_VolumeWidth = 0;
     int m_VolumeHeight = 0;
 
@@ -113,5 +131,11 @@ private:
     GLuint m_LUTTex = 0;
 
     PostProcessingShader m_Shader;
+    PostProcessingShader m_VolumeShader;
+    PostProcessingShader m_VolumeResolveShader;
+    GpuPassTimer m_VolumeTimer;
+    bool m_ProfileVolume = false;
+    uint64_t m_VolumeFrame = 0;
+    VolumeProfile m_VolumeProfile;
     bool m_Valid = false;
 };

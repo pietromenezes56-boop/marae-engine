@@ -1066,13 +1066,50 @@ void AssetBrowserPanel::Draw(Application& app)
                ContainsInsensitive(asset.Path, normalizedSearch);
     };
 
-    const auto isInCurrentFolder = [this](const AssetInfo& asset)
+    bool showingCategoryRoot = false;
+    for (const AssetCategory& category : categories)
+    {
+        if (category.Filter == filter &&
+            m_CurrentPath.lexically_normal() == fs::path(category.Folder).lexically_normal())
+        {
+            showingCategoryRoot = true;
+            break;
+        }
+    }
+
+    const auto isInCurrentFolder = [this, &assetsRoot, showingCategoryRoot](const AssetInfo& asset)
     {
         fs::path assetPath = fs::path(asset.Path).lexically_normal();
-        fs::path relativeToAssets = assetPath.lexically_relative(fs::path("Assets"));
-        if (relativeToAssets.empty())
-            relativeToAssets = assetPath.filename();
+        fs::path relativeToAssets;
+        if (assetPath.is_absolute())
+        {
+            const fs::path absoluteAssetsRoot = fs::absolute(assetsRoot).lexically_normal();
+            relativeToAssets = assetPath.lexically_relative(absoluteAssetsRoot);
+            if (relativeToAssets.empty() || relativeToAssets.is_absolute() ||
+                (!relativeToAssets.empty() && *relativeToAssets.begin() == fs::path("..")))
+                return false;
+        }
+        else
+        {
+            const fs::path normalizedAssets = fs::path("Assets").lexically_normal();
+            const fs::path first = assetPath.empty() ? fs::path{} : *assetPath.begin();
+            relativeToAssets = first == normalizedAssets
+                ? assetPath.lexically_relative(normalizedAssets)
+                : assetPath;
+        }
         const fs::path parent = relativeToAssets.parent_path();
+
+        // A type category is a project-wide view of that asset directory.
+        // Nested folders remain available through the tree, but a texture
+        // stored below Assets/Textures must not disappear from the Textures tab.
+        if (showingCategoryRoot)
+        {
+            const fs::path relativeParent = parent.lexically_relative(m_CurrentPath);
+            return relativeParent.empty() ||
+                (!relativeParent.is_absolute() &&
+                 (relativeParent.empty() || *relativeParent.begin() != fs::path("..")));
+        }
+
         if (includeSubfolders)
         {
             const fs::path relativeParent = parent.lexically_relative(m_CurrentPath);

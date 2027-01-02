@@ -6371,7 +6371,9 @@ bool Application::SaveScene()
                  << gl.Lighting.VolumetricHeightFalloff << " "
                  << gl.Lighting.VolumetricBaseHeight << " "
                  << gl.Lighting.VolumetricDensityVariation << " "
-                 << gl.Lighting.VolumetricVariationScale << "\n";
+                 << gl.Lighting.VolumetricVariationScale << " "
+                 << gl.Lighting.VolumetricResolution << " "
+                 << gl.Lighting.VolumetricSteps << "\n";
             break;
         }
     }
@@ -6894,6 +6896,8 @@ bool Application::LoadScene(const std::string& path, bool additive)
             float volumeHeightFalloff = 0.0f, volumeBaseHeight = 0.0f;
             float volumeVariation = 0.0f, volumeVariationScale = 0.1f;
             if (ss && (ss >> volumeHeightFalloff >> volumeBaseHeight >> volumeVariation >> volumeVariationScale)) {}
+            int volumeResolution = 1, volumeSteps = 16;
+            if (ss) ss >> volumeResolution >> volumeSteps;
 
             if (skyPaletteVersion == 0 &&
                 skyZenithR == 1.0f && skyZenithG == 1.0f && skyZenithB == 1.0f &&
@@ -6962,6 +6966,8 @@ bool Application::LoadScene(const std::string& path, bool additive)
                     gl.Lighting.VolumetricBaseHeight = std::clamp(volumeBaseHeight, -10000.0f, 10000.0f);
                     gl.Lighting.VolumetricDensityVariation = std::clamp(volumeVariation, 0.0f, 1.0f);
                     gl.Lighting.VolumetricVariationScale = std::clamp(volumeVariationScale, 0.001f, 10.0f);
+                    gl.Lighting.VolumetricResolution = std::clamp(volumeResolution, 0, 2);
+                    gl.Lighting.VolumetricSteps = std::clamp(volumeSteps, 16, 24);
                     gl.Lighting.VolumetricLightTint = Vector3(volumetricLightTintR, volumetricLightTintG, volumetricLightTintB);
                     gl.Lighting.LensFlareEnabled = lensFlareEnabled != 0;
                     gl.Lighting.LensFlareIntensity = std::clamp(lensFlareIntensity, 0.0f, 3.0f);

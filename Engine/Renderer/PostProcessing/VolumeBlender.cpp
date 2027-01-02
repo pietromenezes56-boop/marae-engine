@@ -103,6 +103,8 @@ namespace
         {
             base.LensFlareGhostCount = v.LensFlareGhostCount;
             base.LightEffectsQuality = v.LightEffectsQuality;
+            base.VolumetricResolution = v.VolumetricResolution;
+            base.VolumetricSteps = v.VolumetricSteps;
         }
     }
 

@@ -18,6 +18,7 @@
 #include "Renderer/VulkanSmokeWindow.h"
 #include "Renderer/SceneRenderer/SceneRenderer.h"
 #include "MCP/ProjectMcpServer.h"
+#include "Tests/VolumeGpuBenchmark.h"
 #include <GLFW/glfw3.h>
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
@@ -240,6 +241,17 @@ static GraphicsAPI LoadPreferredGraphicsAPI()
 
 int main(int argc, char** argv)
 {
+    if (argc >= 2 && std::string(argv[1]) == "--volume-gpu-benchmark")
+    {
+        int width = 1167, height = 682;
+        try
+        {
+            if (argc >= 4) { width = std::stoi(argv[2]); height = std::stoi(argv[3]); }
+        }
+        catch (...) { return 2; }
+        if (width < 16 || height < 16 || width > 8192 || height > 8192) return 2;
+        return RunVolumeGpuBenchmark(width, height);
+    }
     if (argc >= 2 && std::string(argv[1]) == "--mcp-server")
     {
         if (argc < 3)

@@ -20,6 +20,8 @@
 #include <fstream>
 #include <filesystem>
 #include <chrono>
+#include <array>
+#include <vector>
 
 Renderer::Renderer()
 {
@@ -98,6 +100,8 @@ namespace
         s.Global.VolumetricLightDensity = gl.Lighting.VolumetricLightDensity;
         s.Global.VolumetricLightAnisotropy = gl.Lighting.VolumetricLightAnisotropy;
         s.Global.VolumetricLightMaxDistance = gl.Lighting.VolumetricLightMaxDistance;
+        s.Global.VolumetricResolution = gl.Lighting.VolumetricResolution;
+        s.Global.VolumetricSteps = gl.Lighting.VolumetricSteps;
         s.Global.VolumetricHeightFalloff = gl.Lighting.VolumetricHeightFalloff;
         s.Global.VolumetricBaseHeight = gl.Lighting.VolumetricBaseHeight;
         s.Global.VolumetricDensityVariation = gl.Lighting.VolumetricDensityVariation;
@@ -838,9 +842,48 @@ void Renderer::Render(
             m_SceneRenderer.GetVolumeShadowMatrices().data(),
             m_SceneRenderer.GetVolumeShadowFarPlanes().data(),
             m_SceneRenderer.GetVolumeShadowCount());
+        // Local volumetric lights whose influence spheres do not intersect the
+        // camera frustum cannot contribute to any visible camera ray. Cull them
+        // before uploading their uniforms to the fullscreen ray-march shader.
+        const auto& sceneVolumeLights = m_SceneRenderer.GetVolumetricLocalLights();
+        const glm::mat4 cameraClip = projection * view;
+        std::array<glm::vec4, 6> frustumPlanes = {
+            glm::vec4(cameraClip[0][3] + cameraClip[0][0], cameraClip[1][3] + cameraClip[1][0], cameraClip[2][3] + cameraClip[2][0], cameraClip[3][3] + cameraClip[3][0]),
+            glm::vec4(cameraClip[0][3] - cameraClip[0][0], cameraClip[1][3] - cameraClip[1][0], cameraClip[2][3] - cameraClip[2][0], cameraClip[3][3] - cameraClip[3][0]),
+            glm::vec4(cameraClip[0][3] + cameraClip[0][1], cameraClip[1][3] + cameraClip[1][1], cameraClip[2][3] + cameraClip[2][1], cameraClip[3][3] + cameraClip[3][1]),
+            glm::vec4(cameraClip[0][3] - cameraClip[0][1], cameraClip[1][3] - cameraClip[1][1], cameraClip[2][3] - cameraClip[2][1], cameraClip[3][3] - cameraClip[3][1]),
+            glm::vec4(cameraClip[0][3] + cameraClip[0][2], cameraClip[1][3] + cameraClip[1][2], cameraClip[2][3] + cameraClip[2][2], cameraClip[3][3] + cameraClip[3][2]),
+            glm::vec4(cameraClip[0][3] - cameraClip[0][2], cameraClip[1][3] - cameraClip[1][2], cameraClip[2][3] - cameraClip[2][2], cameraClip[3][3] - cameraClip[3][2])
+        };
+        for (glm::vec4& plane : frustumPlanes)
+        {
+            const float normalLength = glm::length(glm::vec3(plane));
+            if (normalLength > 1e-6f) plane /= normalLength;
+        }
+        std::array<VolumetricLocalLight, kMaxVolumetricLocalLights> visibleVolumeLights{};
+        int visibleVolumeLightCount = 0;
+        for (int i = 0; i < m_SceneRenderer.GetVolumetricLocalLightCount() &&
+             visibleVolumeLightCount < kMaxVolumetricLocalLights; ++i)
+        {
+            const VolumetricLocalLight& light = sceneVolumeLights[i];
+            if (light.Intensity <= 0.0001f || light.ScatteringIntensity <= 0.0001f || light.Range <= 0.0f)
+                continue;
+            const glm::vec3 center(light.Position.X, light.Position.Y, light.Position.Z);
+            const float radius = std::max(light.Range, 0.0f);
+            bool intersectsView = true;
+            for (const glm::vec4& plane : frustumPlanes)
+            {
+                if (glm::dot(glm::vec3(plane), center) + plane.w < -radius)
+                {
+                    intersectsView = false;
+                    break;
+                }
+            }
+            if (intersectsView) visibleVolumeLights[visibleVolumeLightCount++] = light;
+        }
         m_PostPipeline.SetLocalVolumes(
-            m_SceneRenderer.GetVolumetricLocalLights().data(),
-            m_SceneRenderer.GetVolumetricLocalLightCount(),
+            visibleVolumeLights.data(),
+            visibleVolumeLightCount,
             m_SceneRenderer.GetLocalShadowMaps(),
             m_SceneRenderer.GetActiveLocalShadowCount());
         m_PostPipeline.Execute(

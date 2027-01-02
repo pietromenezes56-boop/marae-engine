@@ -1,4 +1,5 @@
 #include "PostProcessingPipeline.h"
+#include "VolumeBlueNoise.h"
 #include <algorithm>
 
 void PostProcessingPipeline::SetLocalVolumes(const VolumetricLocalLight* lights,
@@ -25,6 +26,7 @@ void PostProcessingPipeline::SetVolumeShadows(const GLuint* maps,
 #include <glad/glad.h>
 #include <iostream>
 #include <cmath>
+#include <cstdlib>
 #include <glm/gtc/matrix_inverse.hpp>
 
 namespace
@@ -75,23 +77,44 @@ void PostProcessingPipeline::SetQuality(QualityLevel q)
     m_Quality = q;
 }
 
+void PostProcessingPipeline::SetVolumeProfiling(bool enabled)
+{
+    m_ProfileVolume = enabled;
+    if (enabled) m_VolumeTimer.Init();
+    else m_VolumeTimer.Destroy();
+}
+
 bool PostProcessingPipeline::Init(int width, int height)
 {
     Destroy();
-    if (!m_Shader.Create())
+    if (!m_Shader.Create() || !m_VolumeShader.CreateVolumeProgram(false) ||
+        !m_VolumeResolveShader.CreateVolumeProgram(true))
     {
         std::cerr << "[PostProcessingPipeline] Falha ao compilar shaders de post-processamento." << std::endl;
         return false;
     }
     const bool ok = CreateBuffers(width, height);
+    glGenTextures(1, &m_VolumeNoise);
+    glBindTexture(GL_TEXTURE_2D, m_VolumeNoise);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, 32, 32, 0, GL_RED, GL_UNSIGNED_BYTE, kVolumeBlueNoise);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
     FullscreenQuad::Instance().Init();
     m_Valid = ok;
+    if (const char* profile = std::getenv("MARAE_VOLUME_PROFILE"))
+        if (profile[0] == '1') SetVolumeProfiling(true);
     return ok;
 }
 
 void PostProcessingPipeline::Destroy()
 {
+    m_VolumeTimer.Destroy();
+    if (m_VolumeNoise) { glDeleteTextures(1, &m_VolumeNoise); m_VolumeNoise = 0; }
     m_Shader.Destroy();
+    m_VolumeShader.Destroy();
+    m_VolumeResolveShader.Destroy();
     DestroyBuffers();
     m_Width = 0;
     m_Height = 0;
@@ -105,6 +128,12 @@ void PostProcessingPipeline::DestroyBuffers()
 
     delFBO(m_SceneFBO);    delTex(m_SceneHDR);    delTex(m_SceneEmission); delTex(m_SceneDepth);
     delFBO(m_VolumeFBO); delTex(m_VolumeTex);
+    for (int i = 0; i < 2; ++i)
+    {
+        delFBO(m_VolumeHistoryFBO[i]);
+        delTex(m_VolumeHistoryColor[i]); delTex(m_VolumeHistoryDepth[i]);
+    }
+    m_VolumeHistoryValid = false;
     m_VolumeWidth = m_VolumeHeight = 0;
     delFBO(m_TAAHistoryFBO); delTex(m_TAAHistoryColor);
     delFBO(m_TAAHistoryDepthFBO); delTex(m_TAAHistoryDepth);
@@ -118,6 +147,13 @@ void PostProcessingPipeline::DestroyBuffers()
 bool PostProcessingPipeline::EnsureVolumeBuffer(int width, int height)
 {
     if (m_VolumeFBO && width == m_VolumeWidth && height == m_VolumeHeight) return true;
+    glDeleteFramebuffers(2, m_VolumeHistoryFBO);
+    glDeleteTextures(2, m_VolumeHistoryColor);
+    glDeleteTextures(2, m_VolumeHistoryDepth);
+    std::fill_n(m_VolumeHistoryFBO, 2, 0);
+    std::fill_n(m_VolumeHistoryColor, 2, 0);
+    std::fill_n(m_VolumeHistoryDepth, 2, 0);
+    m_VolumeHistoryValid = false;
     GLint oldFbo = 0, oldTexture = 0;
     glGetIntegerv(GL_FRAMEBUFFER_BINDING, &oldFbo);
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &oldTexture);
@@ -141,6 +177,45 @@ bool PostProcessingPipeline::EnsureVolumeBuffer(int width, int height)
     }
     m_VolumeWidth = width; m_VolumeHeight = height;
     return true;
+}
+
+bool PostProcessingPipeline::EnsureVolumeHistory()
+{
+    if (m_VolumeHistoryFBO[0] && m_VolumeHistoryFBO[1]) return true;
+    GLint oldFbo = 0, oldTexture = 0;
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &oldFbo);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &oldTexture);
+    bool ok = true;
+    for (int i = 0; i < 2; ++i)
+    {
+        m_VolumeHistoryColor[i] = CreateHDRTexture(m_VolumeWidth, m_VolumeHeight);
+        glGenTextures(1, &m_VolumeHistoryDepth[i]);
+        glBindTexture(GL_TEXTURE_2D, m_VolumeHistoryDepth[i]);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, m_VolumeWidth, m_VolumeHeight, 0, GL_RED, GL_FLOAT, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glGenFramebuffers(1, &m_VolumeHistoryFBO[i]);
+        glBindFramebuffer(GL_FRAMEBUFFER, m_VolumeHistoryFBO[i]);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_VolumeHistoryColor[i], 0);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, m_VolumeHistoryDepth[i], 0);
+        const GLenum attachments[] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
+        glDrawBuffers(2, attachments);
+        ok = ok && glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, oldFbo);
+    glBindTexture(GL_TEXTURE_2D, oldTexture);
+    if (!ok)
+    {
+        glDeleteFramebuffers(2, m_VolumeHistoryFBO);
+        glDeleteTextures(2, m_VolumeHistoryColor);
+        glDeleteTextures(2, m_VolumeHistoryDepth);
+        std::fill_n(m_VolumeHistoryFBO, 2, 0);
+        std::fill_n(m_VolumeHistoryColor, 2, 0);
+        std::fill_n(m_VolumeHistoryDepth, 2, 0);
+    }
+    return ok;
 }
 
 bool PostProcessingPipeline::CreateBuffers(int width, int height)
@@ -499,6 +574,8 @@ void PostProcessingPipeline::Execute(const BlendedSettings& settings,
     glBindTexture(GL_TEXTURE_2D, m_SceneDepth);
     glActiveTexture(GL_TEXTURE14);
     glBindTexture(GL_TEXTURE_2D, sceneInputTexture == 0 ? m_SceneEmission : 0);
+    glActiveTexture(GL_TEXTURE4);
+    glBindTexture(GL_TEXTURE_2D, m_VolumeNoise);
     for (int i = 0; i < 4; ++i)
     {
         glActiveTexture(GL_TEXTURE6 + i);
@@ -516,30 +593,90 @@ void PostProcessingPipeline::Execute(const BlendedSettings& settings,
          (settings.Global.GodRaysEnabled && settings.Global.GodRaysIntensity > 0.001f) ||
          (settings.Global.LightShaftsEnabled && settings.Global.LightShaftsIntensity > 0.001f)) &&
         (m_VolumeShadowCount > 0 || m_LocalVolumeCount > 0 || glm::dot(m_SunRadiance, m_SunRadiance) > 0.000001f);
-    const int volumeQuality = std::clamp(settings.Global.LightEffectsQuality, 0, 3);
-    // Ultra retains the most ray steps, with a 75% integration resolution.
-    // Depth-aware reconstruction keeps the full-resolution surface boundaries.
-    const float volumeScale = volumeQuality == 0 ? 0.25f : volumeQuality == 3 ? 0.75f : 0.5f;
+    // The volumetric target is RGBA16F, allocated only on size changes.
+    constexpr float volumeScales[] = { 0.25f, 0.5f, 0.75f };
+    const float volumeScale = volumeScales[std::clamp(settings.Global.VolumetricResolution, 0, 2)];
     const bool reducedVolume = needsVolumes && EnsureVolumeBuffer(
         std::max(1, static_cast<int>(m_Width * volumeScale)),
         std::max(1, static_cast<int>(m_Height * volumeScale)));
+    static const bool profileComposite = std::getenv("MARAE_VOLUME_PROFILE_COMPOSITE") != nullptr;
     m_Shader.SetVolumePass(false, reducedVolume);
     if (reducedVolume)
     {
         // Integrate at the selected quality resolution, then reconstruct against scene depth.
         glActiveTexture(GL_TEXTURE15);
         glBindTexture(GL_TEXTURE_2D, 0);
-        glBindFramebuffer(GL_FRAMEBUFFER, m_VolumeFBO);
+        const bool haveHistory = EnsureVolumeHistory();
+        const glm::mat4 currentVP = projection * view;
+        float matrixDelta = 0.0f;
+        for (int c = 0; c < 4; ++c)
+            for (int r = 0; r < 4; ++r)
+                matrixDelta = std::max(matrixDelta, std::abs(currentVP[c][r] - m_PreviousVolumeVP[c][r]));
+        const bool historyValid = haveHistory && m_VolumeHistoryValid && matrixDelta < 0.5f;
+        const bool resolveHistory = historyValid && matrixDelta > 0.00001f;
+        const int write = 1 - m_VolumeHistoryIndex;
+        // A stationary camera has stable noise. Write directly to history and
+        // skip the otherwise redundant full half-resolution resolve pass.
+        const GLuint volumeTarget = haveHistory && !resolveHistory ? m_VolumeHistoryFBO[write] : m_VolumeFBO;
+        glBindFramebuffer(GL_FRAMEBUFFER, volumeTarget);
         glViewport(0, 0, m_VolumeWidth, m_VolumeHeight);
-        m_Shader.SetVolumePass(true, false);
+        m_VolumeShader.UseCompositePass();
+        m_VolumeShader.SetFogCamera(glm::inverse(projection), glm::inverse(view), projection, cameraPosition);
+        m_VolumeShader.SetVolumeShadows(m_VolumeShadowMatrices.data(), m_VolumeShadowFarPlanes.data(), m_VolumeShadowCount);
+        m_VolumeShader.SetLocalVolumes(m_LocalVolumes.data(), m_LocalVolumeCount);
+        m_VolumeShader.SetSunDirectionWorld(sunDir);
+        m_VolumeShader.SetSunRadiance(m_SunRadiance);
+        m_VolumeShader.SetGlobalLighting(compositeSettings.Global);
+        if (m_ProfileVolume)
+        {
+            GpuPassTimer::Sample sample;
+            while (m_VolumeTimer.Poll(sample))
+            {
+                ++m_VolumeProfile.Count;
+                m_VolumeProfile.SumMs += sample.Milliseconds;
+                m_VolumeProfile.MaxMs = std::max(m_VolumeProfile.MaxMs, sample.Milliseconds);
+                if (sample.Frame % 120 == 0)
+                    std::cout << "[Volume GPU] frame=" << sample.Frame
+                              << " ms=" << sample.Milliseconds << std::endl;
+            }
+            m_VolumeTimer.Begin(m_VolumeFrame++);
+        }
         DrawFullscreen();
+        if (resolveHistory)
+        {
+            glBindFramebuffer(GL_FRAMEBUFFER, m_VolumeHistoryFBO[write]);
+            glActiveTexture(GL_TEXTURE15);
+            glBindTexture(GL_TEXTURE_2D, m_VolumeTex);
+            glActiveTexture(GL_TEXTURE4);
+            glBindTexture(GL_TEXTURE_2D, m_VolumeHistoryColor[m_VolumeHistoryIndex]);
+            glActiveTexture(GL_TEXTURE5);
+            glBindTexture(GL_TEXTURE_2D, m_VolumeHistoryDepth[m_VolumeHistoryIndex]);
+            m_VolumeResolveShader.UseCompositePass();
+            m_VolumeResolveShader.SetFogCamera(glm::inverse(projection), glm::inverse(view), projection, cameraPosition);
+            m_VolumeResolveShader.SetGlobalLighting(compositeSettings.Global);
+            m_VolumeResolveShader.SetVolumeHistory(m_PreviousVolumeVP, true);
+            m_VolumeResolveShader.SetVolumeResolve();
+            DrawFullscreen();
+        }
+        if (haveHistory)
+        {
+            m_VolumeHistoryIndex = write;
+            m_PreviousVolumeVP = currentVP;
+            m_VolumeHistoryValid = true;
+        }
+        else m_VolumeHistoryValid = false;
+        if (m_ProfileVolume && !profileComposite) m_VolumeTimer.End();
         glBindFramebuffer(GL_FRAMEBUFFER, targetFBO);
         glViewport(0, 0, m_Width, m_Height);
-        glBindTexture(GL_TEXTURE_2D, m_VolumeTex);
+        glActiveTexture(GL_TEXTURE15);
+        glBindTexture(GL_TEXTURE_2D, m_VolumeHistoryValid ? m_VolumeHistoryColor[m_VolumeHistoryIndex] : m_VolumeTex);
+        m_Shader.UseCompositePass();
         m_Shader.SetVolumePass(false, true);
         glActiveTexture(GL_TEXTURE0);
     }
+    else m_VolumeHistoryValid = false;
     DrawFullscreen();
+    if (reducedVolume && m_ProfileVolume && profileComposite) m_VolumeTimer.End();
 
     // Limpeza de estado
     glActiveTexture(GL_TEXTURE15);

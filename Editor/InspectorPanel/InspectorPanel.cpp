@@ -33,6 +33,7 @@
 #include "../Modeling/MeshPainter.h"
 #include "../Modeling/SculptBrush.h"
 #include "../UI/EditorIcons.h"
+#include "../Thumbnails/ThumbnailManager.h"
 #include "../../Engine/Assets/ModelImporter/ModelImporter.h"
 #include "../../Scene/Components/AnimationComponent.h"
 #include "../../Engine/Systems/AnimationSystem.h"
@@ -4699,6 +4700,69 @@ void InspectorPanel::Draw(Application& app)
                 ImGui::EndDragDropTarget();
             }
 
+            if (ImGui::TreeNode("Texture Palette##ModelTexturePalette"))
+            {
+                ImGui::TextDisabled("Click a texture to apply it to this model's material.");
+                constexpr float previewSize = 52.0f;
+                const float availableWidth = std::max(1.0f, ImGui::GetContentRegionAvail().x);
+                const float itemWidth = previewSize + ImGui::GetStyle().ItemSpacing.x;
+                const int columns = std::max(1, static_cast<int>(availableWidth / itemWidth));
+                int column = 0;
+                ImGui::BeginChild("##ModelTexturePaletteItems", ImVec2(0.0f, 116.0f), true);
+                for (const AssetInfo& textureAsset : AssetDatabase::GetAssets())
+                {
+                    if (textureAsset.Type != AssetType::Texture)
+                        continue;
+
+                    ImGui::PushID(textureAsset.GUID.empty()
+                        ? textureAsset.Path.c_str() : textureAsset.GUID.c_str());
+                    const GLuint preview = app.GetWindow().GetGraphicsAPI() == GraphicsAPI::OpenGL
+                        ? ThumbnailManager::GetAssetThumbnail(textureAsset) : 0;
+                    const bool clicked = preview != 0
+                        ? ImGui::ImageButton("##TextureChoice",
+                            (ImTextureID)(intptr_t)preview,
+                            ImVec2(previewSize, previewSize),
+                            ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f))
+                        : ImGui::Button(textureAsset.Name.c_str(),
+                            ImVec2(previewSize, previewSize));
+                    if (ImGui::IsItemHovered())
+                        ImGui::SetTooltip("%s\n%s", textureAsset.Name.c_str(),
+                                          textureAsset.Path.c_str());
+                    if (clicked)
+                    {
+                        const std::string texturePath = textureAsset.Path;
+                        const std::string resolvedPath = AssetDatabase::ResolveAssetPath(
+                            texturePath).string();
+                        const std::string textureName = textureAsset.Name;
+                        const std::string textureGUID = textureAsset.GUID;
+                        const std::shared_ptr<Texture> loadedTexture =
+                            TextureCache::Load(resolvedPath);
+                        material->TexturePath = texturePath;
+                        material->TextureName = textureName;
+                        material->TextureGUID = textureGUID;
+                        material->DiffuseTexture = loadedTexture;
+                        ForEachInspectorBatchComponent<MaterialComponent>(
+                            [&](MaterialComponent& target)
+                            {
+                                target.MaterialData.TexturePath = texturePath;
+                                target.MaterialData.TextureName = textureName;
+                                target.MaterialData.TextureGUID = textureGUID;
+                                target.MaterialData.DiffuseTexture = loadedTexture;
+                            });
+                        app.MarkDirty();
+                    }
+
+                    ++column;
+                    if (column < columns)
+                        ImGui::SameLine();
+                    else
+                        column = 0;
+                    ImGui::PopID();
+                }
+                ImGui::EndChild();
+                ImGui::TreePop();
+            }
+
             if (!app.Is2DWorldMode() && meshComponent.MeshData &&
                 meshComponent.MeshData->GetPrimitiveType() == GL_TRIANGLES)
             {
@@ -6630,14 +6694,25 @@ void InspectorPanel::DrawGlobalLightInspector(Application& app, Entity& entity)
         ImGui::Separator();
         ImGui::TextColored(ImVec4(0.85f, 0.85f, 1.0f, 1.0f), UI("Qualidade dos Efeitos de Luz"));
         const char* lightQualityItems[] = { UI("Baixa"), UI("Média"), UI("Alta"), UI("Ultra") };
-        if (ImGui::Combo(UI("Qualidade##LightEffectsQuality"), &global.Lighting.LightEffectsQuality, lightQualityItems, 4)) touch();
+        if (ImGui::Combo(UI("Qualidade##LightEffectsQuality"), &global.Lighting.LightEffectsQuality, lightQualityItems, 4))
+        {
+            const int q = std::clamp(global.Lighting.LightEffectsQuality, 0, 3);
+            const int resolutions[] = { 0, 1, 1, 1 };
+            const int steps[] = { 16, 16, 20, 24 };
+            global.Lighting.VolumetricResolution = resolutions[q];
+            global.Lighting.VolumetricSteps = steps[q];
+            touch();
+        }
         const char* qualityHelp[] = {
-            UI("Baixa: 12 amostras e resolução de 25%. Maior FPS."),
-            UI("Média: 20 amostras e resolução de 50%."),
-            UI("Alta: 28 amostras e resolução de 50%, com filtragem de sombras."),
-            UI("Ultra: 36 amostras e resolução de 75%, com filtragem de sombras.")
+            UI("Baixa: 16 passos e resolução de 25% por eixo."),
+            UI("Média: 16 passos e resolução de 50% por eixo."),
+            UI("Alta: 20 passos e resolução de 50% por eixo."),
+            UI("Ultra: 24 passos e resolução de 50% por eixo.")
         };
         ImGui::TextWrapped("%s", qualityHelp[std::clamp(global.Lighting.LightEffectsQuality, 0, 3)]);
+        const char* volumeResolutions[] = { "25%", "50%", "75%" };
+        if (ImGui::Combo(UI("Resolução volumétrica"), &global.Lighting.VolumetricResolution, volumeResolutions, 3)) touch();
+        if (ImGui::SliderInt(UI("Passos volumétricos"), &global.Lighting.VolumetricSteps, 16, 24)) touch();
     }
 
     if (SectionCatalog(MaraeUI::EditorIcon::Image, UI("Correção de cor da tela"),

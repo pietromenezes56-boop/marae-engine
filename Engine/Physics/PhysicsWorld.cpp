@@ -1419,9 +1419,7 @@ namespace
         }
 
         // A bounding-box overlap alone cannot prove a convex collision.
-        // Only use the fallback after GJK confirmed intersection and EPA
-        // failed. Its separating axis is a surface axis, not the center delta.
-        if (!intersectionConfirmed) return false;
+        // Leave unresolved pairs to the caller's narrow-phase fallback.
         return false;
     }
 
@@ -1438,11 +1436,10 @@ namespace
         };
         bool intersectionConfirmed = false;
         if (PhysicsGjkEpaContact(support, centerDelta, contact, &intersectionConfirmed)) return true;
-        if (!intersectionConfirmed) return false;
-
-        // GJK confirmed overlap but EPA can degenerate on nearly coplanar
-        // contacts. Derive the fallback from the true support shapes and mesh
-        // face directions, never from an enclosing box.
+        // GJK can fail before closing a simplex for mixed smooth/polyhedral
+        // pairs. Test projections of the actual support shapes over candidate
+        // separating axes; never infer a contact from enclosing bounds alone.
+        (void)intersectionConfirmed;
         return PhysicsSupportAxisFallback(a, b, contact);
     }
 
@@ -2102,9 +2099,94 @@ namespace
 
             PhysicsContact candidate;
             bool intersectionConfirmed = false;
-            if (!PhysicsGjkEpaContact(support, triCenter - bodyCenter,
-                                      candidate, &intersectionConfirmed) || !intersectionConfirmed)
-                continue;
+            const bool gjkContact = PhysicsGjkEpaContact(
+                support, triCenter - bodyCenter, candidate, &intersectionConfirmed) &&
+                intersectionConfirmed;
+            if (!gjkContact)
+            {
+                // Thin triangle prisms can leave GJK with a degenerate
+                // simplex. Resolve that case with SAT axes from the triangle,
+                // the body's oriented basis, and their edge cross products.
+                std::vector<glm::vec3> axes;
+                axes.reserve(16);
+                auto addAxis = [&](glm::vec3 axis)
+                {
+                    const float length2 = glm::dot(axis, axis);
+                    if (length2 < 1.0e-10f) return;
+                    axis /= std::sqrt(length2);
+                    for (const glm::vec3& existing : axes)
+                        if (std::abs(glm::dot(existing, axis)) > 0.9998f)
+                            return;
+                    axes.push_back(axis);
+                };
+                const glm::vec3 centerDelta = triCenter - bodyCenter;
+                addAxis(centerDelta);
+                addAxis(normal);
+                const glm::mat3 bodyAxes = glm::mat3_cast(
+                    glm::normalize(bodyTransform.Rotation));
+                for (int axis = 0; axis < 3; ++axis)
+                    addAxis(bodyAxes[axis]);
+                const glm::vec3 edges[3] = {
+                    tri[1] - tri[0], tri[2] - tri[1], tri[0] - tri[2]
+                };
+                for (const glm::vec3& edge : edges)
+                    for (int axis = 0; axis < 3; ++axis)
+                        addAxis(glm::cross(edge, bodyAxes[axis]));
+
+                bool separated = false;
+                float minimumOverlap = std::numeric_limits<float>::max();
+                glm::vec3 bestNormal(0.0f, 1.0f, 0.0f);
+                for (glm::vec3 axis : axes)
+                {
+                    const float bodyMin = glm::dot(PhysicsToGlm(
+                        PhysicsColliderSupport(body, PhysicsFromGlm(-axis))), axis);
+                    const float bodyMax = glm::dot(PhysicsToGlm(
+                        PhysicsColliderSupport(body, PhysicsFromGlm(axis))), axis);
+                    float triMin = glm::dot(tri[0], axis);
+                    float triMax = triMin;
+                    for (int vertex = 1; vertex < 3; ++vertex)
+                    {
+                        const float projection = glm::dot(tri[vertex], axis);
+                        triMin = std::min(triMin, projection);
+                        triMax = std::max(triMax, projection);
+                    }
+                    const float thickness = halfThickness * std::abs(glm::dot(axis, normal));
+                    triMin -= thickness;
+                    triMax += thickness;
+                    const float overlap = std::min(bodyMax, triMax) -
+                                          std::max(bodyMin, triMin);
+                    if (!std::isfinite(overlap) || overlap <= 0.00001f)
+                    {
+                        separated = true;
+                        break;
+                    }
+                    if (overlap < minimumOverlap)
+                    {
+                        minimumOverlap = overlap;
+                        bestNormal = glm::dot(axis, centerDelta) >= 0.0f ? axis : -axis;
+                    }
+                }
+                if (separated || axes.empty())
+                    continue;
+
+                const Vector3 bodyPoint = PhysicsColliderSupport(
+                    body, PhysicsFromGlm(bestNormal));
+                int triangleVertex = 0;
+                float triangleProjection = glm::dot(tri[0], -bestNormal);
+                for (int vertex = 1; vertex < 3; ++vertex)
+                {
+                    const float projection = glm::dot(tri[vertex], -bestNormal);
+                    if (projection > triangleProjection)
+                    { triangleProjection = projection; triangleVertex = vertex; }
+                }
+                const glm::vec3 trianglePoint = tri[triangleVertex] - bestNormal *
+                    (glm::dot(bestNormal, normal) >= 0.0f
+                        ? halfThickness : -halfThickness);
+                candidate.Normal = PhysicsFromGlm(bestNormal);
+                candidate.Penetration = minimumOverlap;
+                candidate.Point = PhysicsFromGlm(
+                    (PhysicsToGlm(bodyPoint) + trianglePoint) * 0.5f);
+            }
             if (candidate.Penetration > deepest)
             {
                 deepest = candidate.Penetration;
@@ -2531,15 +2613,6 @@ namespace
             (b.IsStatic || !b.PhysicsEnabled || sleepB) ? Vector3(0, 0, 0) : b.Velocity, PhysicsCross((b.IsStatic || !b.PhysicsEnabled || sleepB) ? Vector3(0, 0, 0) : b.AngularVelocity, rB), 1.0f);
         Vector3 relativeVelocity = PhysicsSubtract(velocityAtB, velocityAtA);
         const float normalVelocity = PhysicsDot(relativeVelocity, normal);
-        if (normalVelocity >= 0.0f)
-        {
-            return;
-        }
-
-        // Evita quiques perpétuos/jitter quando a velocidade relativa normal for baixa
-        const float effectiveRestitution = std::abs(normalVelocity) < 0.75f
-            ? 0.0f
-            : std::clamp(restitution, 0.0f, 1.0f);
         const glm::mat3 inverseInertiaA = sleepA ? glm::mat3(0.0f) : PhysicsInverseInertiaWorld(a);
         const glm::mat3 inverseInertiaB = sleepB ? glm::mat3(0.0f) : PhysicsInverseInertiaWorld(b);
         const glm::vec3 normalGlm = PhysicsToGlm(normal);
@@ -2549,6 +2622,36 @@ namespace
             glm::cross(inverseInertiaA * glm::cross(rAGlm, normalGlm), rAGlm) +
             glm::cross(inverseInertiaB * glm::cross(rBGlm, normalGlm), rBGlm));
         const float normalMass = std::max(0.0001f, inverseMassSum + angularMass);
+        if (normalVelocity >= 0.0f)
+        {
+            // Sequential contact points can leave a small separating speed
+            // after an inelastic impact. Remove only this solver-scale bounce
+            // while the pair is still touching; preserve larger intentional
+            // outward motion and all configured restitution.
+            constexpr float inelasticSeparationThreshold = 0.35f;
+            if (restitution <= 0.0f && normalVelocity < inelasticSeparationThreshold)
+            {
+                const float impulse = normalVelocity / normalMass;
+                if (!a.IsStatic && a.PhysicsEnabled && !sleepA)
+                {
+                    a.Velocity = PhysicsAddScaled(a.Velocity, normal, impulse * inverseMassA);
+                    a.AngularVelocity = PhysicsAddScaled(a.AngularVelocity,
+                        PhysicsFromGlm(inverseInertiaA * glm::cross(rAGlm, normalGlm)), impulse);
+                }
+                if (!b.IsStatic && b.PhysicsEnabled && !sleepB)
+                {
+                    b.Velocity = PhysicsAddScaled(b.Velocity, normal, -impulse * inverseMassB);
+                    b.AngularVelocity = PhysicsAddScaled(b.AngularVelocity,
+                        PhysicsFromGlm(inverseInertiaB * glm::cross(rBGlm, -normalGlm)), impulse);
+                }
+            }
+            return;
+        }
+
+        // Evita quiques perpétuos/jitter quando a velocidade relativa normal for baixa
+        const float effectiveRestitution = std::abs(normalVelocity) < 0.75f
+            ? 0.0f
+            : std::clamp(restitution, 0.0f, 1.0f);
         const float normalImpulse =
             -(1.0f + effectiveRestitution) * normalVelocity / normalMass;
         if (!a.IsStatic && a.PhysicsEnabled && !sleepA)
@@ -2626,7 +2729,7 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
     BeginSleepStep(scene, true);
     auto& entities = scene.GetEntities();
     constexpr float gravity = -9.81f;
-    constexpr int solverIterations = 16;
+    constexpr int solverIterations = 24;
 
     struct Body2D
     {
@@ -3000,6 +3103,27 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
             }
         }
 
+        // Exact coincident boxes have no geometric direction to separate
+        // along. A deterministic pair-specific axis and sign avoids sending
+        // every body in a dense initial overlap toward the same side of a
+        // room. The chosen direction is still checked against both box
+        // projections, so this only resolves the ambiguous normal.
+        if (deltaX * deltaX + deltaY * deltaY < 1.0e-8f)
+        {
+            const uint64_t idA = entities[a.EntityIndex].GetID();
+            const uint64_t idB = entities[b.EntityIndex].GetID();
+            const uint64_t pairHash = PhysicsPairKey(idA, idB);
+            const float* axis = axes[(pairHash >> 1u) & 1u];
+            const float radiusA = a.HalfX * std::abs(ax[0] * axis[0] + ax[1] * axis[1]) +
+                                  a.HalfY * std::abs(ay[0] * axis[0] + ay[1] * axis[1]);
+            const float radiusB = b.HalfX * std::abs(bx[0] * axis[0] + bx[1] * axis[1]) +
+                                  b.HalfY * std::abs(by[0] * axis[0] + by[1] * axis[1]);
+            bestOverlap = radiusA + radiusB;
+            const float sign = (pairHash & 1u) ? -1.0f : 1.0f;
+            normalX = axis[0] * sign;
+            normalY = axis[1] * sign;
+        }
+
         const float tangentX = -normalY, tangentY = normalX;
         auto supportFeatureInterval = [&](const Body2D& body,
                                           const float* axisX,
@@ -3057,6 +3181,20 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
             contact.SecondX = normalX * normalPoint + tangentX * tangentMax;
             contact.SecondY = normalY * normalPoint + tangentY * tangentMax;
             contact.HasSecond = true;
+        }
+        // A perfectly centered, axis-aligned vertical stack has a symmetric
+        // support patch. Using its midpoint avoids injecting a tiny torque
+        // from two independently solved edge points when both bodies start
+        // with exactly aligned centers. Off-center or rotated contacts keep
+        // the full two-point manifold and can still tip naturally.
+        if (contact.HasSecond && std::abs(normalX) < 1.0e-4f &&
+            std::abs(std::abs(normalY) - 1.0f) < 1.0e-4f &&
+            std::abs(std::sin(a.Angle)) < 1.0e-4f &&
+            std::abs(std::sin(b.Angle)) < 1.0e-4f &&
+            std::abs(a.X - b.X) < 1.0e-4f)
+        {
+            contact.PointX = (a.X + b.X) * 0.5f;
+            contact.HasSecond = false;
         }
         return true;
     };
@@ -3133,7 +3271,6 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
 
     // Position corrections share a per-body budget across all contacts.
     std::vector<float> correctionUsed(entities.size(), 0.0f);
-
     for (int iteration = 0; iteration < solverIterations; ++iteration)
     {
         if (iteration > 0)
@@ -3152,6 +3289,10 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
                 Body2D& broadB = bodies[pair.second];
                 Entity& a = entities[broadA.EntityIndex];
                 Entity& b = entities[broadB.EntityIndex];
+                if (broadA.MaxX < broadB.MinX || broadB.MaxX < broadA.MinX ||
+                    std::abs(broadB.Y - broadA.Y) >
+                        broadA.BroadHalfY + broadB.BroadHalfY)
+                    continue;
                 if (iteration > 0 && (a.IsTrigger || b.IsTrigger)) continue;
                 if (iteration > 0 &&
                     (IsSleeping(a.GetID()) || !broadA.Dynamic) &&
@@ -3323,6 +3464,8 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
     // wall/floor during multi-body depenetration so nothing tunnels out of enclosures.
     if (!staticBodyIndices.empty())
     {
+        std::vector<float> containmentCorrectionUsed(entities.size(), 0.0f);
+        for (int containmentPass = 0; containmentPass < 4; ++containmentPass)
         for (Body2D& body : bodies)
         {
             if (!body.Dynamic)
@@ -3332,6 +3475,10 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
                 continue;
             body = updated;
             Entity& dyn = entities[body.EntityIndex];
+            // Triggers report overlap only. The containment safety pass runs
+            // after the regular solver and must not silently depenetrate them.
+            if (dyn.IsTrigger)
+                continue;
             for (size_t staticIdx : staticBodyIndices)
             {
                 const Body2D& wall = bodies[staticIdx];
@@ -3345,10 +3492,22 @@ void PhysicsWorld::Step2D(Scene& scene, float fixedDeltaTime)
                 if (!computeContact(body, wall, wallContact))
                     continue;
                 constexpr float containmentThreshold = 0.03f;
-                if (wallContact.Penetration > containmentThreshold)
+                if (wallContact.Penetration > containmentThreshold &&
+                    body.EntityIndex < containmentCorrectionUsed.size())
                 {
-                    const float wallCorrection = PhysicsLimitPositionCorrection(
-                        dyn, wallContact.Penetration - 0.01f, correctionUsed[body.EntityIndex], true);
+                    // Keep a separate, bounded budget for enclosure walls. A
+                    // dense pile may exhaust the ordinary depenetration budget
+                    // on body contacts; without this pass it can be pushed
+                    // through a room boundary by the remaining pair solves.
+                    constexpr float maxContainmentCorrectionPerStep = 0.5f;
+                    const float remainingCorrection = std::max(0.0f,
+                        maxContainmentCorrectionPerStep -
+                        containmentCorrectionUsed[body.EntityIndex]);
+                    const float wallCorrection = std::min(
+                        std::max(0.0f, wallContact.Penetration - 0.01f),
+                        remainingCorrection);
+                    containmentCorrectionUsed[body.EntityIndex] += wallCorrection;
+                    if (wallCorrection <= 0.0f) continue;
                     dyn.GetTransform().Position.X -= wallContact.NormalX * wallCorrection;
                     dyn.GetTransform().Position.Y -= wallContact.NormalY * wallCorrection;
                     Body2D corrected;
@@ -4150,10 +4309,11 @@ int PhysicsWorld::RunRegressionTests()
     for (int i = 0; i < 240; ++i)
     {
         SimulatePhysicsStep(step);
-        maximumRampSeparationSpeed = std::max(maximumRampSeparationSpeed,
-            rampLandingBox.Velocity.X * rampNormal.x +
+        const float separationSpeed = rampLandingBox.Velocity.X * rampNormal.x +
             rampLandingBox.Velocity.Y * rampNormal.y +
-            rampLandingBox.Velocity.Z * rampNormal.z);
+            rampLandingBox.Velocity.Z * rampNormal.z;
+        if (separationSpeed > maximumRampSeparationSpeed)
+            maximumRampSeparationSpeed = separationSpeed;
     }
     const float rampLandingAngularSpeed = std::sqrt(
         rampLandingBox.AngularVelocity.X * rampLandingBox.AngularVelocity.X +
@@ -4176,9 +4336,6 @@ int PhysicsWorld::RunRegressionTests()
                   Entity::ColliderShape::Box);
     for (int i = 0; i < 360; ++i)
         SimulatePhysicsStep(step);
-    std::cout << "[PhysicsTest] repouso: posY="
-              << restingBox.GetTransform().Position.Y
-              << " velY=" << restingBox.Velocity.Y << std::endl;
     check(restingBox.GetTransform().Position.Y >= 0.49f,
           "corpo nao penetra o piso");
     check(std::abs(restingBox.Velocity.Y) < 0.08f,
@@ -4955,7 +5112,8 @@ int PhysicsWorld::RunRegressionTests()
     for (int f = 0; f < 180; ++f)
         SimulatePhysics2DStep(step);
     Entity* topStackBox2D = m_Scene.FindEntityByID(topStackBoxId2D);
-    check(topStackBox2D && topStackBox2D->GetTransform().Position.Y > 9.2f,
+    check(topStackBox2D && topStackBox2D->GetTransform().Position.Y > 9.2f &&
+              std::abs(topStackBox2D->Velocity.Y) < 0.25f,
           "pilha vertical de 10 caixas 2D mantém altura sem afundar umas nas outras");
 
     // Corpos filhos de um Modelo colidem no espaço de mundo. O Modelo é um
@@ -4990,6 +5148,262 @@ int PhysicsWorld::RunRegressionTests()
     check(parentedChild && parentedChildWorldY > 0.99f &&
               parentedChildWorldY < 1.6f,
           "corpo filho de um Modelo colide no espaco de mundo do pai");
+
+    // Complete collider compatibility sweep: every 3D shape must make a
+    // contact when overlapped and remain contact-free when clearly separated.
+    // Mesh-backed colliders share a real triangulated cube so these checks
+    // exercise their geometry paths rather than an empty-mesh fallback.
+    const std::array<Entity::ColliderShape, 8> colliderShapes3D = {
+        Entity::ColliderShape::Box,
+        Entity::ColliderShape::Sphere,
+        Entity::ColliderShape::Capsule,
+        Entity::ColliderShape::Cylinder,
+        Entity::ColliderShape::Cone,
+        Entity::ColliderShape::Mesh,
+        Entity::ColliderShape::ConvexMesh,
+        Entity::ColliderShape::SmartMesh
+    };
+    auto isMeshCollider = [](Entity::ColliderShape shape)
+    {
+        return shape == Entity::ColliderShape::Mesh ||
+               shape == Entity::ColliderShape::ConvexMesh ||
+               shape == Entity::ColliderShape::SmartMesh;
+    };
+    auto colliderName = [](Entity::ColliderShape shape) -> const char*
+    {
+        switch (shape)
+        {
+        case Entity::ColliderShape::Box: return "Box";
+        case Entity::ColliderShape::Sphere: return "Sphere";
+        case Entity::ColliderShape::Capsule: return "Capsule";
+        case Entity::ColliderShape::Cylinder: return "Cylinder";
+        case Entity::ColliderShape::Cone: return "Cone";
+        case Entity::ColliderShape::Mesh: return "Mesh";
+        case Entity::ColliderShape::ConvexMesh: return "ConvexMesh";
+        case Entity::ColliderShape::SmartMesh: return "SmartMesh";
+        }
+        return "Unknown";
+    };
+    auto collisionCube = std::make_shared<Mesh>();
+    collisionCube->Create(MeshFactory::CreateCube(), GL_TRIANGLES,
+                          "PhysicsColliderMatrixCube");
+    int matrixEnterEvents = 0;
+    int matrixFalsePositiveEvents = 0;
+    world.SetCollisionEventHandler([&](uint64_t, uint64_t, int eventType,
+                                       float, float, float, float, float, float, float)
+    {
+        if (eventType == 0) ++matrixEnterEvents;
+        else if (eventType != 2) ++matrixFalsePositiveEvents;
+    });
+    bool every3DPairCollides = true;
+    bool everySeparated3DPairStaysClear = true;
+    for (const Entity::ColliderShape staticShape : colliderShapes3D)
+    {
+        for (const Entity::ColliderShape dynamicShape : colliderShapes3D)
+        {
+            m_Scene.Clear();
+            world.Reset();
+            matrixEnterEvents = 0;
+            matrixFalsePositiveEvents = 0;
+            Entity& staticBody = m_Scene.CreateEntity();
+            configureBody(staticBody, Vector3(0.0f, 0.0f, 0.0f), true, staticShape);
+            Entity& dynamicBody = m_Scene.CreateEntity();
+            configureBody(dynamicBody, Vector3(0.25f, 0.13f, 0.0f), false, dynamicShape);
+            dynamicBody.UseGravity = false;
+            const uint64_t staticID = staticBody.GetID();
+            const uint64_t dynamicID = dynamicBody.GetID();
+            if (isMeshCollider(staticShape))
+                m_Scene.FindEntityByID(staticID)->GetMeshComponent().MeshData = collisionCube;
+            if (isMeshCollider(dynamicShape))
+                m_Scene.FindEntityByID(dynamicID)->GetMeshComponent().MeshData = collisionCube;
+            SimulatePhysicsStep(step);
+            if (matrixEnterEvents == 0 || matrixFalsePositiveEvents != 0)
+            {
+                every3DPairCollides = false;
+                std::cout << "[PhysicsTest] 3D overlap missing: static="
+                          << colliderName(staticShape) << " dynamic="
+                          << colliderName(dynamicShape) << std::endl;
+            }
+
+            m_Scene.Clear();
+            world.Reset();
+            matrixEnterEvents = 0;
+            matrixFalsePositiveEvents = 0;
+            Entity& separatedStatic = m_Scene.CreateEntity();
+            configureBody(separatedStatic, Vector3(0.0f, 0.0f, 0.0f), true, staticShape);
+            Entity& separatedDynamic = m_Scene.CreateEntity();
+            configureBody(separatedDynamic, Vector3(8.0f, 0.0f, 0.0f), false, dynamicShape);
+            separatedDynamic.UseGravity = false;
+            const uint64_t separatedStaticID = separatedStatic.GetID();
+            const uint64_t separatedDynamicID = separatedDynamic.GetID();
+            if (isMeshCollider(staticShape))
+                m_Scene.FindEntityByID(separatedStaticID)->GetMeshComponent().MeshData = collisionCube;
+            if (isMeshCollider(dynamicShape))
+                m_Scene.FindEntityByID(separatedDynamicID)->GetMeshComponent().MeshData = collisionCube;
+            SimulatePhysicsStep(step);
+            if (matrixEnterEvents != 0 || matrixFalsePositiveEvents != 0)
+            {
+                everySeparated3DPairStaysClear = false;
+                std::cout << "[PhysicsTest] 3D false contact: static="
+                          << colliderName(staticShape) << " dynamic="
+                          << colliderName(dynamicShape) << std::endl;
+            }
+        }
+    }
+    check(every3DPairCollides,
+          "matriz completa de pares collider 3D registra contato em sobreposicao");
+    check(everySeparated3DPairStaysClear,
+          "matriz completa de pares collider 3D rejeita formas separadas");
+
+    // The 2D Inspector exposes Box, Sphere, and SmartMesh. Exercise all nine
+    // static/dynamic pair directions through the actual 2D solver.
+    const std::array<Entity::ColliderShape, 3> colliderShapes2D = {
+        Entity::ColliderShape::Box,
+        Entity::ColliderShape::Sphere,
+        Entity::ColliderShape::SmartMesh
+    };
+    bool every2DPairCollides = true;
+    bool everySeparated2DPairStaysClear = true;
+    for (const Entity::ColliderShape staticShape : colliderShapes2D)
+    {
+        for (const Entity::ColliderShape dynamicShape : colliderShapes2D)
+        {
+            m_Scene.Clear();
+            world.Reset();
+            matrixEnterEvents = 0;
+            matrixFalsePositiveEvents = 0;
+            Entity& staticBody = m_Scene.CreateEntity();
+            configureBody(staticBody, Vector3(0.0f, 0.0f, 0.0f), true, staticShape);
+            Entity& dynamicBody = m_Scene.CreateEntity();
+            configureBody(dynamicBody, Vector3(0.25f, 0.13f, 0.0f), false, dynamicShape);
+            dynamicBody.UseGravity = false;
+            const uint64_t staticID = staticBody.GetID();
+            const uint64_t dynamicID = dynamicBody.GetID();
+            if (staticShape == Entity::ColliderShape::SmartMesh)
+                m_Scene.FindEntityByID(staticID)->GetMeshComponent().MeshData = collisionCube;
+            if (dynamicShape == Entity::ColliderShape::SmartMesh)
+                m_Scene.FindEntityByID(dynamicID)->GetMeshComponent().MeshData = collisionCube;
+            SimulatePhysics2DStep(step);
+            if (matrixEnterEvents == 0 || matrixFalsePositiveEvents != 0)
+            {
+                every2DPairCollides = false;
+                std::cout << "[PhysicsTest] 2D overlap missing: static="
+                          << colliderName(staticShape) << " dynamic="
+                          << colliderName(dynamicShape) << std::endl;
+            }
+
+            m_Scene.Clear();
+            world.Reset();
+            matrixEnterEvents = 0;
+            matrixFalsePositiveEvents = 0;
+            Entity& separatedStatic = m_Scene.CreateEntity();
+            configureBody(separatedStatic, Vector3(0.0f, 0.0f, 0.0f), true, staticShape);
+            Entity& separatedDynamic = m_Scene.CreateEntity();
+            configureBody(separatedDynamic, Vector3(8.0f, 0.0f, 0.0f), false, dynamicShape);
+            separatedDynamic.UseGravity = false;
+            const uint64_t separatedStaticID = separatedStatic.GetID();
+            const uint64_t separatedDynamicID = separatedDynamic.GetID();
+            if (staticShape == Entity::ColliderShape::SmartMesh)
+                m_Scene.FindEntityByID(separatedStaticID)->GetMeshComponent().MeshData = collisionCube;
+            if (dynamicShape == Entity::ColliderShape::SmartMesh)
+                m_Scene.FindEntityByID(separatedDynamicID)->GetMeshComponent().MeshData = collisionCube;
+            SimulatePhysics2DStep(step);
+            if (matrixEnterEvents != 0 || matrixFalsePositiveEvents != 0)
+            {
+                everySeparated2DPairStaysClear = false;
+                std::cout << "[PhysicsTest] 2D false contact: static="
+                          << colliderName(staticShape) << " dynamic="
+                          << colliderName(dynamicShape) << std::endl;
+            }
+        }
+    }
+    check(every2DPairCollides,
+          "matriz completa de pares collider 2D registra contato em sobreposicao");
+    check(everySeparated2DPairStaysClear,
+          "matriz completa de pares collider 2D rejeita formas separadas");
+
+    // Trigger mode must report an overlap but must not depenetrate any of the
+    // selectable 3D collider shapes.
+    bool every3DTriggerShapeWorks = true;
+    for (const Entity::ColliderShape shape : colliderShapes3D)
+    {
+        m_Scene.Clear();
+        world.Reset();
+        matrixEnterEvents = 0;
+        matrixFalsePositiveEvents = 0;
+        Entity& fixedBody = m_Scene.CreateEntity();
+        configureBody(fixedBody, Vector3(0.0f, 0.0f, 0.0f), true,
+                      Entity::ColliderShape::Box);
+        Entity& triggerBody = m_Scene.CreateEntity();
+        configureBody(triggerBody, Vector3(0.25f, 0.13f, 0.0f), false, shape);
+        triggerBody.UseGravity = false;
+        triggerBody.IsTrigger = true;
+        const uint64_t triggerID = triggerBody.GetID();
+        if (isMeshCollider(shape))
+            m_Scene.FindEntityByID(triggerID)->GetMeshComponent().MeshData = collisionCube;
+        const Vector3 before = m_Scene.FindEntityByID(triggerID)->GetTransform().Position;
+        world.SetCollisionEventHandler([&](uint64_t, uint64_t, int eventType,
+                                           float, float, float, float, float, float, float)
+        {
+            if (eventType == 3) ++matrixEnterEvents;
+            else if (eventType != 5) ++matrixFalsePositiveEvents;
+        });
+        SimulatePhysicsStep(step);
+        Entity* afterBody = m_Scene.FindEntityByID(triggerID);
+        if (matrixEnterEvents == 0 || !afterBody ||
+            glm::length(PhysicsToGlm(afterBody->GetTransform().Position) -
+                        PhysicsToGlm(before)) > 1.0e-5f)
+        {
+            every3DTriggerShapeWorks = false;
+            std::cout << "[PhysicsTest] trigger shape failed: "
+                      << colliderName(shape) << std::endl;
+        }
+    }
+    check(every3DTriggerShapeWorks,
+          "trigger 3D detecta todos os formatos sem deslocar o corpo");
+
+    bool every2DTriggerShapeWorks = true;
+    for (const Entity::ColliderShape shape : colliderShapes2D)
+    {
+        m_Scene.Clear();
+        world.Reset();
+        matrixEnterEvents = 0;
+        matrixFalsePositiveEvents = 0;
+        Entity& fixedBody = m_Scene.CreateEntity();
+        configureBody(fixedBody, Vector3(0.0f, 0.0f, 0.0f), true,
+                      Entity::ColliderShape::Box);
+        Entity& triggerBody = m_Scene.CreateEntity();
+        configureBody(triggerBody, Vector3(0.25f, 0.13f, 0.0f), false, shape);
+        triggerBody.UseGravity = false;
+        triggerBody.IsTrigger = true;
+        const uint64_t triggerID = triggerBody.GetID();
+        if (shape == Entity::ColliderShape::SmartMesh)
+            m_Scene.FindEntityByID(triggerID)->GetMeshComponent().MeshData = collisionCube;
+        const Vector3 before = m_Scene.FindEntityByID(triggerID)->GetTransform().Position;
+        world.SetCollisionEventHandler([&](uint64_t, uint64_t, int eventType,
+                                           float, float, float, float, float, float, float)
+        {
+            if (eventType == 3) ++matrixEnterEvents;
+            else if (eventType != 5) ++matrixFalsePositiveEvents;
+        });
+        SimulatePhysics2DStep(step);
+        Entity* afterBody = m_Scene.FindEntityByID(triggerID);
+        if (matrixEnterEvents == 0 || !afterBody ||
+            glm::length(PhysicsToGlm(afterBody->GetTransform().Position) -
+                        PhysicsToGlm(before)) > 1.0e-5f)
+        {
+            every2DTriggerShapeWorks = false;
+            std::cout << "[PhysicsTest] 2D trigger diagnostics: enter="
+                      << matrixEnterEvents << " other=" << matrixFalsePositiveEvents
+                      << " moved=" << (afterBody ? glm::length(
+                          PhysicsToGlm(afterBody->GetTransform().Position) -
+                          PhysicsToGlm(before)) : -1.0f) << std::endl;
+            std::cout << "[PhysicsTest] 2D trigger shape failed: "
+                      << colliderName(shape) << std::endl;
+        }
+    }
+    check(every2DTriggerShapeWorks,
+          "trigger 2D detecta todos os formatos sem deslocar o corpo");
 
     std::cout << "[PhysicsTest] " << (failures == 0 ? "SUITE PASSOU" : "SUITE FALHOU")
               << " (" << failures << " falha(s))" << std::endl;

@@ -13,6 +13,7 @@ public:
     ~PostProcessingShader();
 
     bool Create();
+    bool CreateVolumeProgram(bool resolve);
     void Destroy();
 
     enum class Pass : unsigned int
@@ -57,6 +58,8 @@ public:
     void SetShadowIntensity(float v);
     void SetFogOnlyPass(bool enabled);
     void SetVolumePass(bool enabled, bool useTexture);
+    void SetVolumeHistory(const glm::mat4& previousViewProjection, bool valid);
+    void SetVolumeResolve();
     void SetTemporalHistoryValid(bool valid);
     void SetAdvancedEffectQuality(int qualityLevel);
     void SetTemporalHistoryUVOffset(const glm::vec2& offset);
@@ -115,6 +118,9 @@ private:
         int fogOnlyPass = -1;
         int volumePass = -1;
         int volumeTextureEnabled = -1;
+        int volumePreviousVP = -1;
+        int volumeHistoryValid = -1;
+        int volumeSteps = -1;
 
         int ssaoEnabled = -1;
         int ssaoIntensity = -1;
